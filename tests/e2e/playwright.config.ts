@@ -1,0 +1,51 @@
+import { fileURLToPath } from "node:url";
+import { defineConfig } from "@playwright/test";
+
+const repository = fileURLToPath(new URL("../../", import.meta.url));
+const apiOrigin = "http://127.0.0.1:55080";
+const viteOrigin = "http://127.0.0.1:55173";
+const runningStack = process.env.IMS_E2E_BASE_URL;
+
+if (runningStack) {
+  const url = new URL(runningStack);
+  if (url.protocol !== "http:" || !["localhost", "127.0.0.1"].includes(url.hostname)
+      || url.username || url.password || url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("IMS_E2E_BASE_URL must be a local HTTP origin for the synthetic stack.");
+  }
+}
+
+export default defineConfig({
+  testDir: ".",
+  testMatch: "*.spec.ts",
+  forbidOnly: Boolean(process.env.CI),
+  reporter: "list",
+  use: {
+    baseURL: runningStack || viteOrigin,
+    browserName: "chromium",
+    trace: "retain-on-failure",
+  },
+  webServer: runningStack ? undefined : [
+    {
+      command: "dotnet run --project backend/src/Inventory.Api --no-launch-profile",
+      cwd: repository,
+      url: `${apiOrigin}/health/live`,
+      env: {
+        ASPNETCORE_URLS: apiOrigin,
+        ASPNETCORE_ENVIRONMENT: "Testing",
+        DOTNET_ENVIRONMENT: "Testing",
+        ConnectionStrings__InventoryRuntime: "",
+        ConnectionStrings__InventoryMigrations: "",
+      },
+      reuseExistingServer: false,
+      timeout: 120_000,
+    },
+    {
+      command: "pnpm --dir frontend dev --host 127.0.0.1 --port 55173 --strictPort",
+      cwd: repository,
+      url: viteOrigin,
+      env: { VITE_API_PROXY_TARGET: apiOrigin },
+      reuseExistingServer: false,
+      timeout: 60_000,
+    },
+  ],
+});

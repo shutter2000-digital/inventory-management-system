@@ -69,7 +69,7 @@ The browser cannot connect directly to PostgreSQL. The proxy must route API path
 
 ## 4. Technology stack
 
-The following are proposed selections consistent with the SRS and initial scaffold. Pin compatible stable versions at initialization and record them in package manifests, lockfiles, `global.json` and container configuration. Do not interpret this list as a claim that any package has already been installed.
+The table describes the target stack. See the [foundation setup](../../README.md) for the tooling and checks installed in this repository and the [development backlog](../planning/development-backlog.md) for the planned application capabilities.
 
 | Layer | Choice | Rationale |
 |---|---|---|
@@ -77,7 +77,7 @@ The following are proposed selections consistent with the SRS and initial scaffo
 | Client routing | React Router | Layout, routes, access-aware navigation |
 | Server state | TanStack Query | Query caching, explicit invalidation, loading/error handling; never authoritative stock |
 | Forms | React Hook Form and Zod (proposed) | Typed form handling and client-side feedback; server revalidates |
-| UI styling | Tailwind CSS and accessible component primitives (proposed) | Consistent operational UI; no obligation to adopt a large design system |
+| UI styling | Tailwind CSS and shadcn/ui with Radix UI primitives ([ADR-008](../adr/008-radix-shadcn-ui.md)) | Semantic tokens and accessible controls in the operations console |
 | Backend | C# / ASP.NET Core Web API on .NET 10 | Typed contracts, middleware, built-in DI, authorization and mature testing |
 | Persistence | EF Core with Npgsql provider compatible with selected EF version | Relational mapping, explicit transactions and migrations |
 | Identity | ASP.NET Core Identity with cookie authentication and server-side session validation | Framework credential handling, staff provisioning, revocation |
@@ -131,7 +131,7 @@ Avoid separate independently committed transactions per module. A reserved issue
 
 ## 6. Repository organization
 
-Extend the existing scaffold rather than replacing it. The following structure is a design target; framework projects and scripts must be initialized before the listed commands can run.
+This is the target repository structure. The [repository README](../../README.md) documents the initialized paths and commands.
 
 ```text
 inventory-management-system/
@@ -158,7 +158,7 @@ inventory-management-system/
 │   ├── tests/
 │   └── package.json
 ├── backend/
-│   ├── Inventory.slnx              # proposed solution filename
+│   ├── Inventory.slnx
 │   ├── src/
 │   │   ├── Inventory.Api/
 │   │   ├── Inventory.Application/
@@ -317,7 +317,7 @@ Use `infra/compose.yaml` for reproducible local services. Add Dockerfiles and de
 
 SRS NFR-03 proposes p95 <= 2 seconds for routine balance/search and stock posting with 10 concurrent users, 1,000 materials and 50,000 movements in a documented synthetic test environment. This is a target, not a measured result or company workload. Use indexed queries, bounded pages and projection reads; benchmark before adding caching/replicas. Ensure multi-query reports use a consistent snapshot or clearly defined cutoff. Test same-material competing issues, reservation/closure races, return/waste/reversal races, independent concurrent approvals, stale counts and duplicate operation keys. Use controlled barriers in concurrency tests and assert final ledger, reservation, projection and audit consistency, not only HTTP status.
 
-CI on pull requests should restore pinned dependencies, lint/type-check frontend, build both artifacts, run domain and real database integration tests, run relevant E2E smoke tests and check schema migrations. Validate generated client/OpenAPI agreement. Publish test evidence and prevent merging failing required checks. Suggested commands after initialization: `dotnet build backend/Inventory.slnx`, `dotnet test backend/Inventory.slnx`, `pnpm --dir frontend install --frozen-lockfile`, `pnpm --dir frontend lint`, `pnpm --dir frontend test`, `pnpm --dir frontend build`. Actual scripts, test modes and versions must be documented once manifests exist. Do not report these as executed now.
+The foundation CI restores pinned dependencies, lints and type-checks the frontend, builds both applications, runs the backend and frontend tests, verifies a clean PostgreSQL migration and exercises the same-origin stack in Playwright. IMS-009 adds generated client/OpenAPI agreement checks. See the [local verification commands](../../README.md#checks) for reproducing the foundation checks.
 
 Use structured sanitized application logs with correlation and operation IDs, request duration, error class and health status. Keep business audit separate from logs; redact secrets/personal data. Provide minimal liveness and dependency readiness checks without exposing internals. Monitor failed postings, authorization anomalies, DB capacity/backup status and projection consistency. A discrepancy should trigger investigation rather than automatic business correction. Follow NFR-05 proposed daily backup, RPO 24h and RTO 4h, subject to hosting and company approval. Verify actual restore on isolated database and run integrity/reconciliation checks; document recovery time, acceptable data loss and ownership. Do not promise those targets until tested.
 
@@ -327,13 +327,14 @@ Record consequential decisions in separate `docs/adr/` files after review; the t
 
 | Candidate | Proposed decision | Validation / dependency |
 |---|---|---|
-| ADR-001 | Modular monolith and four backend projects | Team approval; repository scaffold |
+| [ADR-001](../adr/001-modular-monolith.md) | Modular monolith and four backend projects | Implemented in the development foundation |
 | ADR-002 | Immutable ledger plus transactional balance projection | Q-01/02/05/06; domain and ERD review |
 | ADR-003 | PostgreSQL transaction/locking and idempotency strategy | Concurrency integration spike; API and DB design |
 | ADR-004 | Identity cookies, current permission validation and antiforgery | Q-03, reset/revocation tests |
-| ADR-005 | Same-origin production packaging and database hosting | Q-11, cost/ownership/restore |
+| [ADR-005](../adr/005-same-origin-and-local-persistence.md) | Same-origin packaging and database setup | Local implementation; production hosting, ownership and restore await Q-11 |
 | ADR-006 | Quantity transport, unit precision and time semantics | Q-01/06/12, API contract |
 | ADR-007 | Opening migration, independent approval and data cutover | Q-03/07; approved sample and opening count |
+| [ADR-008](../adr/008-radix-shadcn-ui.md) | Radix shadcn/ui and semantic theme | Implemented in the development foundation; company branding and accessibility acceptance follow UX-D04 |
 
 Open issues: confirm physical stock locations and remnant semantics before locking schema (Q-01/02/06); job references and reservation acceptance (Q-04/05); role and independent approval availability (Q-03); opening data/delivery references (Q-07/08); reports/device/language expectations (Q-09/10); hosting/retention/support (Q-11); effective dates and deferred cost/serial/purchase scope (Q-12). Use synthetic defaults for implementation spikes. If scope changes, revise requirements, domain, ADRs and tests together. No production use without company approval and operational acceptance.
 

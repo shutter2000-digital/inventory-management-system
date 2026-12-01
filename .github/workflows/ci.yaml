@@ -1,0 +1,129 @@
+name: IMS foundation CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ims-ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5
+        with:
+          dotnet-version: 10.0.404
+          cache: true
+          cache-dependency-path: backend/**/packages.lock.json
+      - name: Restore
+        run: dotnet restore backend/Inventory.slnx --locked-mode
+      - name: Build
+        run: dotnet build backend/Inventory.slnx -c Release --no-restore
+      - name: Unit tests
+        run: dotnet test backend/tests/Inventory.UnitTests -c Release --no-build
+      - name: PostgreSQL integration tests
+        run: dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build
+
+  frontend:
+    name: Frontend build and tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.9.0
+          standalone: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.23.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Type check
+        run: pnpm typecheck
+      - name: Unit tests
+        run: pnpm test
+      - name: Production build
+        run: pnpm build
+
+  smoke:
+    name: Same-origin full-stack smoke
+    needs: [backend, frontend]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      COMPOSE_PROJECT_NAME: ims-e2e
+      IMS_E2E_BASE_URL: http://127.0.0.1:18080
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.9.0
+          standalone: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.23.0
+          cache: pnpm
+          cache-dependency-path: tests/e2e/pnpm-lock.yaml
+      - name: Install Playwright and Chromium
+        working-directory: tests/e2e
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm exec playwright install --with-deps --only-shell chromium
+      - name: Prepare disposable database configuration
+        run: |
+          umask 077
+          {
+            printf 'IMS_POSTGRES_DATABASE=ims_e2e\n'
+            printf 'IMS_POSTGRES_PORT=55433\n'
+            printf 'IMS_WEB_PORT=18080\n'
+            printf 'IMS_POSTGRES_ADMIN_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'IMS_POSTGRES_MIGRATOR_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+            printf 'IMS_POSTGRES_RUNTIME_PASSWORD=%s\n' "$(openssl rand -hex 24)"
+          } > "$RUNNER_TEMP/ims-e2e.env"
+          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app config --quiet
+      - name: Migrate and start same-origin containers
+        run: |
+          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app run --build --rm migrate
+          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app up --build --wait --wait-timeout 90 web
+          curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 "$IMS_E2E_BASE_URL/health/live"
+          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T web wget -qO- -T 5 http://api:8080/health/ready
+      - name: Run browser smoke test
+        run: pnpm --dir tests/e2e test
+      - name: Retain failed browser evidence
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: playwright-failures
+          path: tests/e2e/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+      - name: Remove disposable services
+        if: always()
+        run: |
+          if test -f "$RUNNER_TEMP/ims-e2e.env"; then
+            docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app down --volumes
+          fi

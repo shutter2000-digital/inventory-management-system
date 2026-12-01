@@ -63,31 +63,32 @@ The backlog defines stable `IMS-NNN` planning IDs, dependencies and acceptance c
 ## Frontend and shadcn/ui conventions
 
 - Standard component library is shadcn/ui. Commit component source under `frontend/src/components/ui/`; shared app components under `components/shared/` and reusable inventory components under `components/inventory/`. Feature-specific pages, queries, forms and tests live under `src/features/`. Keep router/providers/layouts in `src/app/` and shared API/auth/query/quantity/date utilities in `src/lib/`.
-- During IMS-004 choose one supported shadcn primitive family (Radix proposed), preset and pinned CLI/tool versions; record in `components.json`/ADR as appropriate. Commit theme variables, package manifest and pnpm lockfile. Use consistent `@/` alias. Do not mix incompatible primitive families, add a second design system or install unnecessary registry components. Use semantic Tailwind tokens and the proposed light desktop-first theme; branding is not confirmed.
+- Use the Radix Nova preset in `frontend/components.json` and the pinned shadcn CLI in the frontend manifest. Commit generated source, theme variables and lockfile changes. Use the `@/` alias and the light, desktop-first semantic Tailwind theme. Company branding remains open.
 - Use one permission-driven sidebar and shell, accessible semantic controls and keyboard navigation, consistent tables with server filtering/pagination, and explicit labels/units/statuses. Dedicated pages for complex multi-line postings; use Dialog/Sheet for small forms, AlertDialog for consequential confirmations, Sonner only as supplementary feedback. Persistent inline errors, stale-state warnings, loading/empty/forbidden states and unknown-outcome recovery are required. Do not expose unsupported actions or mock a review bypass.
 - Use TanStack Query for server state; draft form state stays local. Generated client centralizes cookies, CSRF, Problem Details and stable error codes. Query keys scoped to current identity; clear/cancel sensitive cache on logout or permission change. Never fetch forbidden fields then hide with CSS. Refetch balances, job readiness and affected reports after committed writes; no optimistic stock mutations or offline posting. Retain exact operation key/payload in memory until outcome known; only safe session-scoped recovery metadata may persist. Use `/operations/{clientOperationId}` and same-key unchanged retry when permitted; a missing status is not proof of failure. Do not auto-replay credential actions or retry under another user.
 
 ## Tests and development commands
 
-Initialize actual projects/scripts before running these intended commands; confirm paths and script names against committed manifests and document deviations in README. Do not claim checks ran if tools/projects are unavailable.
+Run these commands from the IMS repository root. The setup guides in `README.md`, `backend/README.md`, `frontend/README.md` and `infra/README.md` document exact tool versions, local configuration, explicit migrations and the isolated Playwright smoke test.
 
 ```bash
-# Backend (actual solution filename must match initialization)
-dotnet build backend/Inventory.slnx
-dotnet test backend/Inventory.slnx
+# Backend (integration tests require Docker in Linux container mode)
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet build backend/Inventory.slnx --no-restore
+dotnet test backend/Inventory.slnx --no-build
 # Frontend
 pnpm --dir frontend install --frozen-lockfile
 pnpm --dir frontend lint
 pnpm --dir frontend typecheck
 pnpm --dir frontend test
 pnpm --dir frontend build
-# Local services (once configuration exists)
-docker compose -f infra/compose.yaml up -d
+# Local PostgreSQL (after setting up .env)
+docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres
 ```
 
 - Use domain unit tests and real PostgreSQL Testcontainers integration tests for migrations, constraints, atomic rollback, lock ordering, concurrency, replay, count staleness and disposition capacity. SQLite/in-memory DB is not proof of PostgreSQL correctness.
 - Test permission denial, restricted response fields, CSRF, revocation, separate approvers and safe recovery. Every stock-affecting feature tests normal, invalid and concurrent paths as applicable, exact precision and audit effects. Use React Testing Library/Vitest for component behavior and Playwright for full-stack workflows with synthetic roles and data.
-- CI verifies build, lint/typecheck, tests, OpenAPI/client drift, migrations and relevant E2E checks. Record exact commands, outcomes and not-run checks. Do not label UAT, performance or restore evidence successful without execution. Protect logs and personal data. Company sign-off and verified opening are required before live use.
+- Foundation CI verifies build, lint/typecheck, tests, migrations and a full-stack smoke test. IMS-009 will add the generated client and OpenAPI drift checks. Record exact commands, outcomes and not-run checks. Do not label UAT, performance or restore evidence successful without execution. Protect logs and personal data. Company sign-off and verified opening are required before live use.
 
 ## Delivery and definition of done
 
