@@ -1,0 +1,355 @@
+# IMS — REST API Design
+
+**Version:** 0.1.0  
+**Date:** 2026-12-01  
+**Status:** Proposed implementation contract; not yet implemented or company-approved  
+**Canonical path:** `docs/architecture/api-design.md`  
+**Authority:** [SRS](../requirements/SRS.md) · [Business rules](../requirements/business-rules.md) · [Roles and permissions](../requirements/roles-and-permissions.md) · [Use cases](../requirements/use-cases.md) · [System architecture](system-architecture.md) · [Domain model](domain-model.md) · [Database design](database-design.md)
+
+## 1. Purpose and scope
+
+This document defines the HTTP boundary of the desktop-first internal Inventory Management System. It provides a shared contract for the React/TypeScript frontend and ASP.NET Core application, covering routes, request and response models, authorization, errors, concurrency and testing. The SRS determines scope, the business rules determine valid stock effects, the permissions document determines grants, and the database design determines persistence. API design may refine transport details, but cannot bypass those specifications. All examples are synthetic. No live endpoint, generated client or deployment is implied.
+
+The API is organized by business capability within the modular monolith. It exposes commands for stock posting and workflow transitions rather than writable ledger, projection or audit CRUD. The public website and CRM toolkit do not call these APIs in the MVP. No customer/supplier login, accounting, automatic procurement, native mobile client, offline sync, serial/batch tracking or multi-location stock is included. Optional requirements retain their SRS priorities.
+
+## 2. Transport conventions
+
+| Concern | Contract |
+|---|---|
+| Base path | `/api/v1`; routes below are relative to this path unless stated |
+| Transport | HTTPS in production; same-origin SPA and API; local development via Vite proxy |
+| Serialization | JSON, UTF-8, camelCase, explicitly documented enum strings (lowerCamelCase) |
+| Identifiers | UUID strings; server assigns resource IDs; client generates unpredictable operation UUIDs |
+| Quantity | JSON decimal **string**, e.g. `"3"`, `"1.250"`; server parses exact decimal and validates approved material scale (maximum six decimals per current database proposal) |
+| Versions | Nonnegative integer strings (64-bit values), e.g. `"42"`; treated as opaque revision tokens |
+| Dates | `YYYY-MM-DD` for business dates (Asia/Colombo); UTC RFC 3339 instant for timestamps |
+| Nullability | Optional absent fields mean not supplied; explicit `null` clears only declared nullable master-data fields; POST/PUT schemas specify required fields |
+| Response | Resource or typed result on success; `application/problem+json` on failure; no global success wrapper |
+| Cache | `Cache-Control: no-store` for authenticated and credential-related responses |
+| API docs | ASP.NET Core OpenAPI, explicit operation IDs, schema types, response codes, cookie/CSRF/idempotency requirements |
+
+Reject nonfinite numbers, exponent notation, whitespace within quantity values, inappropriate negative values, excessive scale, values outside database/decimal bounds and implicit rounding. The API maps enums to database values; database snake_case is not a public contract. Do not send database entities, password hashes, security stamps, raw SQL errors or unfiltered audit payloads. Use strict writable DTOs; reject unknown mutation fields (including caller-supplied actor, approval identity, status on commands, balance or permission claims). Validate string lengths against the database dictionary; use explicit maximum 100 lines per routine posting and bounded request sizes as proposed defaults. Larger opening batches require agreed operational limits; never silently split an atomic request. Effective date defaults to server's current Colombo business date; if supplied, must equal that date under the no-backdating policy. Record actual server time separately. An opening baseline date is evidence, not permission to backdate the posting.
+
+### 2.1 HTTP methods and version checks
+
+GET is read-only. POST creates records or executes explicit commands; PUT replaces declared editable master-data fields or requirement values, never ledger rows. No hard DELETE endpoints for business history. Archive and terminal transitions use explicit POST commands. A resource-creation response is 201 with a Location for an authorized detail route; command results use 200. Logout may use 204. For editing catalogue, user role/status, jobs, requirements, opening drafts and pending decisions, provide `expectedVersion` in request body, based on the latest response. A stale version yields 409, not a silent overwrite. For new requirements use a job version and unique job/material key; for existing requirements include job version and requirement version. Normal stock postings use authoritative state under locks, not a client-calculated H or mandatory UI balance version. Physical counts additionally need a physical version captured at the start of counting (section 8).
+
+### 2.2 List queries
+
+Default `page=1&pageSize=25`, maximum `pageSize=100`; `page` must be positive. Propose maximum offset 100,000 rows; require narrower filters beyond this. Lists return `{ items, page, pageSize, totalCount }`; count and rows use the same authorized filters, preferably a consistent read snapshot. Document that offset paging can shift with new commits between requests. History default order `recordedAt desc, id desc`; catalogue `name asc, id asc`; other endpoints define stable sort keys with ID tiebreaker. Use an allowlist for `sort`, `direction`, filters and search fields; no arbitrary query expressions. `search` max 128 chars; normalize according to domain rules. `fromDate` and `toDate` are inclusive business dates; require ordered bounds and apply a bounded history window (proposed 366 days) for report/export queries. Convert recorded-time filters explicitly if offered; never confuse them with effective date. All filters and counts must respect visibility. Export uses same filters and scope, not the current page unless explicitly requested; cap export size and reject oversized requests rather than truncate silently.
+
+## 3. Authentication and authorization
+
+Use ASP.NET Core Identity with server-validated sessions and Secure, HttpOnly, SameSite=Lax cookies. No JWT storage in localStorage or public signup. GET `/auth/csrf` issues the antiforgery bootstrap cookie and returns a request token (no sensitive cache); send `X-CSRF-Token` on every unsafe request including login, recovery completion and logout. Refresh token after identity transitions; reject invalid/missing token as 400 `csrf.invalid`. Development settings are isolated. No broad CORS in production. API returns JSON 401/403 instead of HTML redirects. Apply rate limits to authentication/recovery and expensive endpoints; no account enumeration. Session validation loads current active status, authorization version and effective grants. Password changes, resets, role changes and deactivation invalidate affected sessions per architecture. Accounts forced to change password may only use the restricted self-service password flow, logout and required bootstrap/self-summary; business APIs deny them until completed. Exact cookie/ticket lifetime and reset delivery procedure require security ADR approval.
+
+| Method and path | Access / request | Success |
+|---|---|---|
+| GET `/auth/csrf` | Anonymous or authenticated | 200 `{ requestToken }` |
+| POST `/auth/login` | Anonymous; `{ username, password }` | 200 session summary + cookie; generic 401 on failure |
+| GET `/auth/me` | Authenticated | 200 `SessionDto` |
+| POST `/auth/logout` | Current session + CSRF | 204; invalidate current server session and clear cookie |
+| POST `/auth/change-password` | Self; `{ currentPassword, newPassword }` | 200 `{ requiresSignIn: true }`; revoke affected sessions |
+| POST `/auth/complete-recovery` | Approved time-limited one-time enrollment/reset token + CSRF; `{ token, newPassword }` | 200 `{ requiresSignIn: true }`; consume token, invalidate sessions |
+| GET `/users`, `/users/{id}` | `users.read` | Scoped account metadata; never credential data |
+| POST `/users` | `users.create`; `{ username, displayName, email?, authorizationReference }` | 201 account summary; enrollment by approved secure channel |
+| POST `/users/{id}/set-status` | `users.status.manage`; `{ isActive, reason, expectedVersion }` | 200 updated summary |
+| PUT `/users/{id}/roles` | `users.roles.assign`; `{ roleCodes, authorizationReference, expectedVersion }` | 200 updated summary |
+| POST `/users/{id}/password-reset` | `users.password.reset`; `{ reason, authorizationReference }` | 200 `{ status: "initiated" }`; no token/password in response |
+| GET `/roles` | `users.roles.assign` OR `users.read` | Read-only approved role catalogue |
+
+`SessionDto`: `{ userId, username, displayName, roles: string[], permissions: string[], mustChangePassword: boolean }`. `UserDto`: `{ id, username, displayName, isActive, roleCodes, mustChangePassword, version, createdAt, updatedAt }`, optional approved contact fields only. Stable role codes proposed `managementApprover`, `factoryManager`, `staffViewer`, `operationalViewer`, `systemAdministrator`; actual permission keys are exactly those in roles-and-permissions.md. Role assignment replaces only predefined roles, with company authorization reference; block routine self-privilege changes, self-deactivation and removal of last active administrator. Account creation grants no implicit business permissions. Server derives actor and decision identity. Credential operations never log request bodies or reveal reset tokens to ordinary administrators. Enrollment/recovery requires an approved secure delivery mechanism before live rollout; no public reset initiation or test bypass.
+
+Each route explicitly declares its permission policy; multiple permissions listed with `+` are AND, `OR` is an alternative. Self-service requires active session, subject to password-change restriction. Resource authorization precedes disclosure, including idempotency recovery, counts, report totals and export. Operational Viewer gets a restricted lookup DTO, not the full catalogue, jobs, supplier or ledger metadata. Staff Viewer gets authorized business views only. System Administrator does not receive stock/report permissions unless separately assigned approved business roles. Every write includes relevant audit evidence. For role/session changes use authoritative concurrency controls so subsequent protected requests cannot rely on old grants; in-flight mutations recheck security state inside the transaction as required by architecture.
+
+## 4. Mutation integrity and recovery
+
+### 4.1 Idempotency contract
+
+All non-credential business mutations and account administration writes use `Idempotency-Key: <uuid>` (including counts, reservations, draft creation, closure, approval/rejection and optional import commit). Credential lifecycle endpoints are intentionally separate and not replayed automatically; reload current session/account after ambiguous credential result. Bootstrap/reset completion tokens are single-use. The server rejects missing/invalid keys for required commands with 400 `operation.keyRequired` or `operation.invalidKey`. Use durable unique `(actor_id, client_operation_id)` in `control.operation_receipts`. Canonical fingerprint contains operation ID/name, API version, normalized route parameters and validated payload with sorted object keys, normalized exact decimals/dates/UUIDs, explicit defaults and preserved array order. Resolve effective date deterministically from the original committed outcome on replay when omitted; do not reject a valid retry just because the server date changed. Exclude CSRF token, session ID and trace ID. Hash canonical UTF-8 payload using SHA-256; do not store raw credentials or sensitive request bodies. Define fingerprint algorithm version and keep it compatible for retained receipts.
+
+Identical replay returns original status/body and Location, with `Idempotency-Replayed: true`, after checking current authorization and allowed response scope. Reuse with changed operation or payload yields 409 `operation.keyConflict`. A response stored for replay may contain historical committed quantities, not the current balances. If current access no longer permits original outcome, deny replay; never leak saved details. Only committed successful commands create durable success receipts; a rolled-back attempt can retry. Claim receipt and write business effects in the same transaction, handle unique races without continuing failed PostgreSQL transaction. Retain keys for the associated record lifetime or explicitly approved replay horizon; never silently recycle a key.
+
+GET `/operations/{clientOperationId}` — authenticated actor only, and current permission and visibility for original operation; 200 `{ operationId, operation, status: "committed", committedAt, resultReferences }`. 404 is intentionally indistinguishable between absent and not visible, and **does not prove** an in-flight attempt has failed. Never expose another actor's operation or raw fingerprint. Client retains key and unchanged payload for retry during uncertain outcome; session-scoped recovery metadata may retain ID/action but no sensitive data in browser persistent storage. If payload lost, review operation/history and reconcile with staff before posting again. Do not generate fresh ID on timeout, 503 or interrupted connection. New ID only for a deliberate new or revised operation after resolving previous outcome.
+
+```mermaid
+sequenceDiagram
+    participant UI as SPA
+    participant API
+    participant App as Application
+    participant DB as PostgreSQL
+    UI->>API: POST + CSRF + Idempotency-Key
+    API->>App: Authenticated actor + validated DTO
+    App->>DB: Begin; claim actor/key; lock jobs and materials
+    alt Identical authorized committed replay
+        DB-->>App: Stored committed outcome
+        App-->>UI: Original response (replayed)
+    else Valid new operation
+        App->>DB: Validate latest state; append records and update projections
+        App->>DB: Save audit and receipt; commit
+        App-->>UI: Committed result
+    else Invalid or conflicting
+        App->>DB: Rollback
+        App-->>UI: Problem Details
+    end
+```
+
+### 4.2 Transaction results and locking
+
+Use the database lock protocol (job IDs then material positions in canonical order, then dependent records; account/admin locking as applicable). Validate all lines together, aggregate repeated material demand, re-read current state, commit all or none. Never partially accept valid lines, automatically lower quantity or write audit success before commit. All stock-related commands return `OperationResultDto`: `{ operationId, committedAt, postingId: UUID|null, movementIds: UUID[], reservationEventIds: UUID[], dispositionIds: UUID[], affectedJobs: UUID[], balances: StockBalanceDto[], resultReferences: [{ type, id }] }`. Commands without physical changes use null postingId and empty movementIds. Master-data/user/draft create/update returns the relevant resource (receipt records original result). Count and request creation returns observation/request DTO. Decision responses contain updated request plus `result: OperationResultDto` for approval, null for rejection. Use DTO allowlists for role-scoped result data.
+
+## 5. Catalogue, suppliers and stock reads
+
+| Method and path | Permission | Body / purpose |
+|---|---|---|
+| GET `/materials`, `/materials/{id}` | `materials.read` | Search by name/code, categoryId, active, opening status; restricted OV representation |
+| POST `/materials` | `materials.create` | MaterialWriteDto; create zero uninitialized position atomically |
+| PUT `/materials/{id}` | `materials.update` | MaterialWriteDto + expectedVersion; guard unit/precision history |
+| POST `/materials/{id}/archive` | `materials.archive` | `{ reason, expectedVersion }`; no nonzero stock/reservations/unresolved transactions |
+| GET `/categories`, `/units` | `materials.read` OR `catalogue.configure` | Approved options; restricted fields for OV |
+| POST `/categories`, `/units` | `catalogue.configure` | `{ code, name }` or `{ code, name, symbol, precision }` |
+| PUT `/categories/{id}`, `/units/{id}` | `catalogue.configure` | Editable metadata + expectedVersion if versioned; used unit meaning immutable |
+| POST `/categories/{id}/archive`, `/units/{id}/archive` | `catalogue.configure` | `{ reason, expectedVersion }`; block incompatible active references |
+| GET `/suppliers`, `/suppliers/{id}` | `suppliers.read` | Search, active filter |
+| POST `/suppliers` | `suppliers.create` | SupplierWriteDto |
+| PUT `/suppliers/{id}` | `suppliers.update` | SupplierWriteDto + expectedVersion |
+| POST `/suppliers/{id}/archive` | `suppliers.archive` | `{ reason, expectedVersion }` |
+| GET `/stock/balances`, `/stock/balances/{materialId}` | `stock.balance.read` + `materials.read` | Current stock by material; lowStock, categoryId, active, search, opening status |
+| GET `/stock/movements`, `/stock/movements/{id}` | `stock.movements.read` | Physical ledger history; materialId, jobId, supplierId, type, date filters |
+| GET `/stock/postings/{id}` | `stock.movements.read` | Posting header and authorized lines |
+| GET `/stock/issues/{movementId}/dispositions` | `stock.movements.read` | Effective return/waste history and remaining disposition capacity |
+
+`MaterialWriteDto`: `{ code, name, categoryId, baseUnitId, quantityPrecision, lowStockThreshold: DecimalString|null, notes: string|null }`; material response adds id, active, version, openingEstablished, unit summary. `SupplierWriteDto`: `{ code, name, contactName?, phone?, email?, address?, notes? }` limited to approved fields. Check exact lengths/nullable fields against database design; UI uses lookup IDs, no automatic unit conversion. Archive is not delete; retain historical references and exclude archived items from new routine operations. Category/unit revision handling may require explicit revision columns if not already mapped; resolve before migration. No reactivation route until agreed.
+
+`StockBalanceDto`: `{ materialId, code, name, categoryName, unit: { symbol, precision }, openingEstablished, active, onHand, reserved, available, lowStockThreshold, lowStockStatus: "low"|"normal"|"unconfigured"|"uninitialized", physicalVersion, version, asOf }`. Quantity fields are strings. `asOf` identifies response observation time, not proof of a stable future balance. Restricted OV lookup returns only material ID necessary for navigation, code/name/category/unit, quantities, opening status and low-stock indicator; omit internal revisions and unnecessary metadata, never expose contacts/job refs/history. Uninitialized materials show baseline pending, not an assertion that physical stock is zero. Low stock if A <= threshold for active initialized material. No total summing unlike units. Full movement DTO includes `{ id, postingId, materialId, unit, kind, quantityDelta, effectiveDate, recordedAt, actor, supplierId?, jobId?, requirementId?, originalMovementId?, reference?, reason? }`; historical references remain visible within permitted scope.
+
+## 6. Physical stock commands (UC-01, UC-03, UC-04)
+
+Use explicit multi-line command schemas. All routes in this section require idempotency + CSRF. Quantities are positive except server-derived signed deltas. Material/unit selection is validated against current catalogue and source record. All lines are atomic. `lineNo` or array index identifies validation errors; unique line order retained for recovery. Opening baseline must be established before ordinary posting. No posting of zero quantity; no fabricated physical line for reservation or post-issue waste.
+
+| POST path | Permission | Request / rules |
+|---|---|---|
+| `/stock/receipts` | `stock.receipt.post` | `{ supplierId?, deliveryReference, effectiveDate?, notes?, lines: [{ materialId, quantity }] }`; supplier required when applicable; verified receipt only |
+| `/stock/issues` | `stock.issue.post` | `{ effectiveDate?, reference?, lines: [IssueLineDto] }`; active job or approved non-job purpose |
+| `/stock/returns` | `stock.return.post` | `{ effectiveDate?, lines: [{ issueMovementId, quantity, reason }] }`; material/job derived from original issue |
+| `/stock/in-stock-waste` | `stock.waste.post` | `{ effectiveDate?, lines: [{ materialId, quantity, reason }] }`; available usable stock only |
+| `/stock/post-issue-waste` | `stock.waste.post` | `{ effectiveDate?, lines: [{ issueMovementId, quantity, reason }] }`; disposition only, no physical deduction |
+
+`IssueLineDto` discriminated union:
+
+- `{ kind: "reserved", requirementId, quantity, allocations: [{ reservationId, quantity }] }`: allocations must sum exactly to quantity, belong to same requirement/job, each <= remaining. Material and job derived from requirement; active job only.
+- `{ kind: "unreservedJob", requirementId, quantity }`: consumes available stock and outstanding requirement; above demand requires documented approved change/exception (section 7).
+- `{ kind: "unreservedNonJob", materialId, quantity, purpose }`: explicit authorized purpose, no fabricated job.
+
+A reserved and unreserved component may be separate lines in the same request. Check aggregate demand and return/waste capacity under locks; no other job's reservation may be consumed. Returns linked to historical issues can occur after job closure without reopening. Archival/history eligibility is governed by BR-12 and unresolved obligations; reject incompatible archived-source return rather than silently reactivating or changing units, with documented escalation to manager. Waste already issued remains part of net issued; report separately. Corrections use section 8, not negative quantities here.
+
+Example reserved issue (IDs illustrative valid UUIDs):
+
+```http
+POST /api/v1/stock/issues
+Content-Type: application/json
+Idempotency-Key: 5f94a470-3983-4a96-a900-2a658cf84bb7
+X-CSRF-Token: <request token>
+```
+
+```json
+{
+  "reference": "JOB-001",
+  "lines": [{
+    "kind": "reserved",
+    "requirementId": "10000000-0000-4000-8000-000000000001",
+    "quantity": "2",
+    "allocations": [{"reservationId":"10000000-0000-4000-8000-000000000002","quantity":"2"}]
+  }]
+}
+```
+
+Given H=10/R=3/A=7 and a valid reservation of 3, committed H=8/R=1/A=7. Response is 200 `OperationResultDto` with new posting and movement IDs, reservation consumption event and affected balance. No client-side actor ID or writable stock quantity. An identical replay returns the original result even after later changes; UI then refetches.
+
+## 7. Jobs and allocation (UC-02, UC-10, UC-11)
+
+| Method and path | Permission | Request / response |
+|---|---|---|
+| GET `/jobs`, `/jobs/{id}` | `jobs.read` | Filter status, jobCardReference/search, planned date; JobDto |
+| POST `/jobs` | `jobs.create` | `{ jobCardReference, description?, plannedDate?, requirements: [{ materialId, requiredQuantity }] }`; create draft, no stock effects |
+| PUT `/jobs/{id}` | `jobs.update` | `{ description, plannedDate, expectedVersion }`; reference change only if policy permits |
+| PUT `/jobs/{id}/requirements/{materialId}` | `jobs.update` | `{ requiredQuantity, expectedJobVersion, expectedRequirementVersion? }`; create/update; no delete of history |
+| POST `/jobs/{id}/activate` | `jobs.activate` | `{ expectedVersion, authorizationReference? }`; external authorization, no payment tracking |
+| GET `/jobs/{id}/readiness` | `jobs.read` | Per-requirement demand and coverage with waste warnings |
+| GET `/jobs/{id}/reservations` | `jobs.read` | Remaining allocation and historical events; scoped job only |
+| POST `/jobs/{id}/reservations` | `jobs.reserve` | `{ lines: [{ requirementId, quantity }] }`; manual partial allocation permitted |
+| POST `/jobs/{id}/reservations/release` | `jobs.release` | `{ lines: [{ reservationId, quantity, reason }] }`; release only outstanding amount |
+| POST `/jobs/{id}/complete` | `jobs.close` | `{ expectedVersion, reason, usageReviewed: true, exceptionReference? }`; release outstanding allocations atomically |
+| POST `/jobs/{id}/cancel` | `jobs.close` | same shape; cancellation reason required; draft/active only, no auto-return |
+| POST `/jobs/{id}/exception-requests` | `jobs.update` for requirement exception OR `jobs.close` for closure exception | `{ kind, expectedVersion, proposedChange, reason }`; immutable reviewed proposal only |
+| POST `/jobs/{id}/exception-requests/{requestId}/decision` | `jobs.exception.approve` | `{ decision: "approve"|"reject", reason, expectedVersion }`; distinct approver, bind exact requested effect |
+
+`JobDto`: `{ id, jobCardReference, description, plannedDate, status: "draft"|"active"|"completed"|"cancelled", version, createdAt, activatedAt?, closedAt?, closureReason?, requirements: RequirementDto[] }`. Requirement DTO includes requirementId, materialId, unit, requiredQuantity, effectiveNetIssued, remainingReserved, postIssueWaste, unallocated, indicativeShortage, coverage and exception flags, version. U=max(0,required−netIssued−R). Coverage is not installation completion; warn if waste/usage unresolved. Multiple jobs may compete for the same available stock. Do not sum indicative shortages as procurement demand. Activation/closure and updates use job version plus latest committed data checks; reserve/issue/return/waste affecting readiness should increment appropriate job/requirement revision. Lock and verify full affected material set when closing. A terminal job cannot be reactivated or newly issued to.
+
+**Exception implementation refinement:** database design §5.2 proposes immutable audit evidence instead of a dedicated workflow table. Use audit event IDs for request and decision, canonical proposed change, requester, reviewed job/requirement revision and authorized scope; no client-supplied boolean bypass. In MVP prefer resolving by normal requirement increases/releases. For exceptional reductions or closure, approval must execute the exact authorized change/closure in the same transaction, or reject stale proposal. Approver must differ from requester and have relevant execution grant as well as approval permission. Use job lock and single-terminal-decision check (enforce unique decision per request in persistence, adding a typed reference/partial unique index or explicit workflow table if audit schema cannot guarantee this). No reusable approval token. `exceptionReference` on ordinary commands is informational/traceable only, never authority to bypass demand checks; exceptional approval route performs the action directly. Reject unsafe stock or disposition changes regardless of approval. This is a proposed transport/persistence refinement requiring review against domain/DB documents before coding; defer exceptional bypass path until resolved, but provide ordinary compliant workflows. No requirement/closure exception should silently disappear.
+
+## 8. Counts, adjustment and correction (UC-05, UC-13)
+
+| Method and path | Permission | Request / response |
+|---|---|---|
+| GET `/stock/counts`, `/stock/counts/{id}` | `counts.read` | Count history and derived difference |
+| POST `/stock/counts` | `counts.record` | `{ materialId, observedQuantity, expectedPhysicalVersion, notes? }`; count observation only |
+| GET `/stock/adjustments`, `/stock/adjustments/{id}` | `adjustments.read` | Filter pending/posted/rejected, material/date |
+| POST `/stock/adjustments` | `adjustments.request` | `{ countId, reason }`; derive signed difference from count |
+| POST `/stock/adjustments/{id}/approve` | `adjustments.approve` | `{ expectedVersion, reason }`; independent review + physical posting |
+| POST `/stock/adjustments/{id}/reject` | `adjustments.approve` | `{ expectedVersion, reason }`; terminal decision, no stock effect |
+| GET `/stock/corrections`, `/stock/corrections/{id}` | `stock.movements.read` (proposed scope mapping) | Correction queue/history; no sensitive evidence beyond business scope |
+| POST `/stock/corrections` | `stock.correction.request` | `{ reason, evidenceReference?, lines: [CorrectionLineDto] }` |
+| POST `/stock/corrections/{id}/approve` | `stock.correction.approve` | `{ expectedVersion, reason }`; independent review, all-or-none compensation |
+| POST `/stock/corrections/{id}/reject` | `stock.correction.approve` | `{ expectedVersion, reason }`; no compensation |
+
+For count: operator opens balance, records its physicalVersion, coordinates actual observation with stockroom activity, submits observed quantity with version. Server locks position and compares physicalVersion; on change reject with `count.stale` and obtain fresh observation. No expected quantity supplied by client. Server captures actual current H and count/recorded times; MVP count at submission with operational freeze/recount procedure (do not assert arbitrary historical observation time). Count may be zero/below reserved, since it is evidence only. Count DTO `{ id, materialId, observedQuantity, expectedOnHand, difference, physicalVersionAtCount, countedBy, countedAt, recordedAt, notes }`. Zero difference creates no adjustment. Adjustment request derives exact difference, verifies valid count and unique pending/posted evidence. Approval rechecks physical version even if net stock unchanged, current R, request status, distinct actor; stale count requires rejection/new count, not recalculation. Reservation-only changes recheck available stock; resolve affected allocations before approval. If no independent approver is available, production approval is blocked, not bypassed.
+
+Request DTO includes id, status, version, requestedBy/At, reason, decision actor/time/reason when present, evidence references, resulting posting/operation references. `CorrectionLineDto`: `{ targetMovementId?, targetDispositionId?, quantity, reservationTreatment?, planNote? }`; exactly one target, server captures source physical revision and derives compensation direction. Proposed allowed reservationTreatment `none` or `releaseWithoutRestore`/`restoreEligibleReservation` only if supported by reviewed explicit plan and domain limits; never infer re-reservation or allow unbound arbitrary target. Final enum and reservation treatment mapping must be agreed with domain §9.2 and DB correction lines before code freeze. Reject unsupported nested corrections, overcompensation, already-disposed issue quantity, dependent records or stale state. A compensation preserves original records, links to request/target and updates balance/events atomically; no generic reverse-any-movement route. A pure post-issue waste compensation has no physical movement. Rejection changes only decision/audit, not stock. For requests, approval and rejection use same independent reviewer constraint as provisional RBAC workflow; no direct editing of submitted/terminal requests.
+
+## 9. Opening stock and optional imports (UC-12)
+
+| Method and path | Permission | Request / response |
+|---|---|---|
+| GET `/opening/batches`, `/opening/batches/{id}` | `opening.prepare` OR `opening.approve` | Drafts, pending and historical batches |
+| POST `/opening/batches` | `opening.prepare` | `{ baselineDate, sourceReference, lines: [{ materialId, baseUnitId, quantity, sourceRowReference? }] }`; manual entry, draft only |
+| PUT `/opening/batches/{id}` | `opening.prepare` | Same fields + expectedVersion; draft-only replacement |
+| POST `/opening/batches/{id}/submit` | `opening.prepare` | `{ expectedVersion }`; validated draft, pending review |
+| POST `/opening/batches/{id}/approve` | `opening.approve` | `{ expectedVersion, reason, signOffReference }`; distinct reviewer; commit baseline atomically |
+| POST `/opening/batches/{id}/reject` | `opening.approve` | `{ expectedVersion, reason }`; no stock effect |
+| POST `/imports/opening/preview` | `opening.prepare` | Optional FR-IMP-02; multipart CSV, bounded row/byte counts; validated rows and errors, no posting |
+| POST `/imports/catalogue/preview` | `materials.create` | Optional FR-IMP-02; bounded CSV; validated proposed creates/errors |
+| POST `/imports/catalogue/commit` | `materials.create` | Optional FR-IMP-02; exact validated row array, revalidate atomically; new materials only |
+
+Opening DTO includes id, baselineDate, sourceReference, status `draft|pending|posted|rejected`, preparedBy/At, decision metadata, version and lines. Require valid unit and unique material per batch; zero quantity allowed, negative invalid; one approved establishment per material. Even all-zero batch writes establishment records, operation receipt and audit but no physical posting. Existing initialized material never reopens via import. Use controlled sign-off and approved evidence reference; no historical reconstruction. Approve validates every line and current initialization under lock, then all changes commit or none. Draft preparer identity must remain the actual accountable preparer: restrict editing/submission to creator or explicitly transfer with audited new preparer (MVP creator only). Record signOffReference in approved audit evidence with source reference; no unapproved real files stored in repo. Manual entry is required; optional CSV preview returns `{ rows, errors: [{ row, field, code, message }], valid }`, no persistent upload needed; valid opening rows sent into draft API and revalidated. Reject dangerous formulas, avoid evaluating spreadsheet content, cap sizes; optional XLSX support deferred. Optional import commits are idempotent; no partial create or silent merge.
+
+## 10. Reports, audit and operational endpoints
+
+| Method and path | Permission | Scope |
+|---|---|---|
+| GET `/dashboard` | `reports.read` | Active/initialized item counts, low-stock counts, scoped recent movements and actionable job shortages; bounded lists |
+| GET `/reports/stock-balances` | `reports.read` | Current snapshot or explicit `asOfDate` (end-of-business-day); per-material H/R/A and unit |
+| GET `/reports/movements` | `reports.read` | Period/material filters; ledger opening + deltas = closing per material |
+| GET `/reports/job-usage` | `reports.read` | Job/material/date filters, net issue, waste, return and outstanding requirements |
+| GET `/reports/discrepancies` | `reports.read` | Count/request status, observed/expected/delta, decisions |
+| GET `/reports/material-trends` | `reports.read` | Optional FR-RPT-03; material/unit grouped receipts/usage |
+| GET `/reports/{reportKey}/export` | `reports.export` + `reports.read` | Optional FR-RPT-04; allowlisted report and same filters; UTF-8 CSV; audit export access |
+| GET `/audit/business` | `audit.business.read` | Scoped business events, actor/action/target/date filters |
+| GET `/audit/security` | `audit.security.read` | Scoped security events, redacted sensitive fields |
+| GET `/health/live` | Deployment health route outside API prefix (minimal public or internal) | Process health only |
+| GET `/health/ready` | Internal infrastructure access | DB/schema readiness; no secrets, sanitized status |
+
+Reports return typed rows plus `basis` (`current` or `businessDate`), time zone, cutoff and applied filters. Historic H reconstructs signed movements and historic R reconstructs reservation events up to same effective business date, using consistent database snapshot. Business-date report is a restatable ledger view as recorded at query time, not a guarantee of exact historical commit-time state; late commits appear on later runs and cutoff metadata explains this. For uninitialized materials at cutoff, mark no established baseline; do not present fabricated history. Avoid unlike-unit totals; report counts of items separately from quantities. No cost valuation. CSV export quotes fields, neutralizes formula-triggering text (including leading whitespace/control chars), retains authorized numeric quantities, uses safe filename and no-store. Audit output is typed/redacted with no passwords, reset tokens, session secrets or raw request payload. No audit write/delete endpoint. Restrict readiness and OpenAPI UI in production according to deployment policy; publish contract to private repository for development.
+
+## 11. Error contract
+
+Use Problem Details with stable `code`, `traceId` and optional `errors` array. Never expose inaccessible identifiers, stack traces or internal SQL. Use `instance` only if safe. Frontend must branch on machine code, not English text. Distinguish invalid input from current-state conflict.
+
+```json
+{
+  "type": "about:blank",
+  "title": "Insufficient available stock",
+  "status": 409,
+  "detail": "Review the current balance and revise the requested quantity.",
+  "code": "stock.insufficientAvailable",
+  "traceId": "example-trace",
+  "errors": [{ "path": "lines[0].quantity", "code": "stock.insufficientAvailable", "message": "Requested quantity exceeds available stock." }]
+}
+```
+
+| HTTP | Codes (proposed stable keys) | Client action |
+|---|---|---|
+| 400 | `request.invalid`, `csrf.invalid`, `operation.keyRequired`, `operation.invalidKey` | Correct request; refresh CSRF if needed; do not silently replay mutations |
+| 401 | `auth.required`, `auth.invalidCredentials` | Sign in; preserve safe draft; resolve unknown outcome |
+| 403 | `auth.forbidden`, `auth.passwordChangeRequired`, `approval.selfApproval`, `users.privilegeChangeDenied` | Deny; no mutation; show appropriate guidance |
+| 404 | `resource.notFound` | Missing or not visible; refresh list; operation lookup absence not definitive |
+| 409 | `operation.keyConflict`, `resource.staleVersion`, `stock.insufficientAvailable`, `stock.openingRequired`, `stock.reservationConflict`, `stock.dispositionExceeded`, `job.invalidState`, `job.requirementConflict`, `count.stale`, `approval.alreadyDecided`, `opening.alreadyEstablished`, `correction.dependencyConflict`, `catalogue.duplicateCode`, `catalogue.archiveBlocked` | Refresh permitted state; resolve business conflict; new key only for new/revised action |
+| 413 / 415 | `request.tooLarge`, `request.unsupportedMediaType` | Reduce payload or change format |
+| 422 | `quantity.invalid`, `quantity.precision`, `unit.mismatch`, `date.invalid`, `validation.failed`, `correction.unsupportedPlan` | Show per-field/line errors; no partial posting |
+| 429 | `rateLimit.exceeded` | Observe Retry-After; preserve operation key |
+| 500 / 503 | `server.unexpected`, `server.unavailable` | Safe error; outcome may be uncertain; recover same key, bounded retries |
+
+Validation error paths use JSON property names and zero-based line indices; no echo of secret fields. Return safe current quantities/version on conflicts only when caller has read scope; otherwise instruct refresh by permitted workflow. For non-existent resource use 404 when safe; malformed UUID is 400. Distinct approval failure remains 403 even with multiple roles; terminal state and stale evidence are 409. Add correlation ID to response and sanitized structured logs. Rate-limited authentication should remain generic.
+
+## 12. Frontend integration and API implementation
+
+Backend structure (proposal):
+
+```text
+backend/src/Inventory.Api/
+  Endpoints/
+    Auth/ Users/ Catalogue/ Suppliers/ Stock/ Jobs/
+    Reconciliation/ Opening/ Reports/ Audit/ Operations/
+  Contracts/
+  Authorization/
+  Errors/
+  OpenApi/
+  Program.cs
+frontend/src/
+  lib/api/
+    generated/         # generated from reviewed OpenAPI; do not hand-edit
+    client.ts          # same-origin fetch, CSRF, error parsing
+    operation-keys.ts  # mutation identity and recovery
+  features/
+    auth/ dashboard/ materials/ suppliers/ stock-movements/
+    jobs/ reconciliation/ reporting/ users/ opening/ audit/
+```
+
+Use explicit endpoint-to-application-handler mapping; no generic writable EF endpoints. Stable OpenAPI `operationId` values (e.g. `postStockReceipt`, `reserveJobMaterials`, `approveAdjustment`) and JSON schema for unions, decimal strings, versions, nullability and errors. Document cookie and required headers. Generate TypeScript types/client with pinned tooling after API initialization; keep reviewed OpenAPI artifact (proposed `docs/architecture/openapi.json`) in repo or generate reproducibly in CI. Do not handwrite a second conflicting contract. This Markdown is the initial design; a machine-readable OpenAPI spec is a subsequent implementation deliverable, not claimed generated here.
+
+Use TanStack Query with key scopes for identity, stock balance, movements, job details/readiness, counts/approval queues, dashboard/reports. On committed mutation invalidate and refetch affected queries, never optimistically change stock. Disable posting while in-flight; keep same operation key/payload for explicit retry. No automatic fresh-key retry; generic query retries only for safe GET/transient errors, not 401/403/409. Clear sensitive cache on logout/account switch/permission loss; capability mapping from current session only improves UX, backend authoritative. Browser form values for quantities remain strings; use exact decimal handling for UI previews and no floating-point authority. Error display includes line-level errors, stale review, forbidden, uncertain outcome and loading/empty states. Mock endpoints using these DTOs and synthetic data; contract tests compare mocks with generated spec.
+
+## 13. Acceptance and traceability
+
+Planned API integration tests must exercise actual PostgreSQL, authenticated test accounts, CSRF, HTTP response and persisted state. No tests have been executed by writing this document.
+
+| Test | Scenario and expected result | Trace |
+|---|---|---|
+| API-T01 | Anonymous/disabled user cannot read or post; API returns JSON 401, no redirect | FR-AUTH-01/02; RBAC-T01/12 |
+| API-T02 | Missing/invalid CSRF rejected; valid session alone cannot mutate | NFR-01 |
+| API-T03 | OV lookup limited fields; direct job/history/report/export access denied | RBAC-T09 |
+| API-T04 | SA cannot access business APIs without independent business role; self privilege grant denied | RBAC-T10/11 |
+| API-T05 | Valid receipt posts 10; same key/payload replays exact committed result | FR-STK-01/08; DB-T05 |
+| API-T06 | Changed payload/action with same key returns 409; original unchanged | BR-15; DB-T05 |
+| API-T07 | Simulate lost response, recover own operation status; no cross-actor lookup or unauthorized replay | WF-09; DB-T15 |
+| API-T08 | Multi-line invalid precision or reference rolls back all lines; no successful receipt | FR-STK-08; DB-T06 |
+| API-T09 | Concurrent stock commands oversubscribe availability; at most valid quantity commits | DB-T04; BR-15 |
+| API-T10 | Reserve 3 of 10, issue 2; H=8/R=1/A=7 and event links correct | DB-T03; UC-02/03 |
+| API-T11 | Return/waste capacity enforced concurrently; post-issue waste has null posting | DB-T07; UC-04 |
+| API-T12 | Unauthorized viewer and wrong-job reservation issue denied, no mutations | RBAC-T02/21; BR-04 |
+| API-T13 | Count does not mutate; offsetting physical changes invalidate approval | DB-T08; UC-05 |
+| API-T14 | Self-approval denied even combined roles; distinct approval posts once under replay/race | DB-T09; RBAC-T05–08 |
+| API-T15 | Adjustment below reserved requires authorized reconciliation | BR-03/10; WF-05 |
+| API-T16 | Closing/cancel releases outstanding reservations; new issues denied; verified historical return remains possible | DB-T12; RBAC-T14/15 |
+| API-T17 | Unsafe correction rejected; valid compensation preserves original record | DB-T13; UC-13 |
+| API-T18 | Opening zero establishes baseline; duplicate opening and invalid batch rejected atomically | DB-T10/11; WF-08 |
+| API-T19 | Material unit history and archive rules prevent unsafe reinterpretation | FR-MAT-04; DB-T14 |
+| API-T20 | Stale job/master update returns 409; permission revocation respected on subsequent request | RBAC-T19; NFR-01 |
+| API-T21 | Historical reports reconstruct R not current reservation; exports match scoped filters | DB-T16; FR-RPT-02/04 |
+| API-T22 | Audit scopes separated; sanitized errors/logs contain no secrets | RBAC-T22; FR-AUD-01/02 |
+| API-T23 | Required DTO fields/union/decimal/nullable behavior agree with generated OpenAPI client | NFR-04; all UC |
+| API-T24 | Under documented 1,000-material/50,000-movement, 10-user synthetic load, measure SRS p95 <=2s routine target | DB-T20; NFR-03 |
+| API-T25 | Job exception approval executes only bound proposal, distinct actor, single decision, current state; no reusable bypass | BR-14; RP-D02; UC-10/11 |
+
+Test every named permission key and route, including direct forbidden calls, malformed requests, restricted report totals, replay after grant revocation, data exposure and concurrency. Test session expiration, forced password change, secure enrollment and last-admin protections. Test optional routes only if implemented. Contract changes require update to relevant SRS/business rules/domain/DB documents, OpenAPI, generated clients and tests in same PR. Review API with frontend/backend before committing migration assumptions.
+
+## 14. Decisions and implementation handoff
+
+| ID | Decision / unresolved item | Required action |
+|---|---|---|
+| API-D01 | Exact decimal strings, string revisions, bounded pages/lines, explicit command routes | Team review; enforce OpenAPI and serializer tests |
+| API-D02 | Durable actor/key receipts, canonicalization and operation recovery | Confirm stored response schema, retention and replay authorization in DB implementation |
+| API-D03 | Cookie/CSRF and named accounts | Confirm session limits, secure reset channel and company account owner; security ADR |
+| API-D04 | Restricted OV lookup and correction queue scope (`stock.movements.read`) | Confirm field visibility/permission mapping with management; update RBAC if finer grant needed |
+| API-D05 | Count physical-version handshake and independent approval | Confirm count procedure and approver availability; production gate |
+| API-D06 | Correction reservation treatment and exact job exception decision storage | Resolve with domain and database designs before implementing exceptional paths; no unsafe generic bypass |
+| API-D07 | Manual opening and optional CSV preview/commit | Confirm migration sign-off, units and batch sizes before live data |
+| API-D08 | Current-day posting, end-of-day historical cutoff and report bounds | Confirm time/reporting requirements; no backdating until revised rules approved |
+| API-D09 | Category/unit and admin editable revisions | Confirm exact DB mapping (version columns or equivalent optimistic token); no unguarded update |
+
+The proposed contract deliberately leaves real-world business validation gates open. Use synthetic development data and do not expose IMS publicly or connect website/CRM without authorization. Backend team can start project scaffolding, auth/bootstrap, master data, core read/post contracts and test infrastructure in parallel with UI design. Next document: `docs/design/ui-ux-design.md` (or agreed feature-level UI docs) derived from these routes, permissions and error states. Before full build, review a small vertical slice (create material → approved zero opening → receipt → reserve → issue → return → history) with real PostgreSQL integration tests and frontend contract. This reduces risk before all modules are implemented.
+
+## Revision history
+
+| Version | Date | Description |
+|---|---|---|
+| 0.1.0 | 2026-12-01 | Proposed REST contract, DTO conventions, auth, scoped routes, idempotency, errors, frontend integration and planned tests. |
