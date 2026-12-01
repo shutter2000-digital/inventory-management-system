@@ -65,5 +65,6 @@ describe("API client", () => {
     await expect(apiRequest("/health/live", resultSchema, { signal: controller.signal })).rejects.toBe(
       controller.signal.reason,
     )
+    expect(fetch).toHaveBeenCalledTimes(1)
   })
 })

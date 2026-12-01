@@ -14,6 +14,7 @@ export function SystemStatusPage() {
   const health = useQuery({
     queryKey: ["health", "live"],
     queryFn: ({ signal }) => apiRequest("/health/live", liveHealth, { signal }),
+    networkMode: "always",
     refetchOnWindowFocus: false,
   })
 
@@ -25,7 +26,9 @@ export function SystemStatusPage() {
       />
       <Card className="max-w-2xl">
         <CardHeader>
-          <CardTitle><h2>API connection</h2></CardTitle>
+          <CardTitle>
+            <h2>API connection</h2>
+          </CardTitle>
           <CardDescription>Checks whether the API process responds.</CardDescription>
           <CardAction>
             <Button variant="outline" size="sm" onClick={() => void health.refetch()} disabled={health.isFetching}>
@@ -35,7 +38,7 @@ export function SystemStatusPage() {
           </CardAction>
         </CardHeader>
         <CardContent>
-          {health.isFetching ? (
+          {health.isPending || health.isFetching ? (
             <LoadingState label="Checking API connection…" />
           ) : health.isError ? (
             <ErrorState title="API unavailable" description="Check that the API is running, then refresh." />

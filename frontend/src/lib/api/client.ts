@@ -27,6 +27,7 @@ export class ApiError extends Error {
 }
 
 export async function apiRequest<T>(path: ApiPath, schema: z.ZodType<T>, options: RequestInit = {}): Promise<T> {
+  options.signal?.throwIfAborted()
   const url = new URL(path, window.location.origin)
   if (url.origin !== window.location.origin) throw new TypeError("API requests must use the same origin.")
 
@@ -52,7 +53,9 @@ export async function apiRequest<T>(path: ApiPath, schema: z.ZodType<T>, options
   options.signal?.throwIfAborted()
 
   if (!response.ok) {
-    const problem = contentType === "application/problem+json" ? problemDetailsSchema.safeParse(payload).data : undefined
+    const problem = contentType === "application/problem+json"
+      ? problemDetailsSchema.safeParse(payload).data
+      : undefined
     throw new ApiError("The API request failed.", problem?.code ?? "request.failed", response.status, problem)
   }
 
