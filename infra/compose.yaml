@@ -1,0 +1,63 @@
+name: ims-dev
+
+x-api-image: &api-image
+  image: ims-api:local
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
+
+services:
+  postgres:
+    image: postgres:18.7-bookworm
+    environment:
+      POSTGRES_DB: ${IMS_POSTGRES_DATABASE:-ims_dev}
+      POSTGRES_USER: ims_admin
+      POSTGRES_PASSWORD: ${IMS_POSTGRES_ADMIN_PASSWORD:?Set IMS_POSTGRES_ADMIN_PASSWORD in .env}
+      IMS_POSTGRES_MIGRATOR_PASSWORD: ${IMS_POSTGRES_MIGRATOR_PASSWORD:?Set IMS_POSTGRES_MIGRATOR_PASSWORD in .env}
+      IMS_POSTGRES_RUNTIME_PASSWORD: ${IMS_POSTGRES_RUNTIME_PASSWORD:?Set IMS_POSTGRES_RUNTIME_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:${IMS_POSTGRES_PORT:-55432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init.sql:/docker-entrypoint-initdb.d/10-ims-roles.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", 'pg_isready -h 127.0.0.1 -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 5s
+      timeout: 3s
+      retries: 15
+      start_period: 10s
+
+  api:
+    <<: *api-image
+    profiles: [app]
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__InventoryRuntime: Host=postgres;Database=${IMS_POSTGRES_DATABASE:-ims_dev};Username=ims_runtime;Timeout=3;Command Timeout=3
+      PGPASSWORD: ${IMS_POSTGRES_RUNTIME_PASSWORD:?Set IMS_POSTGRES_RUNTIME_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  migrate:
+    <<: *api-image
+    profiles: [app]
+    command: [--migrate]
+    environment:
+      ConnectionStrings__InventoryMigrations: Host=postgres;Database=${IMS_POSTGRES_DATABASE:-ims_dev};Username=ims_migrator
+      PGPASSWORD: ${IMS_POSTGRES_MIGRATOR_PASSWORD:?Set IMS_POSTGRES_MIGRATOR_PASSWORD in .env}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  web:
+    profiles: [app]
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:${IMS_WEB_PORT:-8080}:8080"
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:

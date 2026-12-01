@@ -1,0 +1,14 @@
+**
+!global.json
+!backend/
+!backend/Directory.Build.props
+!backend/Directory.Packages.props
+!backend/src/
+!backend/src/**
+**/bin
+**/obj
+**/.env*
+**/*.local.json
+**/*.user
+**/*.pfx
+**/*.key
