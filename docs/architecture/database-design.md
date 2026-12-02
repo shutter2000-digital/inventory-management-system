@@ -193,6 +193,8 @@ Opening preview/import is a draft only. Validate rows, duplicates, base units, p
 
 Use ASP.NET Core Identity with UUID keys, explicitly mapped under `identity`. Do not implement custom password hashing. The package-generated schema and EF mappings, not a handwritten imitation, determine exact Identity metadata fields.
 
+IMS-006 implements the framework mappings, role seeds, and `identity.admin_bootstrap` singleton. The singleton records the first administrator UUID and UTC provisioning time. The permission and session tables below belong to later issues. [Identity persistence decision](../adr/004-identity-persistence.md)
+
 | Table | Design |
 |---|---|
 | `identity.users` | Identity user columns (id, username/normalized username, password hash, security/concurrency stamps and supported lockout metadata); add display_name, is_active, authorization_version bigint, must_change_password, created/updated timestamps. Unique normalized username; email/phone only as needed for approved recovery. Never expose credential fields. |

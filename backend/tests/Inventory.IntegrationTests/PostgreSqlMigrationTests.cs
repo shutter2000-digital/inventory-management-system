@@ -1,83 +1,100 @@
 using System.Net;
+using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
-using Testcontainers.PostgreSql;
 using Xunit;
 
 namespace Inventory.IntegrationTests;
 
 public sealed class PostgreSqlMigrationTests
 {
-    [Fact]
-    public async Task CleanDatabaseMigratesWithSeparateRuntimeAndMigrationCredentials()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IdentityMigrationSupportsCleanDatabasesAndFoundationUpgrades(bool existingFoundation)
     {
-        await using var database = new PostgreSqlBuilder("postgres:18.7-bookworm")
-            .WithDatabase("ims_test")
-            .WithUsername("ims_test_admin")
-            .WithPassword(Guid.NewGuid().ToString("N"))
-            .Build();
+        await using var database = PostgreSqlTestDatabase.Create();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var cancellationToken = timeout.Token;
-        await database.StartAsync(cancellationToken);
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, cancellationToken, existingFoundation);
 
-        var migration = CreateRoleConnection(database.GetConnectionString(), "ims_test_migrator");
-        var runtime = CreateRoleConnection(database.GetConnectionString(), "ims_test_runtime");
-        await using var admin = new NpgsqlConnection(database.GetConnectionString());
-        await admin.OpenAsync(cancellationToken);
-        await ExecuteAsync(admin, $"""
-            CREATE ROLE ims_test_migrator LOGIN PASSWORD '{migration.Password}';
-            CREATE ROLE ims_test_runtime LOGIN PASSWORD '{runtime.Password}';
-            ALTER DATABASE ims_test OWNER TO ims_test_migrator;
-            REVOKE CREATE ON SCHEMA public FROM PUBLIC;
-            ALTER DEFAULT PRIVILEGES FOR ROLE ims_test_migrator IN SCHEMA public
-                GRANT SELECT ON TABLES TO ims_test_runtime;
-            """, cancellationToken);
+        if (existingFoundation)
+        {
+            await using var previous = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+                .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public"))
+                .Options);
+            await previous.GetService<IMigrator>().MigrateAsync("20261201095933_FoundationSchemas", cancellationToken);
+            Assert.Single(await previous.Database.GetAppliedMigrationsAsync(cancellationToken));
+            Assert.NotEmpty(await previous.Database.GetPendingMigrationsAsync(cancellationToken));
+        }
 
-        await using var factory = ApiHealthTests.CreateFactory("Production", runtime.ConnectionString);
+        await using var factory = ApiHealthTests.CreateFactory("Production", runtime, bootstrapConfigured: true);
         using var client = factory.CreateClient();
-
         await ApiHealthTests.AssertHealthAsync(client, "/health/live", HttpStatusCode.OK, "Healthy");
         await ApiHealthTests.AssertHealthAsync(client, "/health/ready", HttpStatusCode.ServiceUnavailable, "Unhealthy");
 
-        await InventoryPersistence.ApplyMigrationsAsync(migration.ConnectionString, cancellationToken);
-        await InventoryPersistence.ApplyMigrationsAsync(migration.ConnectionString, cancellationToken);
+        await InventoryPersistence.ApplyMigrationsAsync(migration, cancellationToken);
+        await InventoryPersistence.ApplyMigrationsAsync(migration, cancellationToken);
 
-        await using var runtimeConnection = new NpgsqlConnection(runtime.ConnectionString);
+        await using var scope = factory.Services.CreateAsyncScope();
+        var context = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
+        var roles = await context.Roles.OrderBy(role => role.Name).ToListAsync(cancellationToken);
+        Assert.Equal(
+            [
+                (InventoryRoleCodes.FactoryManager, InventoryRoleCodes.FactoryManagerId),
+                (InventoryRoleCodes.ManagementApprover, InventoryRoleCodes.ManagementApproverId),
+                (InventoryRoleCodes.OperationalViewer, InventoryRoleCodes.OperationalViewerId),
+                (InventoryRoleCodes.StaffViewer, InventoryRoleCodes.StaffViewerId),
+                (InventoryRoleCodes.SystemAdmin, InventoryRoleCodes.SystemAdminId)
+            ],
+            roles.Select(role => (role.Name, role.Id)));
+        Assert.Empty(await context.Users.ToListAsync(cancellationToken));
+        Assert.Empty(await context.AdminBootstrapRecords.ToListAsync(cancellationToken));
+
+        await using var runtimeConnection = new NpgsqlConnection(runtime);
         await runtimeConnection.OpenAsync(cancellationToken);
         await using var check = new NpgsqlCommand("""
             SELECT
                 current_user,
                 (SELECT count(*) FROM pg_catalog.pg_namespace WHERE nspname IN ('ims', 'identity', 'control')),
                 (SELECT count(*) FROM public."__EFMigrationsHistory"),
-                (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname IN ('ims', 'identity', 'control'))
+                (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname IN ('ims', 'control')),
+                (SELECT count(*) FROM pg_catalog.pg_tables WHERE schemaname = 'identity'),
+                (SELECT NOT (rolsuper OR rolcreatedb OR rolcreaterole) FROM pg_catalog.pg_roles WHERE rolname = current_user)
             """, runtimeConnection);
         await using (var reader = await check.ExecuteReaderAsync(cancellationToken))
         {
             Assert.True(await reader.ReadAsync(cancellationToken));
-            Assert.Equal("ims_test_runtime", reader.GetString(0));
+            Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(1, reader.GetInt64(2));
+            Assert.Equal(2, reader.GetInt64(2));
             Assert.Equal(0, reader.GetInt64(3));
+            Assert.Equal(8, reader.GetInt64(4));
+            Assert.True(reader.GetBoolean(5));
         }
 
-        var error = await Assert.ThrowsAsync<PostgresException>(() =>
-            ExecuteAsync(runtimeConnection, "CREATE SCHEMA accidental_schema", cancellationToken));
-        Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+        await using var migratorConnection = new NpgsqlConnection(migration);
+        await migratorConnection.OpenAsync(cancellationToken);
+        await PostgreSqlTestDatabase.ExecuteAsync(migratorConnection,
+            "CREATE TABLE public.future_table (id integer)", cancellationToken);
+        foreach (var denied in new[]
+        {
+            "CREATE SCHEMA accidental_schema",
+            "CREATE TABLE identity.accidental_table (id integer)",
+            "DELETE FROM identity.users",
+            "SELECT * FROM identity.user_claims",
+            "SELECT * FROM public.future_table"
+        })
+        {
+            var error = await Assert.ThrowsAsync<PostgresException>(() =>
+                PostgreSqlTestDatabase.ExecuteAsync(runtimeConnection, denied, cancellationToken));
+            Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+        }
 
         await ApiHealthTests.AssertHealthAsync(client, "/health/ready", HttpStatusCode.OK, "Healthy");
-    }
-
-    private static NpgsqlConnectionStringBuilder CreateRoleConnection(string adminConnectionString, string username) =>
-        new(adminConnectionString)
-        {
-            Username = username,
-            Password = Guid.NewGuid().ToString("N"),
-            Pooling = false
-        };
-
-    private static async Task ExecuteAsync(NpgsqlConnection connection, string sql, CancellationToken cancellationToken)
-    {
-        await using var command = new NpgsqlCommand(sql, connection);
-        await command.ExecuteNonQueryAsync(cancellationToken);
     }
 }
