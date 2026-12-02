@@ -11,6 +11,23 @@ function Assert-Launcher {
     if (-not $Condition) { throw $Message }
 }
 
+function Read-TestServiceLog {
+    param([string]$Label, [string]$Command, [switch]$Quiet)
+
+    $child = Start-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $Command) $Label
+    try {
+        Assert-Launcher ($child.Process.WaitForExit(10000)) "The $Label log fixture did not exit."
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        while ($null -ne $child.Output -or $null -ne $child.ErrorOutput) {
+            $pending = [Threading.Tasks.Task[]](@($child.Output, $child.ErrorOutput) | Where-Object { $null -ne $_ })
+            Assert-Launcher ($timer.Elapsed.TotalSeconds -lt 10 -and
+                [Threading.Tasks.Task]::WaitAll($pending, 5000)) "The $Label log streams did not drain."
+            Read-ImsOutput $child -ServiceLog -Quiet:$Quiet
+        }
+    }
+    finally { Stop-ImsProcess $child.Process }
+}
+
 foreach ($script in Get-ChildItem -LiteralPath $scripts -Filter '*.ps1') {
     $tokens = $null
     $errors = $null
@@ -66,6 +83,31 @@ foreach ($key in @('DATABASE_URL', 'DATABASE_MIGRATION_URL', 'ConnectionStrings_
     Assert-Launcher ([string]::IsNullOrEmpty($shown)) 'A protected variable reached the frontend child environment.'
     $shown = Invoke-ImsProcess $pwsh $arguments 'Runtime environment probe' @{ DATABASE_URL = 'synthetic-runtime' } -Capture
     Assert-Launcher ($shown -eq 'DATABASE_URL') 'Backend child did not receive only its own configured credential.'
+
+    $backendLog = @'
+[Console]::WriteLine('{"LogLevel":"Error","Category":"Inventory.Fixture","Message":"Fixture request failed","Exception":"FixtureException: request details"}')
+[Console]::Error.WriteLine('Backend stderr message')
+'@
+    $backendRecords = @(Read-TestServiceLog Backend $backendLog 6>&1)
+    $backendLines = $backendRecords.MessageData.Message
+    $backendMessage = $backendLines | Where-Object { $_ -like '*Fixture request failed*' } | Select-Object -First 1
+    Assert-Launcher ($backendMessage -match '^\d{2}:\d{2}:\d{2}' -and
+        $backendMessage -match '\bBackend\b' -and $backendMessage -match '\bERROR\b' -and
+        $backendMessage -notmatch '"LogLevel"') 'The backend log was not formatted as a timestamped error.'
+    Assert-Launcher (($backendLines -join "`n") -match 'FixtureException: request details' -and
+        ($backendLines -join "`n") -match 'Backend stderr message') 'The backend log lost exception details or stderr.'
+
+    $frontendLog = @'
+[Console]::WriteLine('   ')
+[Console]::WriteLine('Frontend fixture started   ')
+'@
+    $frontendRecords = @(Read-TestServiceLog Frontend $frontendLog 6>&1)
+    Assert-Launcher ($frontendRecords.Count -eq 1 -and
+        $frontendRecords[0].MessageData.Message -match '^\d{2}:\d{2}:\d{2}.*\bFrontend\b.*Frontend fixture started$') 'The frontend log lost its label or kept blank or trailing space.'
+    $quietRecords = @(Read-TestServiceLog Backend $backendLog -Quiet 6>&1)
+    Assert-Launcher ($quietRecords.Count -eq 0) 'Quiet mode displayed a backend service log.'
+    $rawFrontend = Invoke-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $frontendLog) Frontend -Capture
+    Assert-Launcher ($rawFrontend -ceq "   `nFrontend fixture started   ") 'Captured tool output was formatted.'
 
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     try {
