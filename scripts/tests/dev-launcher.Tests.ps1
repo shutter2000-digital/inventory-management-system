@@ -112,13 +112,21 @@ foreach ($key in @('DATABASE_URL', 'DATABASE_MIGRATION_URL', 'ConnectionStrings_
     $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
     try {
         $listener.Start()
+        $occupiedPort = $listener.LocalEndpoint.Port
         try {
-            Assert-ImsPortsAvailable @($listener.LocalEndpoint.Port)
+            Assert-ImsPortsAvailable @($occupiedPort)
             throw 'An occupied loopback port was accepted.'
         }
-        catch { Assert-Launcher ($_.Exception.Message -like 'Loopback port * is unavailable.*') 'Port conflict was not reported.' }
+        catch {
+            $message = $_.Exception.Message
+            $lookup = if ($IsWindows) { 'netstat -ano | Select-String' } else { "lsof -nP -iTCP:$occupiedPort -sTCP:LISTEN" }
+            Assert-Launcher ($message.StartsWith("Loopback port $occupiedPort is unavailable.")) 'Port conflict was not reported.'
+            Assert-Launcher ($message.Contains($lookup) -and $message.Contains(":$occupiedPort") -and
+                $message.Contains('Get-Process -Id <PID>') -and $message.Contains('Stop-Process -Id <PID>')) 'Port conflict did not include lookup and stop commands.'
+        }
     }
     finally { $listener.Stop() }
+    Assert-ImsPortsAvailable @($occupiedPort)
 
     $fileLock = Open-ImsLock Host
     try {

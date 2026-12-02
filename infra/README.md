@@ -113,7 +113,7 @@ The local harness starts a dedicated Vite server and API on loopback ports 55173
 ## Troubleshooting
 
 - Check the Docker engine with `docker version` and the services with `docker compose --env-file .env -f infra/compose.yaml --profile app ps`.
-- If a launcher port is in use, choose a free loopback port in `.env`. The launcher refuses an occupied port or duplicate instance.
+- If a launcher port is in use, follow the displayed commands to identify the listener before stopping it. To keep it running, choose a free loopback port in `.env`.
 - For Neon connection errors, check the direct host, percent encoding, database name, role credentials, certificate trust, network access and branch compute state. Readiness remains unavailable until migrations are complete and the runtime role can read the required tables. Rerun with `-Migrate` using the migrator connection as needed.
 - Use `docker compose --env-file .env -f infra/compose.yaml logs postgres` to inspect database initialization. Editing the credentials in `.env` leaves roles in an existing volume unchanged. For a disposable database, `docker compose --env-file .env -f infra/compose.yaml --profile app down --volumes` deletes its data and allows setup to start fresh.
 

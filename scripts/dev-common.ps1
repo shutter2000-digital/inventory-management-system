@@ -75,7 +75,20 @@ function Assert-ImsPortsAvailable {
             $listener.Start()
         }
         catch {
-            throw "Loopback port $port is unavailable. Stop the current listener or choose another port in .env."
+            $findListener = if ($IsWindows) {
+                "netstat -ano | Select-String '^\s*TCP\s+\S+:$port\s+\S+\s+LISTENING\s+\d+\s*$'"
+            }
+            else { "lsof -nP -iTCP:$port -sTCP:LISTEN" }
+
+            throw @"
+Loopback port $port is unavailable.
+Find the listener and its PID.
+  $findListener
+Replace <PID> with the listener PID. Check the process, then stop it if it is safe to do so.
+  Get-Process -Id <PID>
+  Stop-Process -Id <PID>
+If a watcher restarts the listener, stop the watcher. To keep the listener running, choose another port in .env.
+"@
         }
         finally {
             $listener.Stop()
