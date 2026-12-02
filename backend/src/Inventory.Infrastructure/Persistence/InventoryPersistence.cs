@@ -6,8 +6,8 @@ namespace Inventory.Infrastructure.Persistence;
 
 public static class InventoryPersistence
 {
-    public const string RuntimeConnectionName = "InventoryRuntime";
-    public const string MigrationConnectionName = "InventoryMigrations";
+    public const string RuntimeConnectionName = DatabaseConnections.RuntimeConnectionName;
+    public const string MigrationConnectionName = DatabaseConnections.MigrationConnectionName;
 
     public static IServiceCollection AddInventoryPersistence(
         this IServiceCollection services, Func<IServiceProvider, string?> resolveConnectionString) =>
@@ -24,8 +24,8 @@ public static class InventoryPersistence
     {
         if (string.IsNullOrWhiteSpace(connectionString))
         {
-            throw new InvalidOperationException(
-                "Set ConnectionStrings__InventoryMigrations before using the migration runner.");
+            throw new DatabaseConfigurationException(
+                "Set ConnectionStrings__InventoryMigrations or DATABASE_MIGRATION_URL for the migration database.");
         }
 
         var options = new DbContextOptionsBuilder<InventoryDbContext>()
