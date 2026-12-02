@@ -68,32 +68,33 @@ function Assert-ImsPortsAvailable {
     if (@($Ports | Sort-Object -Unique).Count -ne $Ports.Count) {
         throw 'The selected services must use different loopback ports.'
     }
-    foreach ($port in $Ports) {
+    $unavailablePorts = @(foreach ($port in $Ports) {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
         try {
             $listener.ExclusiveAddressUse = $true
             $listener.Start()
         }
         catch {
-            $findListener = if ($IsWindows) {
-                "netstat -ano | Select-String '^\s*TCP\s+\S+:$port\s+\S+\s+LISTENING\s+\d+\s*$'"
-            }
-            else { "lsof -nP -iTCP:$port -sTCP:LISTEN" }
-
-            throw @"
-Loopback port $port is unavailable.
-Find the listener and its PID.
-  $findListener
-Replace <PID> with the listener PID. Check the process, then stop it if it is safe to do so.
-  Get-Process -Id <PID>
-  Stop-Process -Id <PID>
-If a watcher restarts the listener, stop the watcher. To keep the listener running, choose another port in .env.
-"@
+            $port
         }
         finally {
             $listener.Stop()
         }
+    })
+
+    if ($unavailablePorts.Count -eq 0) { return }
+
+    Write-Host 'Find the current listener PID for each unavailable port.'
+    foreach ($port in $unavailablePorts) {
+        if ($IsWindows) {
+            Write-Host "  netstat -ano | Select-String '^\s*TCP\s+\S+:$port\s+\S+\s+LISTENING\s+\d+\s*$'"
+        }
+        else { Write-Host "  lsof -nP -iTCP:$port -sTCP:LISTEN" }
     }
+    Write-Host 'Replace <PID> with the PID for that port. Confirm only if the process can be stopped.'
+    Write-Host '  Stop-Process -Id <PID> -Confirm'
+    Write-Host 'If a watcher restarts the listener, stop the watcher. To keep the listener running, choose another port in .env.'
+    throw "Loopback ports unavailable ($($unavailablePorts -join ', '))."
 }
 
 function Get-ImsTool {

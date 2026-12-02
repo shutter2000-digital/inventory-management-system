@@ -109,24 +109,31 @@ foreach ($key in @('DATABASE_URL', 'DATABASE_MIGRATION_URL', 'ConnectionStrings_
     $rawFrontend = Invoke-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $frontendLog) Frontend -Capture
     Assert-Launcher ($rawFrontend -ceq "   `nFrontend fixture started   ") 'Captured tool output was formatted.'
 
-    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    $listeners = @(
+        [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+        [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    )
     try {
-        $listener.Start()
-        $occupiedPort = $listener.LocalEndpoint.Port
-        try {
-            Assert-ImsPortsAvailable @($occupiedPort)
-            throw 'An occupied loopback port was accepted.'
+        $occupiedPorts = @(foreach ($listener in $listeners) {
+            $listener.Start()
+            $listener.LocalEndpoint.Port
+        })
+        $conflictOutput = @(& {
+            try { Assert-ImsPortsAvailable $occupiedPorts }
+            catch { $_.Exception.Message }
+        } 6>&1)
+        Assert-Launcher ($conflictOutput[-1] -eq "Loopback ports unavailable ($($occupiedPorts -join ', ')).") 'The error did not report both port conflicts.'
+        $hints = $conflictOutput | Where-Object { $_ -is [Management.Automation.InformationRecord] } |
+            ForEach-Object { $_.MessageData.Message.Trim() }
+        foreach ($occupiedPort in $occupiedPorts) {
+            $lookup = if ($IsWindows) { "netstat -ano | Select-String '*:$occupiedPort\s+*'" } else { "lsof -nP -iTCP:$occupiedPort -sTCP:LISTEN" }
+            $lookupLines = @($hints | Where-Object { $_ -like $lookup })
+            Assert-Launcher ($lookupLines.Count -eq 1) "Port $occupiedPort did not have its own lookup command."
         }
-        catch {
-            $message = $_.Exception.Message
-            $lookup = if ($IsWindows) { 'netstat -ano | Select-String' } else { "lsof -nP -iTCP:$occupiedPort -sTCP:LISTEN" }
-            Assert-Launcher ($message.StartsWith("Loopback port $occupiedPort is unavailable.")) 'Port conflict was not reported.'
-            Assert-Launcher ($message.Contains($lookup) -and $message.Contains(":$occupiedPort") -and
-                $message.Contains('Get-Process -Id <PID>') -and $message.Contains('Stop-Process -Id <PID>')) 'Port conflict did not include lookup and stop commands.'
-        }
+        Assert-Launcher ($hints -contains 'Stop-Process -Id <PID> -Confirm') 'The stop command was not on its own line.'
     }
-    finally { $listener.Stop() }
-    Assert-ImsPortsAvailable @($occupiedPort)
+    finally { foreach ($listener in $listeners) { $listener.Stop() } }
+    Assert-ImsPortsAvailable $occupiedPorts
 
     $fileLock = Open-ImsLock Host
     try {
