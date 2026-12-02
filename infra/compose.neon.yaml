@@ -1,0 +1,32 @@
+name: ims-dev-neon
+
+x-api-image: &api-image
+  image: ims-api:local
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
+
+services:
+  api:
+    <<: *api-image
+    environment:
+      ASPNETCORE_ENVIRONMENT: Production
+      ConnectionStrings__InventoryRuntime: ${ConnectionStrings__InventoryRuntime:-}
+      DATABASE_URL: ${DATABASE_URL:-}
+
+  migrate:
+    <<: *api-image
+    profiles: [migration]
+    command: [--migrate]
+    environment:
+      ConnectionStrings__InventoryMigrations: ${ConnectionStrings__InventoryMigrations:-}
+      DATABASE_MIGRATION_URL: ${DATABASE_MIGRATION_URL:-}
+
+  web:
+    build:
+      context: ..
+      dockerfile: frontend/Dockerfile
+    ports:
+      - "127.0.0.1:${IMS_WEB_PORT:-8080}:8080"
+    depends_on:
+      - api
