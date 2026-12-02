@@ -2,7 +2,7 @@
 
 The preferred daily setup runs API and Vite on the host with Neon PostgreSQL. It avoids the resource cost of running Docker and a local database. Local PostgreSQL and same-origin container modes use Docker with Linux containers and the Compose plugin with `--wait` support. CI uses disposable local PostgreSQL and independent synthetic credentials.
 
-Docker pins PostgreSQL **18.7**, .NET SDK **10.0.404**, ASP.NET Core **10.0.15**, Node.js **24.23.0**, and pnpm **11.9.0**. Install the same .NET, Node.js, and pnpm versions for host mode. Use PowerShell 7 for the launcher.
+Docker pins PostgreSQL **18.7**, .NET SDK **10.0.404**, ASP.NET Core **10.0.15**, Node.js **24.23.0**, and pnpm **11.9.0**. Use PowerShell 7 for the launcher. Host mode recommends the pinned versions and warns when installed versions differ or a version check fails. .NET selects the latest installed stable SDK in the 10.0 release. Restore, build, and startup still report errors from incompatible tools.
 
 ## Launcher modes
 
@@ -15,7 +15,11 @@ Copy `.env.example` to `.env` under the repository root and fill in the settings
 .\scripts\dev.ps1 -Mode Docker -Database Neon
 ```
 
-Running `.\scripts\dev.ps1` alone selects Host + Neon. Host mode keeps API and Vite output in the foreground with hot reload. Use Ctrl+C to end the session. Docker mode returns when the same-origin application is ready. To stop a tracked session from another terminal, use the corresponding command.
+Running `.\scripts\dev.ps1` alone selects Host + Neon. Host mode waits for the API to respond before starting Vite, then streams timestamped backend and frontend logs in the foreground with hot reload. Use Ctrl+C to end the session. Docker mode shows up to 20 recent lines per service when the same-origin application is ready, then returns with the containers running.
+
+Logs are on by default. Add `-NoLogs` to hide service logs and routine setup output while keeping startup progress, warnings, and failure summaries visible.
+
+To stop a tracked session from another terminal, use the corresponding command.
 
 ```powershell
 .\scripts\stop-dev.ps1 -Mode Host

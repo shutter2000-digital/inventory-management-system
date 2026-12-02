@@ -4,7 +4,8 @@ param(
     [ValidateSet('Host', 'Docker')][string]$Mode = 'Host',
     [ValidateSet('Neon', 'Local')][string]$Database = 'Neon',
     [switch]$Migrate,
-    [ValidateRange(5, 600)][int]$StartupTimeoutSeconds = 120
+    [ValidateRange(5, 600)][int]$StartupTimeoutSeconds = 120,
+    [switch]$NoLogs
 )
 
 $ErrorActionPreference = 'Stop'
@@ -71,7 +72,7 @@ function Get-WebProbe {
 
 function Assert-HostChildrenRunning {
     foreach ($child in $children) {
-        Read-ImsOutput $child
+        Read-ImsOutput $child -ServiceLog -Quiet:$NoLogs
         if ($child.Process.HasExited) {
             throw "$($child.Label) exited unexpectedly (exit code $($child.Process.ExitCode))."
         }
@@ -79,11 +80,15 @@ function Assert-HostChildrenRunning {
 }
 
 function Wait-ForDevelopment {
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    do {
+    param([Diagnostics.Stopwatch]$Timer, [switch]$ApiLivenessOnly)
+
+    while ($Timer.Elapsed.TotalSeconds -lt $StartupTimeoutSeconds) {
         Assert-ImsNotStopping
         Assert-HostChildrenRunning
-        if ((Get-WebProbe "$webUrl/health/live" -Health) -and (Get-WebProbe $webUrl)) {
+        if ($ApiLivenessOnly) {
+            if (Get-WebProbe "$apiUrl/health/live" -Health) { return }
+        }
+        elseif ((Get-WebProbe "$webUrl/health/live" -Health) -and (Get-WebProbe $webUrl)) {
             if ($Mode -eq 'Host') {
                 if (Get-WebProbe "$apiUrl/health/ready" -Health) { return }
             }
@@ -99,8 +104,12 @@ function Wait-ForDevelopment {
             }
         }
         Start-Sleep -Milliseconds 500
-    } while ($timer.Elapsed.TotalSeconds -lt $StartupTimeoutSeconds)
+    }
 
+    if ($ApiLivenessOnly) {
+        $hint = if ($NoLogs) { 'Rerun without -NoLogs to see the backend logs.' } else { 'Check the backend startup logs above.' }
+        throw "The API did not become live within $StartupTimeoutSeconds seconds. $hint"
+    }
     throw (
         "The app did not become ready within $StartupTimeoutSeconds seconds. Check the selected database credentials, " +
         "network access, and schema version. An unmigrated development database requires " +
@@ -140,6 +149,7 @@ try {
         throw "A $Mode launch is already tracked. Run .\scripts\stop-dev.ps1 -Mode $Mode before starting another."
     }
     Assert-ImsPortsAvailable $ports
+    Write-Host "Starting IMS ($Mode + $Database)..."
     $state = @{
         Mode = $Mode
         Database = $Database
@@ -176,22 +186,30 @@ try {
         $pnpm = Get-ImsTool $pnpmName
         $api = Join-Path $script:ImsRepository 'backend/src/Inventory.Api/Inventory.Api.csproj'
         $frontend = Join-Path $script:ImsRepository 'frontend'
-        $sdkPin = (Get-Content -Raw -LiteralPath (Join-Path $script:ImsRepository 'global.json') | ConvertFrom-Json).sdk.version
+        $sdkPin = '10.0.404' # CI and Docker SDK version
         $nodePin = (Get-Content -Raw -LiteralPath (Join-Path $frontend '.node-version')).Trim()
         $packagePath = Join-Path $frontend 'package.json'
         $pnpmPin = (Get-Content -Raw -LiteralPath $packagePath | ConvertFrom-Json).packageManager.Split('@')[-1]
-        $requirements = @(
+        $recommendedTools = @(
             @{ Tool = $dotnet; Name = '.NET SDK'; Version = $sdkPin },
             @{ Tool = $node; Name = 'Node.js'; Version = "v$nodePin" },
             @{ Tool = $pnpm; Name = 'pnpm'; Version = $pnpmPin }
         )
-        foreach ($tool in $requirements) {
-            $actual = Invoke-ImsProcess $tool.Tool @('--version') "$($tool.Name) version" -Capture -TimeoutSeconds 15
-            if ($actual.Trim() -ne $tool.Version) { throw "$($tool.Name) $($tool.Version) is required. Found $actual." }
+        foreach ($tool in $recommendedTools) {
+            try {
+                $actual = Invoke-ImsProcess $tool.Tool @('--version') "$($tool.Name) version" -Capture -TimeoutSeconds 15
+                if ($actual.Trim() -ne $tool.Version) {
+                    Write-Warning "$($tool.Name) $($tool.Version) is recommended. Found $actual."
+                }
+            }
+            catch [OperationCanceledException] { throw }
+            catch {
+                Write-Warning "Could not verify $($tool.Name) version. $($_.Exception.Message)"
+            }
         }
 
-        Invoke-ImsProcess $dotnet @('restore', $api, '--locked-mode') 'Backend restore'
-        Invoke-ImsProcess $dotnet @('build', $api, '--no-restore') 'Backend build'
+        Invoke-ImsProcess $dotnet @('restore', $api, '--locked-mode') 'Backend restore' -Quiet:$NoLogs
+        Invoke-ImsProcess $dotnet @('build', $api, '--no-restore') 'Backend build' -Quiet:$NoLogs
         $apiRun = @('run', '--project', $api, '--no-build', '--no-launch-profile', '--')
         Invoke-ImsProcess $dotnet ($apiRun + '--check-runtime-config') 'Runtime database configuration' $configuration.Runtime
         if ($Migrate) {
@@ -215,7 +233,7 @@ try {
         $viteShim = if ($IsWindows) { 'node_modules/.bin/vite.cmd' } else { 'node_modules/.bin/vite' }
         if (-not (Test-Path -LiteralPath (Join-Path $frontend $viteShim)) -or
             -not (Test-Path -LiteralPath $installStamp) -or [IO.File]::ReadAllText($installStamp) -ne $dependencyHash) {
-            Invoke-ImsProcess $pnpm @('install', '--frozen-lockfile') 'Frontend dependencies' -Directory $frontend
+            Invoke-ImsProcess $pnpm @('install', '--frozen-lockfile') 'Frontend dependencies' -Directory $frontend -Quiet:$NoLogs
             [IO.File]::WriteAllText($installStamp, $dependencyHash)
         }
 
@@ -226,18 +244,22 @@ try {
             DOTNET_WATCH_SUPPRESS_LAUNCH_BROWSER = '1'
             DOTNET_WATCH_RESTART_ON_RUDE_EDIT = '1'
         } + $configuration.Runtime
-        $children += Start-ImsProcess $dotnet @('watch', '--project', $api, 'run', '--no-launch-profile', '--no-restore') 'API' $apiEnvironment -SuperviseTree
+        $startupTimer = [Diagnostics.Stopwatch]::StartNew()
+        $children += Start-ImsProcess $dotnet @('watch', '--project', $api, 'run', '--no-launch-profile', '--no-restore') 'Backend' $apiEnvironment -SuperviseTree -Utf8Output
         $state.Children += Get-ImsIdentity $children[-1].Process
         Save-ImsState $state
-        $children += Start-ImsProcess $pnpm @(
-            'dev', '--host', '127.0.0.1', '--port', [string]$frontendPort, '--strictPort'
-        ) 'Vite' @{ VITE_API_PROXY_TARGET = $apiUrl } $frontend -SuperviseTree
-        $state.Children += Get-ImsIdentity $children[-1].Process
-        Save-ImsState $state
+        Write-Host "Waiting for API liveness at $apiUrl ($StartupTimeoutSeconds seconds total for startup)..."
+        Wait-ForDevelopment -Timer $startupTimer -ApiLivenessOnly
+        Assert-ImsNotStopping
         Write-Host "API: $apiUrl"
+        $children += Start-ImsProcess $pnpm @(
+            'dev', '--host', '127.0.0.1', '--port', [string]$frontendPort, '--strictPort', '--clearScreen', 'false'
+        ) 'Frontend' @{ VITE_API_PROXY_TARGET = $apiUrl } $frontend -SuperviseTree -Utf8Output
+        $state.Children += Get-ImsIdentity $children[-1].Process
+        Save-ImsState $state
     }
     else {
-        Invoke-ImsProcess $docker ($composeArgs + @('build', 'api', 'web')) 'Compose image build' (Get-ImsComposeDefaults) -TimeoutSeconds 900
+        Invoke-ImsProcess $docker ($composeArgs + @('build', 'api', 'web')) 'Compose image build' (Get-ImsComposeDefaults) -TimeoutSeconds 900 -Quiet:$NoLogs
         $state.ComposeStarted = $true
         Save-ImsState $state
         Invoke-ImsProcess $docker ($composeArgs + @(
@@ -256,13 +278,25 @@ try {
             'up', '-d', '--no-build', '--wait', '--wait-timeout', '90', 'web'
         )) 'Compose startup' ($composeEnvironment + $configuration.Runtime) -Quiet
         Write-Host "Compose project: $project"
+        $startupTimer = [Diagnostics.Stopwatch]::StartNew()
     }
 
     Write-Host "Application: $webUrl"
-    Write-Host "Waiting for application and database readiness ($StartupTimeoutSeconds seconds)..."
-    Wait-ForDevelopment
+    Write-Host 'Waiting for application and database readiness...'
+    Wait-ForDevelopment -Timer $startupTimer
     Write-Host "Ready: $webUrl"
     if ($Mode -eq 'Docker') {
+        if (-not $NoLogs) {
+            foreach ($service in @(@{ Name = 'api'; Label = 'Backend' }, @{ Name = 'web'; Label = 'Frontend' })) {
+                try {
+                    Invoke-ImsProcess $docker ($composeArgs + @(
+                        'logs', '--no-color', '--no-log-prefix', '--tail', '20', $service.Name
+                    )) $service.Label (Get-ImsComposeDefaults) -ServiceLog -TimeoutSeconds 10
+                }
+                catch [OperationCanceledException] { throw }
+                catch { Write-Warning "Could not read $($service.Label) logs. $($_.Exception.Message)" }
+            }
+        }
         $state.Owner = $null
         Save-ImsState $state
         $keepRunning = $true

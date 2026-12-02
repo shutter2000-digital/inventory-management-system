@@ -98,7 +98,8 @@ function Start-ImsProcess {
         [string]$Label,
         [hashtable]$Variables = @{},
         [string]$Directory = $script:ImsRepository,
-        [switch]$SuperviseTree
+        [switch]$SuperviseTree,
+        [switch]$Utf8Output
     )
 
     $info = [Diagnostics.ProcessStartInfo]::new($Tool)
@@ -108,6 +109,10 @@ function Start-ImsProcess {
     $info.RedirectStandardOutput = $true
     $info.RedirectStandardError = $true
     $info.RedirectStandardInput = $true
+    if ($Utf8Output) {
+        $info.StandardOutputEncoding = [Text.Encoding]::UTF8
+        $info.StandardErrorEncoding = [Text.Encoding]::UTF8
+    }
 
     foreach ($name in @($info.Environment.Keys)) {
         if ($name -match '^(?:(?:ASPNETCORE|DOTNET)_)?(?:ConnectionStrings[:_]|DATABASE_(?:MIGRATION_)?URL$|(?:CUSTOM|POSTGRESQL)CONNSTR_|(?:IMS_|IDENTITY_)?BOOTSTRAP[:_]|Identity[:_])' -or
@@ -173,8 +178,39 @@ function Start-ImsProcess {
     }
 }
 
+function Write-ImsServiceLog {
+    param([string]$Label, [string]$Line)
+
+    $message = $Line -replace '\x1b\[[0-?]*[ -/]*[@-~]', ''
+    $level = ''
+    if ($Label -eq 'Backend' -and $message.StartsWith('{')) {
+        try { $entry = ConvertFrom-Json -InputObject $message -AsHashtable }
+        catch { $entry = $null }
+        if ($entry -is [Collections.IDictionary] -and $entry.Message -is [string] -and $entry.LogLevel) {
+            $level = switch ($entry.LogLevel) {
+                'Trace' { 'TRACE' }
+                'Debug' { 'DEBUG' }
+                'Information' { 'INFO' }
+                'Warning' { 'WARN' }
+                'Error' { 'ERROR' }
+                'Critical' { 'FATAL' }
+                default { $entry.LogLevel }
+            }
+            $message = $entry.Message
+            if ($entry.Exception) { $message += "`n$($entry.Exception)" }
+        }
+    }
+
+    $timestamp = Get-Date -Format 'HH:mm:ss'
+    foreach ($part in $message -split '\r?\n') {
+        if (-not [string]::IsNullOrWhiteSpace($part)) {
+            Write-Host ('{0}  {1,-8}  {2,-5}  {3}' -f $timestamp, $Label, $level, $part.TrimEnd())
+        }
+    }
+}
+
 function Read-ImsOutput {
-    param([hashtable]$Child, [switch]$Quiet, [Collections.Generic.List[string]]$Capture)
+    param([hashtable]$Child, [switch]$Quiet, [Collections.Generic.List[string]]$Capture, [switch]$ServiceLog)
 
     foreach ($channel in @('Output', 'ErrorOutput')) {
         for ($count = 0; $count -lt 200 -and $null -ne $Child[$channel] -and $Child[$channel].IsCompleted; $count++) {
@@ -184,7 +220,10 @@ function Read-ImsOutput {
                 break
             }
             if ($channel -eq 'Output' -and $null -ne $Capture) { $Capture.Add($line) }
-            if (-not $Quiet) { Write-Host "[$($Child.Label)] $line" }
+            if (-not $Quiet) {
+                if ($ServiceLog) { Write-ImsServiceLog $Child.Label $line }
+                else { Write-Host "[$($Child.Label)] $line" }
+            }
             $reader = if ($channel -eq 'Output') { $Child.Process.StandardOutput } else { $Child.Process.StandardError }
             $Child[$channel] = $reader.ReadLineAsync()
         }
@@ -221,17 +260,18 @@ function Invoke-ImsProcess {
         [string]$Directory = $script:ImsRepository,
         [int]$TimeoutSeconds = 300,
         [switch]$Quiet,
-        [switch]$Capture
+        [switch]$Capture,
+        [switch]$ServiceLog
     )
 
     Assert-ImsNotStopping
-    $child = Start-ImsProcess $Tool $Arguments $Label $Variables $Directory
+    $child = Start-ImsProcess $Tool $Arguments $Label $Variables $Directory -Utf8Output:$ServiceLog
     $lines = $null
     if ($Capture) { $lines = [Collections.Generic.List[string]]::new() }
     $timer = [Diagnostics.Stopwatch]::StartNew()
     try {
         while (-not $child.Process.HasExited -or $null -ne $child.Output -or $null -ne $child.ErrorOutput) {
-            Read-ImsOutput $child -Quiet:($Quiet -or $Capture) -Capture $lines
+            Read-ImsOutput $child -Quiet:($Quiet -or $Capture) -Capture $lines -ServiceLog:$ServiceLog
             Assert-ImsNotStopping
             if ($timer.Elapsed.TotalSeconds -ge $TimeoutSeconds) {
                 throw "$Label timed out after $TimeoutSeconds seconds."

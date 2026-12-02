@@ -4,8 +4,8 @@ Company-approved internal inventory digitalization project for Shutter 2000 Plus
 
 ## Prerequisites
 
-- .NET SDK **10.0.404** with ASP.NET Core runtime **10.0.15**.
-- Node.js **24.23.0** and pnpm **11.9.0**. Install pnpm with `npm install --global pnpm@11.9.0`.
+- A stable .NET 10 SDK. The tested version is **10.0.404** with ASP.NET Core runtime **10.0.15**.
+- Recommended Node.js **24.23.0** and pnpm **11.9.0**. Install pnpm with `npm install --global pnpm@11.9.0`.
 - PowerShell **7** for the development launcher.
 - Docker with Linux containers and the Compose plugin with `--wait` support for local PostgreSQL, containerized modes, and PostgreSQL integration tests. Compose and Testcontainers use PostgreSQL **18.7**. Host + Neon runs without Docker.
 
