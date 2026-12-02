@@ -1,12 +1,19 @@
+using Inventory.Api;
 using Inventory.Api.Health;
+using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
-if (args is ["--migrate"])
+if (args.Any(OperatorCommands.Recognizes))
 {
-    var configuration = Host.CreateApplicationBuilder().Configuration;
-    await InventoryPersistence.ApplyMigrationsAsync(
-        configuration.GetConnectionString(InventoryPersistence.MigrationConnectionName));
+    if (args.Length != 1)
+    {
+        Console.Error.WriteLine("Run one operator command and supply configuration through the environment.");
+        Environment.ExitCode = 1;
+        return;
+    }
+
+    Environment.ExitCode = await OperatorCommands.RunAsync(args[0]);
     return;
 }
 
@@ -31,8 +38,9 @@ builder.Services.AddProblemDetails(options =>
     };
 });
 builder.Services.AddOpenApi();
-builder.Services.AddInventoryPersistence(services => services.GetRequiredService<IConfiguration>()
-    .GetConnectionString(InventoryPersistence.RuntimeConnectionName));
+builder.Services.AddInventoryPersistence(services =>
+    DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
+builder.Services.AddInventoryIdentity();
 builder.Services.AddScoped<SchemaReadiness>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
     "postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
