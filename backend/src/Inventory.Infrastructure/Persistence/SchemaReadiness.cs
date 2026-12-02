@@ -19,16 +19,22 @@ public sealed class SchemaReadiness(InventoryDbContext context)
                 return false;
             }
 
-            var schemaCount = await context.Database.SqlQueryRaw<int>(
+            var schemaReady = await context.Database.SqlQueryRaw<bool>(
                 """
-                SELECT CAST(count(*) AS integer) AS "Value"
-                FROM pg_catalog.pg_namespace
-                WHERE nspname IN ('ims', 'identity', 'control')
+                SELECT (
+                    (SELECT count(*) = 3 FROM pg_catalog.pg_namespace
+                     WHERE nspname IN ('ims', 'identity', 'control'))
+                    AND has_schema_privilege('identity', 'USAGE')
+                    AND has_table_privilege(to_regclass('identity.users'), 'SELECT')
+                    AND has_table_privilege(to_regclass('identity.roles'), 'SELECT')
+                    AND has_table_privilege(to_regclass('identity.user_roles'), 'SELECT')
+                    AND has_table_privilege(to_regclass('identity.admin_bootstrap'), 'SELECT')
+                ) IS TRUE AS "Value"
                 """).SingleAsync(cancellationToken);
 
-            return schemaCount == 3;
+            return schemaReady;
         }
-        catch (NpgsqlException)
+        catch (Exception error) when (error is NpgsqlException or TimeoutException)
         {
             return false;
         }
