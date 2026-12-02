@@ -1,25 +1,28 @@
 # Inventory Management System
 
-Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The development foundation contains an ASP.NET Core API, a React SPA and a PostgreSQL schema baseline. The application shows a foundation screen and API liveness. The [development backlog](docs/planning/development-backlog.md) tracks business capabilities and the company decisions that gate them.
+Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The foundation contains an ASP.NET Core API, a React SPA, and PostgreSQL schema and staff identity persistence. The application shows a foundation screen and API liveness. The [development backlog](docs/planning/development-backlog.md) tracks business capabilities and the company decisions that gate them.
 
 ## Prerequisites
 
 - .NET SDK **10.0.404** with ASP.NET Core runtime **10.0.15**.
 - Node.js **24.23.0** and pnpm **11.9.0**. Install pnpm with `npm install --global pnpm@11.9.0`.
-- Docker with Linux containers and the Compose plugin with `--wait` support. Local verification uses Docker Engine **29.5.2** and Compose **5.1.3**. Compose and Testcontainers use PostgreSQL **18.7**.
+- PowerShell **7** for the development launcher.
+- Docker with Linux containers and the Compose plugin with `--wait` support for local PostgreSQL, containerized modes, and PostgreSQL integration tests. Compose and Testcontainers use PostgreSQL **18.7**. Host + Neon runs without Docker.
 
 On Windows PowerShell, use `npm.cmd` and `pnpm.cmd` if the execution policy blocks the corresponding PowerShell shims.
 
-## Start the containerized development application
+## Start development
 
-From the IMS repository root, copy `.env.example` to `.env` (`Copy-Item .env.example .env` in PowerShell, or `cp .env.example .env` in Bash). Set the three password variables to **distinct, local-only** values. Random hexadecimal strings work in both the shell and PostgreSQL connection strings. See the [infrastructure guide](infra/README.md) for the variable list and reset procedure.
+Copy `.env.example` to the ignored `.env` and configure the selected database. The preferred daily workflow uses a dedicated Neon development branch and runs the API and Vite on the host. Use `-Migrate` to apply migrations explicitly. Follow the [Neon and local setup](infra/README.md).
 
-```sh
-docker compose --env-file .env -f infra/compose.yaml --profile app run --build --rm migrate
-docker compose --env-file .env -f infra/compose.yaml --profile app up -d --build web
+```powershell
+Copy-Item .env.example .env
+.\scripts\dev.ps1 -Mode Host -Database Neon -Migrate
 ```
 
-Open <http://localhost:8080>. The application and its API share that origin. Use the local [backend setup](backend/README.md) and [frontend setup](frontend/README.md) for a faster reload cycle with the host SDKs and only PostgreSQL in Compose.
+Host mode serves Vite at <http://localhost:5173> and the API at <http://localhost:5080>. Docker mode uses <http://localhost:8080>. Both support Local and Neon databases. Ctrl+C ends a foreground host session. To stop a launcher session from another PowerShell terminal, run `.\scripts\stop-dev.ps1 -Mode Host` or `.\scripts\stop-dev.ps1 -Mode Docker`.
+
+Provision the first synthetic administrator separately using the [backend operator instructions](backend/README.md#provision-the-first-administrator).
 
 ## Checks
 
@@ -44,6 +47,7 @@ The backend integration suite requires a running Docker engine. The [infrastruct
 | `backend/` | .NET solution, API, application, domain, infrastructure, unit and PostgreSQL integration tests |
 | `frontend/` | React/Vite SPA, shadcn/ui components, API client infrastructure and Vitest tests |
 | `infra/` | Local PostgreSQL, database role initialization and optional same-origin proxy |
+| `scripts/` | PowerShell development startup and shutdown |
 | `tests/e2e/` | Playwright full-stack smoke test |
 | `.github/workflows/` | Pull request and push verification |
 | `docs/` | Requirements, architecture, design, backlog and ADRs |

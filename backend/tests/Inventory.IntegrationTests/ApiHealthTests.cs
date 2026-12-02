@@ -37,6 +37,7 @@ public sealed class ApiHealthTests
     [Theory]
     [InlineData("/openapi/v1.json")]
     [InlineData("/api/v1/unknown")]
+    [InlineData("/api/v1/auth/login")]
     public async Task MissingProductionRoutesReturnProblemDetails(string path)
     {
         await using var factory = CreateFactory("Production");
@@ -63,7 +64,8 @@ public sealed class ApiHealthTests
         Assert.Single(body.RootElement.EnumerateObject());
     }
 
-    internal static WebApplicationFactory<Program> CreateFactory(string environment, string? runtimeConnection = null) =>
+    internal static WebApplicationFactory<Program> CreateFactory(
+        string environment, string? runtimeConnection = null, bool bootstrapConfigured = false) =>
         new WebApplicationFactory<Program>().WithWebHostBuilder(builder =>
         {
             builder.UseEnvironment(environment);
@@ -71,7 +73,12 @@ public sealed class ApiHealthTests
                 configuration.AddInMemoryCollection(new Dictionary<string, string?>
                 {
                     ["ConnectionStrings:InventoryRuntime"] = runtimeConnection,
-                    ["ConnectionStrings:InventoryMigrations"] = null
+                    ["ConnectionStrings:InventoryMigrations"] = null,
+                    ["DATABASE_URL"] = null,
+                    ["DATABASE_MIGRATION_URL"] = null,
+                    ["Identity:Bootstrap:Username"] = bootstrapConfigured ? "synthetic-auto-bootstrap" : null,
+                    ["Identity:Bootstrap:DisplayName"] = bootstrapConfigured ? "Synthetic Staff" : null,
+                    ["Identity:Bootstrap:Password"] = bootstrapConfigured ? $"Temporary!1{Guid.NewGuid():N}" : null
                 }));
         });
 }

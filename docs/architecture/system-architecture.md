@@ -330,11 +330,12 @@ Record consequential decisions in separate `docs/adr/` files after review; the t
 | [ADR-001](../adr/001-modular-monolith.md) | Modular monolith and four backend projects | Implemented in the development foundation |
 | ADR-002 | Immutable ledger plus transactional balance projection | Q-01/02/05/06; domain and ERD review |
 | ADR-003 | PostgreSQL transaction/locking and idempotency strategy | Concurrency integration spike; API and DB design |
-| ADR-004 | Identity cookies, current permission validation and antiforgery | Q-03, reset/revocation tests |
+| [ADR-004](../adr/004-identity-persistence.md) | Staff identity persistence and initial administrator provisioning | Persistence implemented in IMS-006. IMS-007 and IMS-008 cover sessions, antiforgery, and permissions. |
 | [ADR-005](../adr/005-same-origin-and-local-persistence.md) | Same-origin packaging and database setup | Local implementation; production hosting, ownership and restore await Q-11 |
 | ADR-006 | Quantity transport, unit precision and time semantics | Q-01/06/12, API contract |
 | ADR-007 | Opening migration, independent approval and data cutover | Q-03/07; approved sample and opening count |
 | [ADR-008](../adr/008-radix-shadcn-ui.md) | Radix shadcn/ui and semantic theme | Implemented in the development foundation; company branding and accessibility acceptance follow UX-D04 |
+| [ADR-009](../adr/009-neon-development.md) | Neon and PowerShell launcher for daily development | Dedicated synthetic development databases. Production hosting requires Q-11. |
 
 Open issues: confirm physical stock locations and remnant semantics before locking schema (Q-01/02/06); job references and reservation acceptance (Q-04/05); role and independent approval availability (Q-03); opening data/delivery references (Q-07/08); reports/device/language expectations (Q-09/10); hosting/retention/support (Q-11); effective dates and deferred cost/serial/purchase scope (Q-12). Use synthetic defaults for implementation spikes. If scope changes, revise requirements, domain, ADRs and tests together. No production use without company approval and operational acceptance.
 

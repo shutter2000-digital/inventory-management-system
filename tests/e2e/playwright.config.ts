@@ -5,6 +5,16 @@ const repository = fileURLToPath(new URL("../../", import.meta.url));
 const apiOrigin = "http://127.0.0.1:55080";
 const viteOrigin = "http://127.0.0.1:55173";
 const runningStack = process.env.IMS_E2E_BASE_URL;
+const isolatedCredentials = {
+  ConnectionStrings__InventoryRuntime: "",
+  ConnectionStrings__InventoryMigrations: "",
+  DATABASE_URL: "",
+  DATABASE_MIGRATION_URL: "",
+  PGPASSWORD: "",
+  Identity__Bootstrap__Username: "",
+  Identity__Bootstrap__DisplayName: "",
+  Identity__Bootstrap__Password: "",
+};
 
 if (runningStack) {
   const url = new URL(runningStack);
@@ -30,11 +40,10 @@ export default defineConfig({
       cwd: repository,
       url: `${apiOrigin}/health/live`,
       env: {
+        ...isolatedCredentials,
         ASPNETCORE_URLS: apiOrigin,
         ASPNETCORE_ENVIRONMENT: "Testing",
         DOTNET_ENVIRONMENT: "Testing",
-        ConnectionStrings__InventoryRuntime: "",
-        ConnectionStrings__InventoryMigrations: "",
       },
       reuseExistingServer: false,
       timeout: 120_000,
@@ -43,7 +52,7 @@ export default defineConfig({
       command: "pnpm --dir frontend dev --host 127.0.0.1 --port 55173 --strictPort",
       cwd: repository,
       url: viteOrigin,
-      env: { VITE_API_PROXY_TARGET: apiOrigin },
+      env: { ...isolatedCredentials, VITE_API_PROXY_TARGET: apiOrigin },
       reuseExistingServer: false,
       timeout: 60_000,
     },

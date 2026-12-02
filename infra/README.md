@@ -1,6 +1,65 @@
-# Local infrastructure
+# Development infrastructure
 
-Use Docker with Linux containers and the Compose plugin with `--wait` support. The database image is PostgreSQL **18.7**, the API image uses .NET SDK **10.0.404** and ASP.NET Core **10.0.15**, and the web build uses Node.js **24.23.0** and pnpm **11.9.0**. Run these commands from the IMS repository root.
+The preferred daily setup runs API and Vite on the host with Neon PostgreSQL. It avoids the resource cost of running Docker and a local database. Local PostgreSQL and same-origin container modes use Docker with Linux containers and the Compose plugin with `--wait` support. CI uses disposable local PostgreSQL and independent synthetic credentials.
+
+Docker pins PostgreSQL **18.7**, .NET SDK **10.0.404**, ASP.NET Core **10.0.15**, Node.js **24.23.0**, and pnpm **11.9.0**. Install the same .NET, Node.js, and pnpm versions for host mode. Use PowerShell 7 for the launcher.
+
+## Launcher modes
+
+Copy `.env.example` to `.env` under the repository root and fill in the settings for the selected database. The launcher resolves files relative to the scripts. It treats the file as literal `NAME=value` assignments with optional quotes and comments. An existing process environment variable takes precedence over the same key in the file.
+
+```powershell
+.\scripts\dev.ps1 -Mode Host -Database Neon
+.\scripts\dev.ps1 -Mode Host -Database Local
+.\scripts\dev.ps1 -Mode Docker -Database Local
+.\scripts\dev.ps1 -Mode Docker -Database Neon
+```
+
+Running `.\scripts\dev.ps1` alone selects Host + Neon. Host mode keeps API and Vite output in the foreground with hot reload. Use Ctrl+C to end the session. Docker mode returns when the same-origin application is ready. To stop a tracked session from another terminal, use the corresponding command.
+
+```powershell
+.\scripts\stop-dev.ps1 -Mode Host
+.\scripts\stop-dev.ps1 -Mode Docker
+```
+
+Add `-Migrate` to apply migrations before startup. A normal launch waits for readiness and explains the migration command if the schema is pending. The default readiness window is 120 seconds. For a slow database cold start, use `-StartupTimeoutSeconds 180`. Provision an initial administrator separately. [Bootstrap instructions](../backend/README.md#provision-the-first-administrator)
+
+The launcher tracks its own resources under ignored `private/dev/`. Host + Local starts only PostgreSQL in Docker. Docker + Neon uses a separate Compose file with API and web services. Launcher-created projects are scoped to their mode, database type, and checkout, with separate persistent local volumes. Normal shutdown retains those volumes. If Windows blocks script execution, invoke `pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1` for that process.
+
+| Setting | Default |
+| --- | --- |
+| `IMS_API_PORT` | 5080 for host API |
+| `IMS_FRONTEND_PORT` | 5173 for host Vite |
+| `IMS_WEB_PORT` | 8080 for same-origin containers |
+| `IMS_POSTGRES_PORT` | 55432 for local PostgreSQL |
+
+## Set up a Neon development branch
+
+1. In Neon, create a dedicated synthetic development project or branch and database, selecting PostgreSQL 18 to match integration tests. Choose a **direct** endpoint and connect to the selected database using its authorized owner account. Authenticate with a password prompt or your approved local secret mechanism.
+2. From the IMS repository in an interactive `psql` session, apply the role script. It creates restricted roles with login disabled and grants the migration role schema-creation access in this database. The script expects a fresh database branch with these role names available.
+
+   ```sql
+   \i infra/postgres/neon-roles.sql
+   \password ims_migrator
+   \password ims_runtime
+   ALTER ROLE ims_migrator LOGIN;
+   ALTER ROLE ims_runtime LOGIN;
+   ```
+
+3. Copy the direct host and database from the connection details and use the separately set passwords for the two roles. In the ignored root `.env`, set `DATABASE_URL` for `ims_runtime` and `DATABASE_MIGRATION_URL` for `ims_migrator`. Use the form `postgresql://ims_runtime:PERCENT_ENCODED_PASSWORD@DIRECT_NEON_HOST/DEV_DATABASE?sslmode=require&channel_binding=require`. Keep the owner credential for setup operations.
+4. Run `.\scripts\dev.ps1 -Mode Host -Database Neon -Migrate` to apply migrations and start the application. Check readiness at <http://localhost:5080/health/ready> and open <http://localhost:5173>.
+5. In a dedicated PowerShell terminal, provision the synthetic administrator with the runtime connection and masked password input. Subsequent launches use `.\scripts\dev.ps1`. [Bootstrap instructions](../backend/README.md#provision-the-first-administrator)
+
+### Connection settings
+
+The resolver accepts native Npgsql connection strings or `postgresql://` and `postgres://` URLs with one host and an explicit username, password, and database. Percent-encode reserved characters in the username, password and database components. URL options are `sslmode`, `channel_binding`, `application_name`, and `connect_timeout`. Unknown, duplicate or unsafe options cause a sanitized error. For Neon, the resolver upgrades `sslmode=require` (or omitted SSL mode) to `VerifyFull`, which validates the certificate and hostname. Use the direct endpoint for both credentials. The runtime pool has a zero minimum and at most five connections for Neon. Neon migrations use a non-pooled connection.
+
+| Purpose | Canonical setting | Alias |
+| --- | --- | --- |
+| Runtime | `ConnectionStrings__InventoryRuntime` | `DATABASE_URL` |
+| Migration | `ConnectionStrings__InventoryMigrations` | `DATABASE_MIGRATION_URL` |
+
+A nonblank canonical value wins, including when invalid. A missing migration setting fails explicitly. Runtime credentials have read access to migration history and allowlisted Identity objects, user insert/update and bootstrap inserts. Schema DDL and future business tables require separate grants and review. The browser and the web container have no database settings.
 
 ## Local variables
 
@@ -20,7 +79,7 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 docker compose --env-file .env -f infra/compose.yaml up -d --wait postgres
 ```
 
-The default `ims-dev` Compose project stores local data in its `postgres-data` volume. PostgreSQL creates the database and roles when initializing that volume. Apply the baseline with the [host migration command](../backend/README.md#run-locally) or the container migration service.
+The manual `ims-dev` Compose project stores local data in its `postgres-data` volume. PostgreSQL creates the database and roles when initializing that volume. The Identity migration grants the allowlisted runtime access and removes the foundation default grant on future public tables. Apply migrations with the [host migration command](../backend/README.md#run-locally) or the container migration service.
 
 ## Same-origin containers
 
@@ -50,5 +109,8 @@ The local harness starts a dedicated Vite server and API on loopback ports 55173
 ## Troubleshooting
 
 - Check the Docker engine with `docker version` and the services with `docker compose --env-file .env -f infra/compose.yaml --profile app ps`.
-- If port 55432 or 8080 is already in use, choose a free loopback port in `.env` and use the matching value in host connections or the browser.
+- If a launcher port is in use, choose a free loopback port in `.env`. The launcher refuses an occupied port or duplicate instance.
+- For Neon connection errors, check the direct host, percent encoding, database name, role credentials, certificate trust, network access and branch compute state. Readiness remains unavailable until migrations are complete and the runtime role can read the required tables. Rerun with `-Migrate` using the migrator connection as needed.
 - Use `docker compose --env-file .env -f infra/compose.yaml logs postgres` to inspect database initialization. Editing the credentials in `.env` leaves roles in an existing volume unchanged. For a disposable database, `docker compose --env-file .env -f infra/compose.yaml --profile app down --volumes` deletes its data and allows setup to start fresh.
+
+Run `pwsh -File scripts/tests/dev-launcher.Tests.ps1 -VerifyCompose` to verify launcher safeguards and both Compose configurations. CI and local integration tests use Docker. Live Neon verification requires an explicitly authorized dedicated development target. [Neon development decision](../docs/adr/009-neon-development.md)

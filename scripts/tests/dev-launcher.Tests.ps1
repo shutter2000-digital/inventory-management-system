@@ -1,0 +1,167 @@
+#Requires -Version 7.0
+[CmdletBinding()]
+param([switch]$VerifyCompose)
+
+$ErrorActionPreference = 'Stop'
+$scripts = Split-Path -Parent $PSScriptRoot
+. (Join-Path $scripts 'dev-common.ps1')
+
+function Assert-Launcher {
+    param([bool]$Condition, [string]$Message)
+    if (-not $Condition) { throw $Message }
+}
+
+foreach ($script in Get-ChildItem -LiteralPath $scripts -Filter '*.ps1') {
+    $tokens = $null
+    $errors = $null
+    [void][Management.Automation.Language.Parser]::ParseFile($script.FullName, [ref]$tokens, [ref]$errors)
+    Assert-Launcher ($errors.Count -eq 0) "Could not parse $($script.Name)."
+}
+
+$temp = Join-Path ([IO.Path]::GetTempPath()) ('ims-launcher-test-' + [Guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($temp)
+$script:ImsDevDirectory = $temp
+$fixture = Join-Path $temp 'environment.txt'
+$pwsh = (Get-Process -Id $PID).Path
+$oldEnvironment = @{}
+$children = @()
+try {
+    @'
+# Literal values with punctuation
+DATABASE_URL='postgresql://staff:encoded%23password@example.test/ims?sslmode=require'
+IMS_API_PORT=5089  # local port
+PAYLOAD=$(throw "the parser executed content")
+TOKEN="${value}#still literal"
+'@ | Set-Content -LiteralPath $fixture -Encoding utf8
+    $script:ImsSettings = Read-ImsSettings $fixture
+    Assert-Launcher ($script:ImsSettings.DATABASE_URL -eq 'postgresql://staff:encoded%23password@example.test/ims?sslmode=require') 'Quoted URL was modified.'
+    Assert-Launcher ($script:ImsSettings.IMS_API_PORT -eq '5089') 'Inline comment was not removed.'
+    Assert-Launcher ($script:ImsSettings.PAYLOAD -eq '$(throw "the parser executed content")') 'Executable-looking text was not treated literally.'
+    Assert-Launcher ($script:ImsSettings.TOKEN -eq '${value}#still literal') 'Dollar expressions or hashes were modified.'
+    Add-Content -LiteralPath $fixture -Value 'malformed fixture secret'
+    try {
+        [void](Read-ImsSettings $fixture)
+        throw 'Invalid environment syntax was accepted.'
+    }
+    catch {
+        Assert-Launcher ($_.Exception.Message -match 'at line 6' -and
+            $_.Exception.Message -notmatch 'malformed fixture secret') 'Environment parser did not return a sanitized line number.'
+    }
+
+    $protected = @('DATABASE_URL', 'DATABASE_MIGRATION_URL', 'ConnectionStrings__InventoryRuntime',
+        'IMS_POSTGRES_RUNTIME_PASSWORD', 'Identity__Bootstrap__Password', 'VITE_DATABASE_URL')
+    foreach ($key in $protected) {
+        $oldEnvironment[$key] = [Environment]::GetEnvironmentVariable($key)
+        [Environment]::SetEnvironmentVariable($key, 'synthetic-fixture')
+    }
+    Assert-Launcher ((Get-ImsSetting 'DATABASE_URL') -eq 'synthetic-fixture') 'Process environment did not take precedence over .env.'
+    $childProbe = @'
+foreach ($key in @('DATABASE_URL', 'DATABASE_MIGRATION_URL', 'ConnectionStrings__InventoryRuntime',
+    'IMS_POSTGRES_RUNTIME_PASSWORD', 'Identity__Bootstrap__Password', 'VITE_DATABASE_URL')) {
+    if ([Environment]::GetEnvironmentVariable($key)) { [Console]::WriteLine($key) }
+}
+'@
+    $arguments = @('-NoProfile', '-NonInteractive', '-Command', $childProbe)
+    $shown = Invoke-ImsProcess $pwsh $arguments 'Frontend environment probe' -Capture
+    Assert-Launcher ([string]::IsNullOrEmpty($shown)) 'A protected variable reached the frontend child environment.'
+    $shown = Invoke-ImsProcess $pwsh $arguments 'Runtime environment probe' @{ DATABASE_URL = 'synthetic-runtime' } -Capture
+    Assert-Launcher ($shown -eq 'DATABASE_URL') 'Backend child did not receive only its own configured credential.'
+
+    $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+    try {
+        $listener.Start()
+        try {
+            Assert-ImsPortsAvailable @($listener.LocalEndpoint.Port)
+            throw 'An occupied loopback port was accepted.'
+        }
+        catch { Assert-Launcher ($_.Exception.Message -like 'Loopback port * is unavailable.*') 'Port conflict was not reported.' }
+    }
+    finally { $listener.Stop() }
+
+    $fileLock = Open-ImsLock Host
+    try {
+        try {
+            $duplicateLock = Open-ImsLock Host
+            $duplicateLock.Dispose()
+            throw 'A duplicate launcher lock was accepted.'
+        }
+        catch { Assert-Launcher ($_.Exception.Message -like 'The Host development launcher is already running*') 'Duplicate launch was not reported.' }
+    }
+    finally { $fileLock.Dispose() }
+
+    $arguments = @('-NoProfile', '-NonInteractive', '-Command', 'Start-Sleep -Seconds 60')
+    $children += Start-ImsProcess $pwsh $arguments 'Tracked child'
+    $children += Start-ImsProcess $pwsh $arguments 'Unrelated child'
+    $identity = Get-ImsIdentity $children[0].Process
+    $staleIdentity = $identity.Clone()
+    $staleIdentity.Started = '1'
+    Assert-Launcher ($null -eq (Find-ImsProcess $staleIdentity)) 'A stale process identity was accepted.'
+    $state = @{
+        Mode = 'Host'
+        Database = 'Neon'
+        Token = [Guid]::NewGuid().ToString('N')
+        Children = @($identity)
+        ComposeStarted = $false
+    }
+    Save-ImsState $state
+    Stop-ImsResources (Read-ImsState Host)
+    Assert-Launcher ($children[0].Process.WaitForExit(5000)) 'The tracked child was left running.'
+    Assert-Launcher (-not $children[1].Process.HasExited) 'An unrelated child was stopped.'
+    Assert-Launcher ($null -eq (Read-ImsState Host)) 'Stopped launcher state was retained.'
+
+    if ($IsWindows) {
+        $descendantScript = @'
+$pwsh = (Get-Process -Id $PID).Path
+$descendant = Start-Process -FilePath $pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 60'
+[Console]::WriteLine($descendant.Id)
+$descendant.WaitForExit()
+'@
+        $supervised = Start-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $descendantScript) 'Supervised tree' -SuperviseTree
+        $children += $supervised
+        Assert-Launcher ($supervised.Output.Wait(10000)) 'The supervised descendant did not start.'
+        $descendant = [Diagnostics.Process]::GetProcessById([int]$supervised.Output.Result)
+        try {
+            $supervised.Job.Dispose()
+            Assert-Launcher ($descendant.WaitForExit(5000)) 'Closing the Windows job left a descendant running.'
+        }
+        finally { $descendant.Dispose() }
+    }
+
+    $hostLocal = Get-ImsComposeArguments Host Local
+    $dockerLocal = Get-ImsComposeArguments Docker Local
+    $dockerNeon = Get-ImsComposeArguments Docker Neon
+    Assert-Launcher ($hostLocal -notcontains '--profile' -and $dockerLocal -contains 'app') 'Local application profile selection is wrong.'
+    Assert-Launcher ($dockerNeon[-1].EndsWith('compose.neon.yaml')) 'Docker + Neon did not select the standalone Compose file.'
+    Assert-Launcher ((Get-ImsComposeProject Host Local) -ne (Get-ImsComposeProject Docker Local)) 'Host and Docker launchers share a Compose project.'
+    if ($VerifyCompose) {
+        $docker = Get-ImsTool docker
+        $variables = Get-ImsComposeDefaults
+        $localDb = Invoke-ImsProcess $docker ($hostLocal + @('config', '--services')) 'Local database model' $variables -Capture
+        $localApp = Invoke-ImsProcess $docker ($dockerLocal + @('config', '--services')) 'Local application model' $variables -Capture
+        $neonApp = Invoke-ImsProcess $docker ($dockerNeon + @('config', '--services')) 'Neon application model' $variables -Capture
+        Assert-Launcher ($localDb.Trim() -eq 'postgres') 'Host + Local includes services besides PostgreSQL.'
+        Assert-Launcher (($localApp -split '\r?\n') -contains 'web' -and ($localApp -split '\r?\n') -contains 'postgres') 'Docker + Local is missing a required service.'
+        Assert-Launcher (($neonApp -split '\r?\n') -contains 'web' -and ($neonApp -split '\r?\n') -notcontains 'postgres') 'Docker + Neon requires a local PostgreSQL service.'
+        $neonModel = Invoke-ImsProcess $docker ($dockerNeon + @('--profile', 'migration', 'config', '--format', 'json')) 'Neon credential routing' ($variables + @{
+            DATABASE_URL = 'synthetic-runtime'
+            DATABASE_MIGRATION_URL = 'synthetic-migration'
+        }) -Capture | ConvertFrom-Json -AsHashtable
+        Assert-Launcher ($neonModel.services.api.environment.DATABASE_URL -eq 'synthetic-runtime' -and
+            -not $neonModel.services.api.environment.ContainsKey('DATABASE_MIGRATION_URL')) 'API inherited migration credentials.'
+        Assert-Launcher ($neonModel.services.migrate.environment.DATABASE_MIGRATION_URL -eq 'synthetic-migration' -and
+            -not $neonModel.services.migrate.environment.ContainsKey('DATABASE_URL') -and
+            -not $neonModel.services.web.environment) 'Neon credentials leaked outside their designated services.'
+    }
+    Write-Host 'Launcher regression checks passed.'
+}
+finally {
+    foreach ($entry in $oldEnvironment.GetEnumerator()) {
+        [Environment]::SetEnvironmentVariable($entry.Key, $entry.Value)
+    }
+    foreach ($child in $children) {
+        if ($null -ne $child.Job) { $child.Job.Dispose() }
+        Stop-ImsProcess $child.Process
+    }
+    foreach ($file in Get-ChildItem -LiteralPath $temp -File) { Remove-Item -LiteralPath $file.FullName -Force }
+    [IO.Directory]::Delete($temp)
+}
