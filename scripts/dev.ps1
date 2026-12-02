@@ -176,18 +176,26 @@ try {
         $pnpm = Get-ImsTool $pnpmName
         $api = Join-Path $script:ImsRepository 'backend/src/Inventory.Api/Inventory.Api.csproj'
         $frontend = Join-Path $script:ImsRepository 'frontend'
-        $sdkPin = (Get-Content -Raw -LiteralPath (Join-Path $script:ImsRepository 'global.json') | ConvertFrom-Json).sdk.version
+        $sdkPin = '10.0.404' # CI and Docker SDK version
         $nodePin = (Get-Content -Raw -LiteralPath (Join-Path $frontend '.node-version')).Trim()
         $packagePath = Join-Path $frontend 'package.json'
         $pnpmPin = (Get-Content -Raw -LiteralPath $packagePath | ConvertFrom-Json).packageManager.Split('@')[-1]
-        $requirements = @(
+        $recommendedTools = @(
             @{ Tool = $dotnet; Name = '.NET SDK'; Version = $sdkPin },
             @{ Tool = $node; Name = 'Node.js'; Version = "v$nodePin" },
             @{ Tool = $pnpm; Name = 'pnpm'; Version = $pnpmPin }
         )
-        foreach ($tool in $requirements) {
-            $actual = Invoke-ImsProcess $tool.Tool @('--version') "$($tool.Name) version" -Capture -TimeoutSeconds 15
-            if ($actual.Trim() -ne $tool.Version) { throw "$($tool.Name) $($tool.Version) is required. Found $actual." }
+        foreach ($tool in $recommendedTools) {
+            try {
+                $actual = Invoke-ImsProcess $tool.Tool @('--version') "$($tool.Name) version" -Capture -TimeoutSeconds 15
+                if ($actual.Trim() -ne $tool.Version) {
+                    Write-Warning "$($tool.Name) $($tool.Version) is recommended. Found $actual."
+                }
+            }
+            catch [OperationCanceledException] { throw }
+            catch {
+                Write-Warning "Could not verify $($tool.Name) version. $($_.Exception.Message)"
+            }
         }
 
         Invoke-ImsProcess $dotnet @('restore', $api, '--locked-mode') 'Backend restore'

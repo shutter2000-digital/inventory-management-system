@@ -2,7 +2,7 @@
 
 The preferred daily setup runs API and Vite on the host with Neon PostgreSQL. It avoids the resource cost of running Docker and a local database. Local PostgreSQL and same-origin container modes use Docker with Linux containers and the Compose plugin with `--wait` support. CI uses disposable local PostgreSQL and independent synthetic credentials.
 
-Docker pins PostgreSQL **18.7**, .NET SDK **10.0.404**, ASP.NET Core **10.0.15**, Node.js **24.23.0**, and pnpm **11.9.0**. Install the same .NET, Node.js, and pnpm versions for host mode. Use PowerShell 7 for the launcher.
+Docker pins PostgreSQL **18.7**, .NET SDK **10.0.404**, ASP.NET Core **10.0.15**, Node.js **24.23.0**, and pnpm **11.9.0**. Use PowerShell 7 for the launcher. Host mode recommends the pinned versions and warns when installed versions differ or a version check fails. .NET selects the latest installed stable SDK in the 10.0 release. Restore, build, and startup still report errors from incompatible tools.
 
 ## Launcher modes
 
