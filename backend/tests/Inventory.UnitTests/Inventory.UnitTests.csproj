@@ -13,4 +13,8 @@
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../../docs/requirements/roles-and-permissions.md"
+          Link="roles-and-permissions.md" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
