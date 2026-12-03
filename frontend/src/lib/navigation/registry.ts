@@ -1,0 +1,67 @@
+import {
+  Activity, ArchiveRestore, ArrowLeftRight, Box, ClipboardCheck, ClipboardList,
+  Gauge, House, LayoutList, LockKeyhole, PackageCheck, ScrollText, ShieldCheck,
+  SlidersHorizontal, Truck, UserRound, Users, Wrench, type LucideIcon,
+} from "lucide-react"
+import { matchPath } from "react-router"
+import type { SessionDto } from "@/lib/api/generated/types.gen"
+import { meetsRequirement, permissions as p, type PermissionRequirement } from "@/lib/auth/permissions"
+
+const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
+type Group = typeof groups[number]
+
+export interface NavigationEntry {
+  id: string
+  label: string
+  icon: LucideIcon
+  route: `/app${string}`
+  group: Group
+  access: PermissionRequirement | "staff"
+  availability: "implemented" | "development" | "planned"
+}
+
+export const navigation: readonly NavigationEntry[] = [
+  { id: "workspace", label: "Workspace", icon: House, route: "/app", group: "Overview", access: "staff", availability: "implemented" },
+  { id: "account", label: "My account", icon: UserRound, route: "/app/account", group: "Overview", access: "staff", availability: "implemented" },
+  { id: "dashboard", label: "Dashboard", icon: Gauge, route: "/app/dashboard", group: "Overview", access: { all: [p.reportsRead] }, availability: "planned" },
+  { id: "materials", label: "Materials", icon: Box, route: "/app/materials", group: "Operations", access: { all: [p.materialsRead] }, availability: "planned" },
+  { id: "catalogue", label: "Categories and units", icon: LayoutList, route: "/app/catalogue", group: "Operations", access: { all: [p.catalogueConfigure] }, availability: "planned" },
+  { id: "suppliers", label: "Suppliers", icon: Truck, route: "/app/suppliers", group: "Operations", access: { all: [p.suppliersRead] }, availability: "planned" },
+  { id: "balances", label: "Stock balances", icon: PackageCheck, route: "/app/inventory/balances", group: "Operations", access: { all: [p.stockBalanceRead, p.materialsRead] }, availability: "planned" },
+  { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: { all: [p.stockMovementsRead] }, availability: "planned" },
+  { id: "jobs", label: "Jobs", icon: Wrench, route: "/app/jobs", group: "Operations", access: { all: [p.jobsRead] }, availability: "planned" },
+  { id: "counts", label: "Counts", icon: ClipboardList, route: "/app/reconciliation/counts", group: "Control", access: { all: [p.countsRead] }, availability: "planned" },
+  { id: "adjustments", label: "Adjustments", icon: ClipboardCheck, route: "/app/reconciliation/adjustments", group: "Control", access: { all: [p.adjustmentsRead] }, availability: "planned" },
+  { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
+  { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: { any: [p.openingPrepare, p.openingApprove] }, availability: "planned" },
+  { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, availability: "planned" },
+  { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "planned" },
+  { id: "users", label: "Users and roles", icon: Users, route: "/app/admin/users", group: "Administration", access: { all: [p.usersRead] }, availability: "planned" },
+  { id: "security-audit", label: "Security audit", icon: LockKeyhole, route: "/app/audit/security", group: "Administration", access: { all: [p.securityAuditRead] }, availability: "planned" },
+  ...(import.meta.env.DEV ? [
+    { id: "status", label: "System status", icon: Activity, route: "/app/system-status", group: "Development", access: "staff", availability: "development" },
+    { id: "design-system", label: "Design system", icon: LayoutList, route: "/app/design-system", group: "Development", access: "staff", availability: "development" },
+  ] as const : []),
+]
+
+export function canVisit(account: SessionDto, entry: NavigationEntry) {
+  return !account.mustChangePassword && (entry.access === "staff" || meetsRequirement(account, entry.access))
+}
+
+export function visibleNavigation(account: SessionDto) {
+  const available = navigation.filter((entry) => entry.availability !== "planned" && canVisit(account, entry))
+  return groups.flatMap((group) => {
+    const entries = available.filter((entry) => entry.group === group)
+    return entries.length ? [{ group, entries }] : []
+  })
+}
+
+export function plannedDestination(path: string) {
+  return navigation.find((entry) => entry.availability === "planned" && matchPath({ path: entry.route, end: false }, path))
+}
+
+export function safeDestination(value: unknown, account: SessionDto) {
+  if (account.mustChangePassword) return "/app/change-password"
+  const entry = navigation.find((item) => item.route === value && item.availability !== "planned")
+  return entry && canVisit(account, entry) ? entry.route : "/app"
+}
