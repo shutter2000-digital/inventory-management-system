@@ -56,10 +56,11 @@ app.MapStaffAuthentication();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowPublicEndpoint();
 }
 
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthResponse("Healthy")))
+    .AllowPublicEndpoint()
     .WithName("GetLiveness")
     .WithTags("Health");
 app.MapGet("/health/ready", async (HttpContext context,
@@ -72,7 +73,7 @@ app.MapGet("/health/ready", async (HttpContext context,
         ? StatusCodes.Status200OK
         : StatusCodes.Status503ServiceUnavailable;
     return TypedResults.Json(new HealthResponse(readiness.Status.ToString()), statusCode: statusCode);
-}).ExcludeFromDescription();
+}).AllowPublicEndpoint().ExcludeFromDescription();
 
 await app.RunAsync();
 

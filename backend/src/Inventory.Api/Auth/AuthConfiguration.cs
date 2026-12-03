@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
+using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication.Cookies;
@@ -56,7 +57,7 @@ internal static class AuthConfiguration
         });
         services.AddOptions<CookieAuthenticationOptions>(Scheme)
             .Configure<TimeProvider>((options, clock) => options.TimeProvider = clock);
-        services.AddAuthorization();
+        services.AddStaffAuthorization();
         services.AddAntiforgery(options =>
         {
             options.HeaderName = CsrfHeader;
@@ -119,7 +120,7 @@ internal static class AuthConfiguration
                     && context.Request.Path.StartsWithSegments("/api")
                     && context.GetEndpoint()?.Metadata.GetMetadata<AllowInitialPasswordChange>() is null)
                 {
-                    await AuthProblems.Create(403, "auth.passwordChangeRequired", "Change your password to continue.")
+                    await AuthorizationProblems.Denied(AccessDecision.PasswordChangeRequired)
                         .ExecuteAsync(context);
                     return;
                 }
@@ -128,7 +129,7 @@ internal static class AuthConfiguration
             await next(context);
         });
         app.UseRateLimiter();
-        app.UseAuthorization();
+        app.UseStaffAuthorization();
     }
 }
 
