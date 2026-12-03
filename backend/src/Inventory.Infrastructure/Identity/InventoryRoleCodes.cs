@@ -1,3 +1,4 @@
+using System.Collections.Frozen;
 using Inventory.Application.Authorization;
 
 namespace Inventory.Infrastructure.Identity;
@@ -15,6 +16,9 @@ public static class InventoryRoleCodes
     public static readonly Guid StaffViewerId = new("6a8b48df-e184-42d9-88a7-ac78024341b9");
     public static readonly Guid OperationalViewerId = new("fbb90953-b0b6-47db-af62-e2285be1b29f");
     public static readonly Guid SystemAdminId = new("9b02c30f-a1a8-4a8a-a777-a5094d245716");
+
+    internal static readonly FrozenDictionary<string, Guid> PredefinedIds = CreateSeedRoles()
+        .ToFrozenDictionary(role => role.Name!, role => role.Id, StringComparer.Ordinal);
 
     internal static InventoryRole[] CreateSeedRoles() =>
     [

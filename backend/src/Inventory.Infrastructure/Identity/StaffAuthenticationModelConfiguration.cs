@@ -51,6 +51,10 @@ internal sealed class StaffAuthenticationModelConfiguration :
         builder.Property(entry => entry.TargetId).HasColumnName("target_id").HasMaxLength(128);
         builder.Property(entry => entry.RecordedAt).HasColumnName("recorded_at");
         builder.Property(entry => entry.Reason).HasColumnName("reason").HasMaxLength(1000);
+        builder.Property(entry => entry.CorrelationId).HasColumnName("correlation_id");
+        builder.Property(entry => entry.BeforeData).HasColumnName("before_data").HasColumnType("jsonb");
+        builder.Property(entry => entry.AfterData).HasColumnName("after_data").HasColumnType("jsonb");
+        builder.Property(entry => entry.RelatedRefs).HasColumnName("related_refs").HasColumnType("jsonb");
         builder.HasOne<InventoryUser>().WithMany().HasForeignKey(entry => entry.ActorId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_control_audit_events_actor");
         builder.HasIndex(entry => entry.RecordedAt).HasDatabaseName("ix_control_audit_events_recorded");

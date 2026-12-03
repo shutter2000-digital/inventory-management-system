@@ -84,9 +84,11 @@ WITH expected(schema_name, table_name, operations) AS (
     VALUES ('public', '__EFMigrationsHistory', ARRAY['SELECT']),
            ('identity', 'users', ARRAY['SELECT', 'INSERT', 'UPDATE']),
            ('identity', 'roles', ARRAY['SELECT']),
-           ('identity', 'user_roles', ARRAY['SELECT', 'INSERT']),
+           ('identity', 'user_roles', ARRAY['SELECT', 'INSERT', 'DELETE']),
            ('identity', 'admin_bootstrap', ARRAY['SELECT', 'INSERT']),
            ('identity', 'sessions', ARRAY['SELECT', 'INSERT']),
+           ('identity', 'permissions', ARRAY['SELECT']),
+           ('identity', 'role_permissions', ARRAY['SELECT']),
            ('control', 'audit_events', ARRAY['INSERT'])
 ), relations AS (
     SELECT c.oid, c.relowner, n.nspname AS schema_name, c.relname AS table_name,
