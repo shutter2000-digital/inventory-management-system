@@ -17,6 +17,8 @@ Copy `.env.example` to `.env` under the repository root and fill in the settings
 
 Running `.\scripts\dev.ps1` alone selects Host + Neon. Host mode waits for the API to respond before starting Vite, then streams timestamped backend and frontend logs in the foreground with hot reload. Use Ctrl+C to end the session. Docker mode shows up to 20 recent lines per service when the same-origin application is ready, then returns with the containers running.
 
+On Windows, the launcher uses the built-in Windows PowerShell worker to keep child processes in their supervised job when PowerShell 7 comes from the Microsoft Store.
+
 Logs are on by default. Add `-NoLogs` to hide service logs and routine setup output while keeping startup progress, warnings, and failure summaries visible.
 
 To stop a tracked session from another terminal, use the corresponding command.

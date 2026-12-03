@@ -105,6 +105,18 @@ function Get-ImsTool {
     return $command.Source
 }
 
+function Join-ImsWindowsArguments {
+    param([string[]]$Arguments)
+
+    $quoted = foreach ($argument in $Arguments) {
+        # Windows native arguments require doubled backslashes before quotes and the closing delimiter.
+        $escaped = $argument -replace '(\\*)"', '$1$1\"'
+        $escaped = $escaped -replace '(\\+)$', '$1$1'
+        '"' + $escaped + '"'
+    }
+    return $quoted -join ' '
+}
+
 function Start-ImsProcess {
     param(
         [string]$Tool,
@@ -156,15 +168,16 @@ function Start-ImsProcess {
         if (-not ('ImsDevProcessTree' -as [type])) {
             Add-Type -Path (Join-Path $script:ImsRepository 'scripts/dev-windows-job.cs')
         }
+        $commandLine = if ($info.Arguments) { $info.Arguments } else { Join-ImsWindowsArguments $info.ArgumentList }
         $info.Environment['IMS_DEV_CHILD_COMMAND'] = @{
             Executable = $info.FileName
-            Arguments = @($info.ArgumentList)
-            CommandLine = $info.Arguments
+            Arguments = $commandLine
         } | ConvertTo-Json -Compress
-        $info.FileName = (Get-Process -Id $PID).Path
+        # Child processes created by Store PowerShell can escape the worker's assigned job.
+        $info.FileName = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
         $info.Arguments = ''
         $info.ArgumentList.Clear()
-        foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File',
+        foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
             (Join-Path $script:ImsRepository 'scripts/dev-child.ps1'))) {
             $info.ArgumentList.Add($argument)
         }

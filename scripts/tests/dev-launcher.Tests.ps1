@@ -167,13 +167,14 @@ foreach ($key in @('DATABASE_URL', 'DATABASE_MIGRATION_URL', 'ConnectionStrings_
     Assert-Launcher ($null -eq (Read-ImsState Host)) 'Stopped launcher state was retained.'
 
     if ($IsWindows) {
+        $nativePowerShell = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
         $descendantScript = @'
 $pwsh = (Get-Process -Id $PID).Path
 $descendant = Start-Process -FilePath $pwsh -WindowStyle Hidden -PassThru -ArgumentList '-NoProfile -Command Start-Sleep -Seconds 60'
 [Console]::WriteLine($descendant.Id)
 $descendant.WaitForExit()
 '@
-        $supervised = Start-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $descendantScript) 'Supervised tree' -SuperviseTree
+        $supervised = Start-ImsProcess $nativePowerShell @('-NoProfile', '-NonInteractive', '-Command', $descendantScript) 'Supervised tree' -SuperviseTree
         $children += $supervised
         Assert-Launcher ($supervised.Output.Wait(10000)) 'The supervised descendant did not start.'
         $descendant = [Diagnostics.Process]::GetProcessById([int]$supervised.Output.Result)
@@ -181,23 +182,33 @@ $descendant.WaitForExit()
             $supervised.Job.Dispose()
             Assert-Launcher ($descendant.WaitForExit(5000)) 'Closing the Windows job left a descendant running.'
         }
-        finally { $descendant.Dispose() }
+        finally { Stop-ImsProcess $descendant }
 
+        $listenerFile = Join-Path $temp 'listener fixture.ps1'
         $listenerScript = @'
 $fixture = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
 try {
     $fixture.Start()
-    [Console]::WriteLine("$PID $($fixture.LocalEndpoint.Port)")
+    [Console]::WriteLine((ConvertTo-Json -InputObject @{
+        Id = $PID
+        Port = $fixture.LocalEndpoint.Port
+        Arguments = @([Environment]::GetCommandLineArgs() | Select-Object -Last 4)
+    } -Compress))
     Start-Sleep -Seconds 60
 }
 finally { $fixture.Stop() }
 '@
-        $supervised = Start-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $listenerScript) 'Supervised listener' -SuperviseTree
+        [IO.File]::WriteAllText($listenerFile, $listenerScript)
+        $expectedArguments = @('two words', 'C:\path with spaces\', 'backslash\\"and quote', '')
+        $listenerArguments = @('-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', $listenerFile) + $expectedArguments
+        $supervised = Start-ImsProcess $nativePowerShell $listenerArguments 'Supervised listener' -SuperviseTree
         $listenerProcess = $null
         try {
             Assert-Launcher ($supervised.Output.Wait(10000)) 'The supervised listener did not start.'
-            $listenerId, $port = $supervised.Output.Result -split ' '
-            $listenerProcess = [Diagnostics.Process]::GetProcessById([int]$listenerId)
+            $listenerInfo = $supervised.Output.Result | ConvertFrom-Json
+            $listenerProcess = [Diagnostics.Process]::GetProcessById($listenerInfo.Id)
+            Assert-Launcher ((Get-ImsIdentity $supervised.Process).Executable -eq $nativePowerShell) 'The Windows worker did not use the inbox PowerShell.'
+            Assert-Launcher (($listenerInfo.Arguments | ConvertTo-Json -Compress) -ceq ($expectedArguments | ConvertTo-Json -Compress)) 'The Windows worker changed a native argument.'
 
             $supervised.Process.Kill()
             Assert-Launcher ($supervised.Process.WaitForExit(5000)) 'The supervised wrapper did not exit.'
@@ -210,7 +221,7 @@ finally { $fixture.Stop() }
             $timer = [Diagnostics.Stopwatch]::StartNew()
             while ($true) {
                 try {
-                    Assert-ImsPortsAvailable @([int]$port) 6>$null
+                    Assert-ImsPortsAvailable @($listenerInfo.Port) 6>$null
                     break
                 }
                 catch {
@@ -224,7 +235,7 @@ finally { $fixture.Stop() }
                 $supervised.Job.Dispose()
                 $supervised.Process.Dispose()
             }
-            if ($null -ne $listenerProcess) { $listenerProcess.Dispose() }
+            if ($null -ne $listenerProcess) { Stop-ImsProcess $listenerProcess }
         }
     }
 
