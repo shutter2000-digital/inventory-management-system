@@ -26,9 +26,18 @@ public sealed class SchemaReadiness(InventoryDbContext context)
                      WHERE nspname IN ('ims', 'identity', 'control'))
                     AND has_schema_privilege('identity', 'USAGE')
                     AND has_table_privilege(to_regclass('identity.users'), 'SELECT')
+                    AND has_table_privilege(to_regclass('identity.users'), 'UPDATE')
                     AND has_table_privilege(to_regclass('identity.roles'), 'SELECT')
                     AND has_table_privilege(to_regclass('identity.user_roles'), 'SELECT')
                     AND has_table_privilege(to_regclass('identity.admin_bootstrap'), 'SELECT')
+                    AND has_table_privilege(to_regclass('identity.sessions'), 'SELECT')
+                    AND has_table_privilege(to_regclass('identity.sessions'), 'INSERT')
+                    AND has_column_privilege(to_regclass('identity.sessions'), 'last_seen_at', 'UPDATE')
+                    AND has_column_privilege(to_regclass('identity.sessions'), 'idle_expires_at', 'UPDATE')
+                    AND has_column_privilege(to_regclass('identity.sessions'), 'revoked_at', 'UPDATE')
+                    AND has_column_privilege(to_regclass('identity.sessions'), 'revoked_reason', 'UPDATE')
+                    AND has_schema_privilege('control', 'USAGE')
+                    AND has_table_privilege(to_regclass('control.audit_events'), 'INSERT')
                 ) IS TRUE AS "Value"
                 """).SingleAsync(cancellationToken);
 

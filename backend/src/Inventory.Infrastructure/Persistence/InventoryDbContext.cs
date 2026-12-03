@@ -8,6 +8,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     : IdentityDbContext<InventoryUser, InventoryRole, Guid>(options)
 {
     public DbSet<AdminBootstrapRecord> AdminBootstrapRecords => Set<AdminBootstrapRecord>();
+    internal DbSet<StaffSessionRecord> StaffSessions => Set<StaffSessionRecord>();
+    internal DbSet<AuthenticationAuditEvent> AuthenticationAuditEvents => Set<AuthenticationAuditEvent>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
