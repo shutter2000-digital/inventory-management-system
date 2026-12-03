@@ -40,6 +40,8 @@ docker compose --env-file .env -f infra/compose.yaml --profile app config --quie
 
 The backend integration suite requires a running Docker engine. The [infrastructure guide](infra/README.md) covers the isolated Playwright smoke test.
 
+After a contract change, run `.\scripts\generate-api.ps1` from PowerShell 7 or `node frontend/scripts/generate-api.mjs` from the repository root. Append `-Check` or `--check` respectively to verify the committed output. Contract generation uses the locked backend build and frontend install and works without a database. [Endpoint and contract workflow](backend/README.md#maintain-the-http-contract)
+
 ## Repository structure
 
 | Path | Contents |

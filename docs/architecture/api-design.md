@@ -2,13 +2,14 @@
 
 **Version:** 0.1.0  
 **Date:** 2026-12-01  
-**Status:** Proposed implementation contract; not yet implemented or company-approved  
+**Status:** Implemented HTTP foundation and proposed business contracts pending company validation
+
 **Canonical path:** `docs/architecture/api-design.md`  
 **Authority:** [SRS](../requirements/SRS.md) · [Business rules](../requirements/business-rules.md) · [Roles and permissions](../requirements/roles-and-permissions.md) · [Use cases](../requirements/use-cases.md) · [System architecture](system-architecture.md) · [Domain model](domain-model.md) · [Database design](database-design.md)
 
 ## 1. Purpose and scope
 
-This document defines the HTTP boundary of the desktop-first internal Inventory Management System. It provides a shared contract for the React/TypeScript frontend and ASP.NET Core application, covering routes, request and response models, authorization, errors, concurrency and testing. The SRS determines scope, the business rules determine valid stock effects, the permissions document determines grants, and the database design determines persistence. API design may refine transport details, but cannot bypass those specifications. All examples are synthetic. No live endpoint, generated client or deployment is implied.
+This document defines the HTTP boundary of the desktop-first internal Inventory Management System. The SRS determines scope, the business rules determine valid stock effects, the permissions document determines grants, and the database design determines persistence. All examples are synthetic. The [executable OpenAPI contract](openapi.json) describes the implemented routes. The future business routes below remain design proposals.
 
 The API is organized by business capability within the modular monolith. It exposes commands for stock posting and workflow transitions rather than writable ledger, projection or audit CRUD. The public website and CRM toolkit do not call these APIs in the MVP. No customer/supplier login, accounting, automatic procurement, native mobile client, offline sync, serial/batch tracking or multi-location stock is included. Optional requirements retain their SRS priorities.
 
@@ -296,7 +297,7 @@ frontend/src/
     jobs/ reconciliation/ reporting/ users/ opening/ audit/
 ```
 
-Use explicit endpoint-to-application-handler mapping; no generic writable EF endpoints. Stable OpenAPI `operationId` values (e.g. `postStockReceipt`, `reserveJobMaterials`, `approveAdjustment`) and JSON schema for unions, decimal strings, versions, nullability and errors. Document cookie and required headers. Generate TypeScript types/client with pinned tooling after API initialization; keep reviewed OpenAPI artifact (proposed `docs/architecture/openapi.json`) in repo or generate reproducibly in CI. Do not handwrite a second conflicting contract. This Markdown is the initial design; a machine-readable OpenAPI spec is a subsequent implementation deliverable, not claimed generated here.
+Use explicit endpoint-to-handler mapping and stable OpenAPI operation IDs. The API metadata defines schema types, required fields, cookie security, CSRF headers, permission groups and Problem Details. The generated types and Zod validators feed the shared fetch client. Codes under the future inventory and operation-receipt contracts remain reserved until their workflows implement them. [Contract workflow](../../backend/README.md#maintain-the-http-contract) · [ADR-012](../adr/012-api-contract-generation.md)
 
 Use TanStack Query with key scopes for identity, stock balance, movements, job details/readiness, counts/approval queues, dashboard/reports. On committed mutation invalidate and refetch affected queries, never optimistically change stock. Disable posting while in-flight; keep same operation key/payload for explicit retry. No automatic fresh-key retry; generic query retries only for safe GET/transient errors, not 401/403/409. Clear sensitive cache on logout/account switch/permission loss; capability mapping from current session only improves UX, backend authoritative. Browser form values for quantities remain strings; use exact decimal handling for UI previews and no floating-point authority. Error display includes line-level errors, stale review, forbidden, uncertain outcome and loading/empty states. Mock endpoints using these DTOs and synthetic data; contract tests compare mocks with generated spec.
 
