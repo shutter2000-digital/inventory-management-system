@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Net;
 using System.Threading.RateLimiting;
+using Inventory.Api.Contracts;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.Extensions.Options;
 
@@ -39,7 +40,7 @@ internal sealed class SignInLimits : IDisposable
             context.Response.Headers.RetryAfter = Math.Max(1, (int)Math.Ceiling(retryAfter.TotalSeconds)).ToString(CultureInfo.InvariantCulture);
         }
 
-        return AuthProblems.Create(429, "auth.rateLimited", "Too many sign-in attempts. Try again later.");
+        return ApiProblems.Create(429, ApiErrorCodes.SignInRateLimited, "Too many sign-in attempts. Try again later.");
     }
 
     // Process-randomized ordinal hashing and a fixed number of partitions bound attacker-controlled memory.

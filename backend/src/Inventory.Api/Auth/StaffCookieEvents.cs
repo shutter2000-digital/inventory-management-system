@@ -1,4 +1,5 @@
 using System.Security.Claims;
+using Inventory.Api.Contracts;
 using Inventory.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Npgsql;
@@ -58,19 +59,9 @@ internal sealed class StaffCookieEvents(StaffAuthentication authentication, Auth
     public override Task RedirectToLogin(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context)
     {
         context.Response.Headers.CacheControl = "no-store";
-        return AuthProblems.SessionRequired().ExecuteAsync(context.HttpContext);
+        return ApiProblems.SessionRequired().ExecuteAsync(context.HttpContext);
     }
 
     public override Task RedirectToAccessDenied(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context) =>
-        AuthProblems.Create(403, "auth.forbidden", "Access denied.").ExecuteAsync(context.HttpContext);
-}
-
-internal static class AuthProblems
-{
-    internal static IResult Create(int status, string code, string title) =>
-        Results.Problem(statusCode: status, title: title, extensions: new Dictionary<string, object?> { ["code"] = code });
-
-    internal static IResult InvalidCredentials() => Create(401, "auth.invalidCredentials", "The credentials could not be verified.");
-    internal static IResult InvalidRequest() => Create(400, "request.invalid", "Check the submitted request.");
-    internal static IResult SessionRequired() => Create(401, "auth.required", "Sign in to continue.");
+        ApiProblems.Create(403, ApiErrorCodes.Forbidden, "Access denied.").ExecuteAsync(context.HttpContext);
 }

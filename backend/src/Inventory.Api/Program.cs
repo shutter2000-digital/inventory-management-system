@@ -1,5 +1,6 @@
 using Inventory.Api;
 using Inventory.Api.Auth;
+using Inventory.Api.Contracts;
 using Inventory.Api.Health;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
@@ -23,21 +24,7 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Extensions.TryAdd("code", context.ProblemDetails.Status switch
-        {
-            StatusCodes.Status404NotFound => "resource.notFound",
-            StatusCodes.Status500InternalServerError => "server.unexpected",
-            StatusCodes.Status503ServiceUnavailable => "server.unavailable",
-            _ => "request.failed"
-        });
-        context.ProblemDetails.Extensions["traceId"] =
-            System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
-    };
-});
+builder.Services.AddInventoryProblemDetails();
 builder.Services.AddOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
@@ -50,10 +37,9 @@ builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
-app.UseStatusCodePages();
+app.UseInventoryProblemDetails();
 app.UseStaffAuthentication();
-app.MapStaffAuthentication();
+app.MapGroup("/api/v1").MapStaffAuthentication();
 
 if (app.Environment.IsDevelopment())
 {
@@ -63,7 +49,8 @@ if (app.Environment.IsDevelopment())
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthResponse("Healthy")))
     .AllowPublicEndpoint()
     .WithName("GetLiveness")
-    .WithTags("Health");
+    .WithTags("Health")
+    .ProducesApiProblems();
 app.MapGet("/health/ready", async (HttpContext context,
     HealthCheckService healthChecks,
     CancellationToken cancellationToken) =>
