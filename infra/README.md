@@ -32,6 +32,8 @@ Add `-Migrate` to apply migrations before startup. A normal launch waits for rea
 
 The launcher tracks its own resources under ignored `private/dev/`. Host + Local starts only PostgreSQL in Docker. Docker + Neon uses a separate Compose file with API and web services. Launcher-created projects are scoped to their mode, database type, and checkout, with separate persistent local volumes. Normal shutdown retains those volumes. If Windows blocks script execution, invoke `pwsh -NoProfile -ExecutionPolicy Bypass -File .\scripts\dev.ps1` for that process.
 
+Both Docker profiles use `LocalDevelopment` with the web port published on loopback and a private API network. The API persists its local Data Protection key ring to the `auth-keys` volume. Ordinary shutdown preserves existing sessions and their keys. Deleting this volume invalidates the associated cookies. Production authentication requires HTTPS and a protected key ring. [Production settings](../backend/README.md#staff-authentication)
+
 | Setting | Default |
 | --- | --- |
 | `IMS_API_PORT` | 5080 for host API |
@@ -46,11 +48,27 @@ The launcher tracks its own resources under ignored `private/dev/`. Host + Local
 
    ```sql
    \i infra/postgres/neon-roles.sql
-   \password ims_migrator
-   \password ims_runtime
+   ```
+
+   Initialize each password with a distinct temporary secret supplied through an approved local secret mechanism. Neon’s SQL password command requires plaintext, and psql `\password` sends a hash. Use a short-lived psql session with secret injection rather than typing plaintext in a saved command. The initial values may appear in PostgreSQL query diagnostics. Rotate them through the Neon Console, CLI or API before enabling login. Neon applies the reset as a SCRAM verifier. [Neon SQL role management](https://neon.com/docs/manage/roles#manage-roles-with-sql)
+
+   ```sql
+   \getenv migrator_initial IMS_MIGRATOR_INITIAL_PASSWORD
+   \getenv runtime_initial IMS_RUNTIME_INITIAL_PASSWORD
+   ALTER ROLE ims_migrator PASSWORD :'migrator_initial';
+   ALTER ROLE ims_runtime PASSWORD :'runtime_initial';
+   \unset migrator_initial
+   \unset runtime_initial
+   ```
+
+   After rotation, enable login. Remove the temporary values from the operator environment and use the distinct rotated credentials for the application connections.
+
+   ```sql
    ALTER ROLE ims_migrator LOGIN;
    ALTER ROLE ims_runtime LOGIN;
    ```
+
+   If these roles already exist, review their effective privileges and ownership using the [Neon role hardening plan](neon-role-hardening.md).
 
 3. Copy the direct host and database from the connection details and use the separately set passwords for the two roles. In the ignored root `.env`, set `DATABASE_URL` for `ims_runtime` and `DATABASE_MIGRATION_URL` for `ims_migrator`. Use the form `postgresql://ims_runtime:PERCENT_ENCODED_PASSWORD@DIRECT_NEON_HOST/DEV_DATABASE?sslmode=require&channel_binding=require`. Keep the owner credential for setup operations.
 4. Run `.\scripts\dev.ps1 -Mode Host -Database Neon -Migrate` to apply migrations and start the application. Check readiness at <http://localhost:5080/health/ready> and open <http://localhost:5173>.

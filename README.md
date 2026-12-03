@@ -1,6 +1,6 @@
 # Inventory Management System
 
-Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The foundation contains an ASP.NET Core API, a React SPA, and PostgreSQL schema and staff identity persistence. The application shows a foundation screen and API liveness. The [development backlog](docs/planning/development-backlog.md) tracks business capabilities and the company decisions that gate them.
+Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The foundation contains an ASP.NET Core API, a React SPA, PostgreSQL staff identity and server-side sessions. The SPA shows a foundation screen and API liveness. [Development backlog](docs/planning/development-backlog.md)
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ Copy-Item .env.example .env
 
 Host mode serves Vite at <http://localhost:5173> and the API at <http://localhost:5080>. Docker mode uses <http://localhost:8080>. Both support Local and Neon databases. Ctrl+C ends a foreground host session. To stop a launcher session from another PowerShell terminal, run `.\scripts\stop-dev.ps1 -Mode Host` or `.\scripts\stop-dev.ps1 -Mode Docker`.
 
-Provision the first synthetic administrator separately using the [backend operator instructions](backend/README.md#provision-the-first-administrator).
+Provision the first synthetic administrator separately. Staff authentication is available through the API. The first administrator sign-in requires a password change and a fresh sign-in. [Backend operator instructions](backend/README.md#provision-the-first-administrator), [staff authentication](backend/README.md#staff-authentication)
 
 ## Checks
 

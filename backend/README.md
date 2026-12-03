@@ -66,7 +66,32 @@ try {
 
 Identity requires at least 12 characters with upper- and lower-case letters, a digit, and a nonalphanumeric character. The command provisions one active account with only `SYSTEM_ADMIN`. It marks the account for mandatory password change and records its UUID and UTC provisioning time. A repeat for the same normalized username succeeds without changing the account. An existing username without a bootstrap record, another administrator grant, or a competing username causes refusal. Bootstrap accepts configuration through the operator environment and takes only the command flag. Keep operator passwords out of `.env` and command-line arguments.
 
-IMS-007 will consume the active-account check and `must_change_password` flag for sign-in and the restricted password-change flow. IMS-008 owns effective permission mapping. Review the [identity decision](../docs/adr/004-identity-persistence.md).
+On first sign-in, obtain a CSRF token, submit the temporary credentials, obtain a new CSRF token, and change the password. Sign in again with the new password. The temporary session can only load its own summary, get a CSRF token, change its password, or sign out. [Identity decision](../docs/adr/004-identity-persistence.md)
+
+## Staff authentication
+
+Use the same origin and a client cookie jar. Response DTOs, status codes and CSRF transitions are defined in the [API contract](../docs/architecture/api-design.md#3-authentication-and-authorization). Keep request tokens in memory and send `X-CSRF-Token` on login, logout and password change. Fetch a fresh token after each successful identity transition. If a credential request has an uncertain outcome, check the current session before deciding whether to try again.
+
+Configuration uses the `Authentication` section. Environment variables use the prefix `Authentication__`. Defaults are engineering settings for review.
+
+| Setting | Default or purpose |
+| --- | --- |
+| `IdleTimeout` | `00:30:00` |
+| `AbsoluteLifetime` | `12:00:00` |
+| `LastSeenInterval` | `00:01:00`, less than idle timeout |
+| `LockoutDuration` | `00:15:00` |
+| `MaxFailedAccessAttempts` | `5` |
+| `SignInWindow` | `00:01:00` |
+| `IpSignInLimit` | `60` per window |
+| `AccountSignInLimit` | `15` per normalized username per window |
+| `TrustedProxyAddress` | Optional address of one explicitly trusted forwarding proxy |
+| `DataProtectionKeyPath` | Absolute private directory. Local profiles default to the service user's application-data directory. |
+| `DataProtectionCertificatePath` | Production RSA PFX file with private key, provisioned outside the repository |
+| `DataProtectionCertificatePassword` | PFX secret supplied through protected deployment configuration if required |
+
+Production requires HTTPS and the protected key configuration at startup. Restrict key directory and certificate access to the API service identity. Configure a trusted proxy only if it overwrites incoming forwarded values and the API is reachable solely through the approved deployment path. Leave `ASPNETCORE_FORWARDEDHEADERS_ENABLED` disabled. Rate limits are bounded in-process partitions. Windows and Linux developers use the same limit rules, while a shared proxy without trusted forwarding shares the IP budget. For scaled deployments, review a shared edge limit and key storage with the company owner.
+
+IMS-008 can compose revocation with an account mutation using `StaffAuthentication.RevokeAccountSessionsAsync` in the same transaction. It must change the authorization version when applicable. IMS-009 owns generated DTOs and typed error integration. IMS-010 owns the login page and protected navigation. Recovery completion follows a reviewed IMS-032 token contract. [Session and key policy](../docs/adr/010-staff-authentication.md)
 
 ## Author migrations
 

@@ -40,16 +40,16 @@ Default `page=1&pageSize=25`, maximum `pageSize=100`; `page` must be positive. P
 
 ## 3. Authentication and authorization
 
-Use ASP.NET Core Identity with server-validated sessions and Secure, HttpOnly, SameSite=Lax cookies. No JWT storage in localStorage or public signup. GET `/auth/csrf` issues the antiforgery bootstrap cookie and returns a request token (no sensitive cache); send `X-CSRF-Token` on every unsafe request including login, recovery completion and logout. Refresh token after identity transitions; reject invalid/missing token as 400 `csrf.invalid`. Development settings are isolated. No broad CORS in production. API returns JSON 401/403 instead of HTML redirects. Apply rate limits to authentication/recovery and expensive endpoints; no account enumeration. Session validation loads current active status, authorization version and effective grants. Password changes, resets, role changes and deactivation invalidate affected sessions per architecture. Accounts forced to change password may only use the restricted self-service password flow, logout and required bootstrap/self-summary; business APIs deny them until completed. Exact cookie/ticket lifetime and reset delivery procedure require security ADR approval.
+IMS-007 uses ASP.NET Core Identity, server-validated sessions and host-only Secure, HttpOnly, SameSite=Lax production cookies. All authentication responses use `Cache-Control: no-store`. GET `/auth/csrf` sets the antiforgery cookie and returns a request token. Send `X-CSRF-Token` with login, logout and password change. Fetch a new token after successful sign-in, sign-out or password change. Invalid or absent tokens on eligible unsafe requests yield 400 `csrf.invalid`. The API returns JSON Problems for 401 and 403. Session validation loads current account status, authorization version and roles. Mandatory password change limits a session to CSRF bootstrap, self-summary, password change and logout. Other authenticated application operations yield 403 `auth.passwordChangeRequired`. See the proposed lifetimes and security settings in [ADR-010](../adr/010-staff-authentication.md).
 
 | Method and path | Access / request | Success |
 |---|---|---|
 | GET `/auth/csrf` | Anonymous or authenticated | 200 `{ requestToken }` |
-| POST `/auth/login` | Anonymous; `{ username, password }` | 200 session summary + cookie; generic 401 on failure |
+| POST `/auth/login` | CSRF and `{ username, password }` | 200 `SessionDto` and new session cookie. Generic 401 for denied credentials or 429 for rate limiting. |
 | GET `/auth/me` | Authenticated | 200 `SessionDto` |
-| POST `/auth/logout` | Current session + CSRF | 204; invalidate current server session and clear cookie |
-| POST `/auth/change-password` | Self; `{ currentPassword, newPassword }` | 200 `{ requiresSignIn: true }`; revoke affected sessions |
-| POST `/auth/complete-recovery` | Approved time-limited one-time enrollment/reset token + CSRF; `{ token, newPassword }` | 200 `{ requiresSignIn: true }`; consume token, invalidate sessions |
+| POST `/auth/logout` | Current session and CSRF | 204. Revoke the current session and clear authentication and antiforgery cookies. |
+| POST `/auth/change-password` | Current session, CSRF and `{ currentPassword, newPassword }` | 200 `{ requiresSignIn: true }`. Revoke all account sessions and clear cookies. |
+| POST `/auth/complete-recovery` | Future approved one-time enrollment or reset token | Deferred. Until the IMS-032 issuance, delivery and consumption contract is reviewed, this route is unavailable. |
 | GET `/users`, `/users/{id}` | `users.read` | Scoped account metadata; never credential data |
 | POST `/users` | `users.create`; `{ username, displayName, email?, authorizationReference }` | 201 account summary; enrollment by approved secure channel |
 | POST `/users/{id}/set-status` | `users.status.manage`; `{ isActive, reason, expectedVersion }` | 200 updated summary |
@@ -57,7 +57,9 @@ Use ASP.NET Core Identity with server-validated sessions and Secure, HttpOnly, S
 | POST `/users/{id}/password-reset` | `users.password.reset`; `{ reason, authorizationReference }` | 200 `{ status: "initiated" }`; no token/password in response |
 | GET `/roles` | `users.roles.assign` OR `users.read` | Read-only approved role catalogue |
 
-`SessionDto`: `{ userId, username, displayName, roles: string[], permissions: string[], mustChangePassword: boolean }`. `UserDto`: `{ id, username, displayName, isActive, roleCodes, mustChangePassword, version, createdAt, updatedAt }`, optional approved contact fields only. Stable role codes proposed `managementApprover`, `factoryManager`, `staffViewer`, `operationalViewer`, `systemAdministrator`; actual permission keys are exactly those in roles-and-permissions.md. Role assignment replaces only predefined roles, with company authorization reference; block routine self-privilege changes, self-deactivation and removal of last active administrator. Account creation grants no implicit business permissions. Server derives actor and decision identity. Credential operations never log request bodies or reveal reset tokens to ordinary administrators. Enrollment/recovery requires an approved secure delivery mechanism before live rollout; no public reset initiation or test bypass.
+`SessionDto` is `{ userId, username, displayName, roles: string[], permissions: string[], mustChangePassword: boolean }`. The stable role codes are `MANAGEMENT_APPROVER`, `FACTORY_MANAGER`, `STAFF_VIEWER`, `OPERATIONAL_VIEWER` and `SYSTEM_ADMIN`. IMS-007 always returns `permissions: []`. IMS-008 will map the reviewed permission keys in [roles and permissions](../requirements/roles-and-permissions.md).
+
+The planned `UserDto` is `{ id, username, displayName, isActive, roleCodes, mustChangePassword, version, createdAt, updatedAt }` with optional approved contact fields. Role assignment replaces only predefined roles and needs company authorization. Block routine self-privilege changes, self-deactivation and removal of the last active administrator. Account creation grants no implicit business permissions. The server derives actor and decision identity. Credential operations keep request bodies and reset tokens private. Enrollment and recovery require an approved delivery mechanism before live rollout.
 
 Each route explicitly declares its permission policy; multiple permissions listed with `+` are AND, `OR` is an alternative. Self-service requires active session, subject to password-change restriction. Resource authorization precedes disclosure, including idempotency recovery, counts, report totals and export. Operational Viewer gets a restricted lookup DTO, not the full catalogue, jobs, supplier or ledger metadata. Staff Viewer gets authorized business views only. System Administrator does not receive stock/report permissions unless separately assigned approved business roles. Every write includes relevant audit evidence. For role/session changes use authoritative concurrency controls so subsequent protected requests cannot rely on old grants; in-flight mutations recheck security state inside the transaction as required by architecture.
 
@@ -258,14 +260,14 @@ Use Problem Details with stable `code`, `traceId` and optional `errors` array. N
 
 | HTTP | Codes (proposed stable keys) | Client action |
 |---|---|---|
-| 400 | `request.invalid`, `csrf.invalid`, `operation.keyRequired`, `operation.invalidKey` | Correct request; refresh CSRF if needed; do not silently replay mutations |
+| 400 | `request.invalid`, `csrf.invalid`, `auth.httpsRequired`, `operation.keyRequired`, `operation.invalidKey` | Correct the request, refresh CSRF if needed, and use HTTPS for production credentials. |
 | 401 | `auth.required`, `auth.invalidCredentials` | Sign in; preserve safe draft; resolve unknown outcome |
 | 403 | `auth.forbidden`, `auth.passwordChangeRequired`, `approval.selfApproval`, `users.privilegeChangeDenied` | Deny; no mutation; show appropriate guidance |
 | 404 | `resource.notFound` | Missing or not visible; refresh list; operation lookup absence not definitive |
 | 409 | `operation.keyConflict`, `resource.staleVersion`, `stock.insufficientAvailable`, `stock.openingRequired`, `stock.reservationConflict`, `stock.dispositionExceeded`, `job.invalidState`, `job.requirementConflict`, `count.stale`, `approval.alreadyDecided`, `opening.alreadyEstablished`, `correction.dependencyConflict`, `catalogue.duplicateCode`, `catalogue.archiveBlocked` | Refresh permitted state; resolve business conflict; new key only for new/revised action |
 | 413 / 415 | `request.tooLarge`, `request.unsupportedMediaType` | Reduce payload or change format |
 | 422 | `quantity.invalid`, `quantity.precision`, `unit.mismatch`, `date.invalid`, `validation.failed`, `correction.unsupportedPlan` | Show per-field/line errors; no partial posting |
-| 429 | `rateLimit.exceeded` | Observe Retry-After; preserve operation key |
+| 429 | `auth.rateLimited`, `rateLimit.exceeded` | Observe `Retry-After` when present. Preserve operation keys for business mutations. |
 | 500 / 503 | `server.unexpected`, `server.unavailable` | Safe error; outcome may be uncertain; recover same key, bounded retries |
 
 Validation error paths use JSON property names and zero-based line indices; no echo of secret fields. Return safe current quantities/version on conflicts only when caller has read scope; otherwise instruct refresh by permitted workflow. For non-existent resource use 404 when safe; malformed UUID is 400. Distinct approval failure remains 403 even with multiple roles; terminal state and stale evidence are 409. Add correlation ID to response and sanitized structured logs. Rate-limited authentication should remain generic.
