@@ -15,15 +15,17 @@ export function AuthLayout({ children }: { children: ReactNode }) {
             {children}
             <div className="relative hidden bg-secondary md:block" aria-hidden="true">
               {!imageUnavailable && (
-                <img
-                  src={warehouse}
-                  alt=""
-                  width={800}
-                  height={1067}
-                  decoding="async"
-                  className="absolute inset-0 size-full object-cover"
-                  onError={() => setImageUnavailable(true)}
-                />
+                <picture>
+                  <source media="(min-width: 768px)" srcSet={warehouse} />
+                  <img
+                    alt=""
+                    width={800}
+                    height={1067}
+                    decoding="async"
+                    className="absolute inset-0 size-full object-cover"
+                    onError={() => setImageUnavailable(true)}
+                  />
+                </picture>
               )}
             </div>
           </CardContent>

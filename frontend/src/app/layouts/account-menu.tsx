@@ -19,7 +19,7 @@ export function AccountMenu({ account, pending, signOut }: {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button type="button" variant="ghost" className="h-10 max-w-48 gap-2 px-2"
+        <Button type="button" variant="ghost" className="h-10 max-w-60 gap-2 px-2"
           aria-label="Account menu" aria-busy={pending} disabled={pending}>
           <Avatar size="sm" aria-hidden="true"><AvatarFallback>{initials(account.displayName, account.username)}</AvatarFallback></Avatar>
           <span className="hidden truncate text-sm sm:block">{account.displayName}</span>

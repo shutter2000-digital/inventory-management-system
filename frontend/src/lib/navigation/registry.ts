@@ -56,8 +56,9 @@ export function visibleNavigation(account: SessionDto) {
   })
 }
 
-export function plannedDestination(path: string) {
-  return navigation.find((entry) => entry.availability === "planned" && matchPath({ path: entry.route, end: false }, path))
+export function isDeniedDestination(account: SessionDto, path: string) {
+  const planned = navigation.find((entry) => entry.availability === "planned" && matchPath({ path: entry.route, end: false }, path))
+  return !!planned && !canVisit(account, planned)
 }
 
 export function safeDestination(value: unknown, account: SessionDto) {

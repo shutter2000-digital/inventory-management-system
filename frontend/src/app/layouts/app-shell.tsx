@@ -14,7 +14,7 @@ import { CredentialFeedback, SessionNotice } from "@/features/auth/credential-fe
 import { useCredentialAction } from "@/features/auth/use-credential-action"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import { useAuthSession } from "@/lib/auth/use-session"
-import { visibleNavigation } from "@/lib/navigation/registry"
+import { isDeniedDestination, visibleNavigation } from "@/lib/navigation/registry"
 import { AccessDenied } from "../route-states"
 import { AccountMenu } from "./account-menu"
 
@@ -24,7 +24,7 @@ function WorkspaceSidebar({ account }: { account: SessionDto }) {
   const { pathname } = useLocation()
   return (
     <Sidebar collapsible="icon">
-      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-3 pr-12 md:pr-3 group-data-[collapsible=icon]:px-2">
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-3 pr-12 md:pr-2 group-data-[collapsible=icon]:px-2">
         <Brand compact />
       </SidebarHeader>
       <SidebarContent>
@@ -67,7 +67,7 @@ export function AppShell() {
   const { account } = session
   const entry = visibleNavigation(account).flatMap((group) => group.entries)
     .find((item) => matchPath({ path: item.route, end: true }, pathname))
-  const page = session.denied ? "Access denied" : entry?.label ?? "Page unavailable"
+  const page = session.denied || isDeniedDestination(account, pathname) ? "Access denied" : entry?.label ?? "Page unavailable"
   const isWorkspace = entry?.route === "/app" && !session.denied
 
   return (
@@ -80,7 +80,7 @@ export function AppShell() {
       <SidebarInset className="min-w-0">
         <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:gap-3 sm:px-6">
           <SidebarTrigger aria-label="Toggle sidebar" className="size-9" />
-          <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+          <Separator orientation="vertical" className="data-vertical:h-4 data-vertical:self-center" />
           <Breadcrumb className="min-w-0 flex-1">
             <BreadcrumbList className="flex-nowrap">
               {!isWorkspace && (

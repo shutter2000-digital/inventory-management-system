@@ -5,7 +5,7 @@ export const applicationName = "Inventory Management System"
 
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
-    <div className="flex min-w-0 items-center gap-3">
+    <div className={cn("flex min-w-0 items-center gap-3", compact && "gap-2")}>
       <span className={cn("grid size-9 shrink-0 place-items-center bg-primary text-primary-foreground", compact && "size-8")}>
         <Warehouse aria-hidden="true" className="size-5" />
       </span>

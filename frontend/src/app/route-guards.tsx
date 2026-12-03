@@ -6,12 +6,12 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { meetsRequirement, type PermissionRequirement } from "@/lib/auth/permissions"
 import { useAuthSession } from "@/lib/auth/use-session"
-import { canVisit, plannedDestination, safeDestination } from "@/lib/navigation/registry"
+import { isDeniedDestination, safeDestination } from "@/lib/navigation/registry"
 import { AccessDenied, PageUnavailable } from "./route-states"
 
 export function SessionRoot() {
   const { auth, session } = useAuthSession()
-  useEffect(auth.watch, [auth])
+  useEffect(() => auth.watch(), [auth])
   if (session.status === "checking" || session.status === "unavailable") {
     return (
       <main className="grid min-h-dvh place-items-center bg-muted px-4 py-8">
@@ -79,8 +79,7 @@ export function PermissionRoute({ requirement }: { requirement: PermissionRequir
 export function AppRouteFallback() {
   const { pathname } = useLocation()
   const { session } = useAuthSession()
-  const planned = plannedDestination(pathname)
-  return planned && session.status === "authenticated" && !canVisit(session.account, planned)
+  return session.status === "authenticated" && isDeniedDestination(session.account, pathname)
     ? <AccessDenied />
     : <PageUnavailable />
 }
