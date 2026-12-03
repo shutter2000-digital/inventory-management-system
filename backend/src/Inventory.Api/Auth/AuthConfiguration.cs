@@ -1,5 +1,6 @@
 using System.Net;
 using System.Security.Cryptography.X509Certificates;
+using Inventory.Api.Contracts;
 using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
@@ -14,6 +15,9 @@ internal static class AuthConfiguration
 {
     internal const string Scheme = "IMS.Staff";
     internal const string CsrfHeader = "X-CSRF-Token";
+
+    internal static bool AllowsPendingPasswordChange(PathString path, bool hasAllowance) =>
+        !path.StartsWithSegments("/api") || hasAllowance;
 
     internal static void AddStaffAuthentication(this WebApplicationBuilder builder)
     {
@@ -103,7 +107,7 @@ internal static class AuthConfiguration
                 context.Response.Headers.CacheControl = "no-store";
                 if (!cookieProfile.Allows(context.Request))
                 {
-                    await AuthProblems.Create(400, "auth.httpsRequired", "Authentication requires HTTPS.").ExecuteAsync(context);
+                    await ApiProblems.Create(400, ApiErrorCodes.HttpsRequired, "Authentication requires HTTPS.").ExecuteAsync(context);
                     return;
                 }
             }
@@ -117,8 +121,8 @@ internal static class AuthConfiguration
             {
                 context.Response.Headers.CacheControl = "no-store";
                 if (context.Features.Get<StaffRequestSession>()?.Account.MustChangePassword == true
-                    && context.Request.Path.StartsWithSegments("/api")
-                    && context.GetEndpoint()?.Metadata.GetMetadata<AllowInitialPasswordChange>() is null)
+                    && !AllowsPendingPasswordChange(context.Request.Path,
+                        context.GetEndpoint()?.Metadata.GetMetadata<AllowInitialPasswordChange>() is not null))
                 {
                     await AuthorizationProblems.Denied(AccessDecision.PasswordChangeRequired)
                         .ExecuteAsync(context);

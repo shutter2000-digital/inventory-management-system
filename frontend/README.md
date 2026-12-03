@@ -23,6 +23,14 @@ The [PowerShell launcher](../infra/README.md#launcher-modes) can run both host p
 
 Use the `@/` alias for imports from `src/`. See [ADR-008](../docs/adr/008-radix-shadcn-ui.md) for the registry choice and component conventions. The package manifest pins direct dependencies and the lockfile records the complete install.
 
+## API client
+
+`src/lib/api/generated/` contains the generated TypeScript types and Zod validators. Update them through the [contract workflow](../backend/README.md#maintain-the-http-contract). Use `createAuthClient()` for CSRF bootstrap, login, current session, logout and password change. Reuse one instance across the future auth feature and pass TanStack Query's `signal` to reads. Refresh or invalidate the CSRF token when reconciling an externally changed identity. A network error leaves the credential outcome unknown. Consult the current session before choosing another credential action.
+
+`ApiError` carries the HTTP status, stable code, structured problem and Retry-After information. Cancellation preserves the abort reason. Queries have retries disabled. Keep navigation and cache invalidation in IMS-010. For future supported business mutations, generate an operation key once and reuse the key and payload for an explicit recovery attempt. The transport exposes headers for Location and replay evidence. Durable replay behavior belongs to IMS-014.
+
+Use synthetic fixtures isolated in tests for planned endpoints. Validate implemented fixtures with the generated schemas and replace provisional fixtures when the actual endpoint is generated.
+
 ## Verification
 
 ```sh

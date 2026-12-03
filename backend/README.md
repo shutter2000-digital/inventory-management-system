@@ -91,7 +91,26 @@ Configuration uses the `Authentication` section. Environment variables use the p
 
 Production requires HTTPS and the protected key configuration at startup. Restrict key directory and certificate access to the API service identity. Configure a trusted proxy only if it overwrites incoming forwarded values and the API is reachable solely through the approved deployment path. Leave `ASPNETCORE_FORWARDEDHEADERS_ENABLED` disabled. Rate limits are bounded in-process partitions. Windows and Linux developers use the same limit rules, while a shared proxy without trusted forwarding shares the IP budget. For scaled deployments, review a shared edge limit and key storage with the company owner.
 
-The session summary contains the sorted, distinct union of current predefined role grants. A mandatory-password-change session reports an empty permission collection. IMS-009 owns generated DTOs and typed error integration. IMS-010 owns the login page and protected navigation. Recovery completion follows a reviewed IMS-032 token contract. [Session and key policy](../docs/adr/010-staff-authentication.md)
+The session summary contains the sorted, distinct union of current predefined role grants. A mandatory-password-change session reports an empty permission collection. The generated contract describes these fields, and the shared client validates the response. Login and password change use strict request DTOs. IMS-010 owns the login page and protected navigation. Recovery completion follows a reviewed IMS-032 token contract. [Session and key policy](../docs/adr/010-staff-authentication.md)
+
+## Maintain the HTTP contract
+
+1. Define explicit request and response DTOs. Use `DecimalString`, `RevisionString`, `TransportDates` and `ListQuery` where applicable. Enable unknown-field rejection on writable DTOs.
+2. Map the authorized operation under its `/api/v1` capability group. Add a distinct `WithName`, a feature tag, request and success metadata, and `ProducesApiProblems` for its failures.
+3. Declare permissions with the shared policy helpers. OpenAPI derives cookie and CSRF requirements from the registration and HTTP method. Attach `IdempotentOperationContract` after the endpoint enforces the IMS-014 kernel.
+4. Test the DTO, authorization, failures and response shape in the HTTP fixture.
+5. Run the generator. It updates both OpenAPI and the TypeScript types and validators.
+6. Bind the generated operation through the shared frontend transport. Run the contract check and commit the backend change and both artifacts together.
+
+`GetStaffSession` illustrates this pattern. Its existing GET route names the self-service policy, records the password-change allowance, returns `SessionDto` and declares Problem Details responses. The generated client binding validates the result of `getCurrentSession()` before returning it.
+
+```sh
+pnpm --dir frontend install --frozen-lockfile
+node frontend/scripts/generate-api.mjs
+node frontend/scripts/generate-api.mjs --check
+```
+
+On Windows, `.\scripts\generate-api.ps1` and `.\scripts\generate-api.ps1 -Check` wrap these commands. Both commands export through the in-memory ASP.NET Core host. CI passes `--no-build` after its locked Release build. [Generated OpenAPI](../docs/architecture/openapi.json) · [ADR-012](../docs/adr/012-api-contract-generation.md)
 
 ## Protect application operations
 

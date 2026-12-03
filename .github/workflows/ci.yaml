@@ -31,6 +31,19 @@ jobs:
         run: dotnet restore backend/Inventory.slnx --locked-mode
       - name: Build
         run: dotnet build backend/Inventory.slnx -c Release --no-restore
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.9.0
+          standalone: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.23.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Verify OpenAPI and TypeScript contract drift
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          node frontend/scripts/generate-api.mjs --check --no-build
       - name: Unit tests
         run: dotnet test backend/tests/Inventory.UnitTests -c Release --no-build
       - name: PostgreSQL integration tests
@@ -87,12 +100,15 @@ jobs:
         with:
           node-version: 24.23.0
           cache: pnpm
-          cache-dependency-path: tests/e2e/pnpm-lock.yaml
+          cache-dependency-path: |
+            tests/e2e/pnpm-lock.yaml
+            frontend/pnpm-lock.yaml
       - name: Install Playwright and Chromium
         working-directory: tests/e2e
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm --dir ../../frontend install --frozen-lockfile
       - name: Prepare disposable database configuration
         run: |
           umask 077
@@ -113,6 +129,17 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T web wget -qO- -T 5 http://api:8080/health/ready
       - name: Run browser smoke test
         run: pnpm --dir tests/e2e test
+      - name: Exercise the generated authentication client
+        run: |
+          export Identity__Bootstrap__Username=ims-e2e-admin
+          export Identity__Bootstrap__DisplayName='Synthetic Contract Administrator'
+          export Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          printf '::add-mask::%s\n' "$Identity__Bootstrap__Password"
+          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T \
+            -e Identity__Bootstrap__Username -e Identity__Bootstrap__DisplayName -e Identity__Bootstrap__Password \
+            api dotnet Inventory.Api.dll --bootstrap-admin
+          IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
+            pnpm --dir tests/e2e test:auth-contract
       - name: Retain failed browser evidence
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

@@ -1,5 +1,8 @@
 using System.Collections.Immutable;
+using System.ComponentModel.DataAnnotations;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using Inventory.Api.Contracts;
 using Inventory.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
 using Microsoft.AspNetCore.Authentication;
@@ -13,26 +16,27 @@ internal static class AuthEndpoints
 {
     private const int CredentialRequestLimit = 16 * 1024;
 
-    internal static void MapStaffAuthentication(this WebApplication app)
+    internal static void MapStaffAuthentication(this RouteGroupBuilder api)
     {
-        var group = app.MapGroup("/api/v1/auth").WithTags("Staff authentication");
+        var group = api.MapGroup("/auth").WithTags("Staff authentication");
         group.MapGet("/csrf", (HttpContext context, IAntiforgery antiforgery) =>
                 TypedResults.Ok(new CsrfResponse(antiforgery.GetAndStoreTokens(context).RequestToken!)))
-            .AllowPublicEndpoint().WithMetadata(new AllowInitialPasswordChange()).WithName("GetAuthCsrf");
+            .AllowPublicEndpoint().WithMetadata(new AllowInitialPasswordChange()).WithName("GetAuthCsrf")
+            .ProducesApiProblems(400);
         group.MapPost("/login", Login).AllowPublicEndpoint().WithName("StaffLogin")
             .RequireRateLimiting(SignInLimits.IpPolicy)
             .Accepts<LoginRequest>("application/json").Produces<SessionDto>()
-            .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(429);
+            .ProducesApiProblems(400, 401, 403, 429);
         group.MapGet("/me", CurrentAccount).RequireAuthorization(PermissionPolicies.SelfService)
             .WithMetadata(new AllowInitialPasswordChange()).WithName("GetStaffSession")
-            .Produces<SessionDto>().ProducesProblem(401);
+            .Produces<SessionDto>().ProducesApiProblems(400, 401);
         group.MapPost("/logout", Logout).RequireAuthorization(PermissionPolicies.SelfService)
             .WithMetadata(new AllowInitialPasswordChange()).WithName("StaffLogout")
-            .Produces(204).ProducesProblem(400).ProducesProblem(401);
+            .Produces(204).ProducesApiProblems(400, 401);
         group.MapPost("/change-password", ChangePassword).RequireAuthorization(PermissionPolicies.SelfService)
             .WithMetadata(new AllowInitialPasswordChange()).WithName("ChangeStaffPassword")
             .Accepts<ChangePasswordRequest>("application/json").Produces<PasswordChangeResponse>()
-            .ProducesProblem(400).ProducesProblem(401);
+            .ProducesApiProblems(400, 401);
     }
 
     private static async Task<IResult> Login(HttpContext context, StaffAuthentication authentication,
@@ -42,7 +46,7 @@ internal static class AuthEndpoints
         if (request is null || string.IsNullOrWhiteSpace(request.Username) || request.Username.Length > 256
             || !ValidPasswordInput(request.Password))
         {
-            return AuthProblems.InvalidRequest();
+            return InvalidCredentialBody();
         }
 
         var username = request.Username.Trim();
@@ -56,7 +60,7 @@ internal static class AuthEndpoints
         var result = await authentication.StartSessionAsync(username, request.Password!, priorSession?.Reference, context.RequestAborted);
         if (result is null)
         {
-            return AuthProblems.InvalidCredentials();
+            return ApiProblems.InvalidCredentials();
         }
 
         RotateCsrf(context);
@@ -67,13 +71,13 @@ internal static class AuthEndpoints
 
     private static IResult CurrentAccount(HttpContext context) => context.Features.Get<StaffRequestSession>() is { } session
         ? TypedResults.Ok(SessionDto.From(session.Account))
-        : AuthProblems.SessionRequired();
+        : ApiProblems.SessionRequired();
 
     private static async Task<IResult> Logout(HttpContext context, StaffAuthentication authentication)
     {
         if (context.Features.Get<StaffRequestSession>() is not { } session)
         {
-            return AuthProblems.SessionRequired();
+            return ApiProblems.SessionRequired();
         }
 
         // The active cookie may have been concurrently revoked after authentication.
@@ -86,13 +90,13 @@ internal static class AuthEndpoints
     {
         if (context.Features.Get<StaffRequestSession>() is not { } session)
         {
-            return AuthProblems.SessionRequired();
+            return ApiProblems.SessionRequired();
         }
 
         var request = await ReadCredentialsAsync<ChangePasswordRequest>(context);
         if (request is null || !ValidPasswordInput(request.CurrentPassword) || !ValidPasswordInput(request.NewPassword))
         {
-            return AuthProblems.InvalidRequest();
+            return InvalidCredentialBody();
         }
 
         var result = await authentication.ChangePasswordAsync(session.Reference, request.CurrentPassword!,
@@ -104,11 +108,11 @@ internal static class AuthEndpoints
                 return TypedResults.Ok(new PasswordChangeResponse(true));
             case StaffPasswordChangeResult.InvalidSession:
                 await ClearCookiesAsync(context);
-                return AuthProblems.SessionRequired();
+                return ApiProblems.SessionRequired();
             case StaffPasswordChangeResult.InvalidCredentials:
-                return AuthProblems.InvalidCredentials();
+                return ApiProblems.InvalidCredentials();
             default:
-                return AuthProblems.InvalidRequest();
+                return ApiProblems.InvalidRequest();
         }
     }
 
@@ -137,6 +141,9 @@ internal static class AuthEndpoints
 
     private static bool ValidPasswordInput(string? value) => value is { Length: > 0 and <= 1024 };
 
+    private static IResult InvalidCredentialBody() => ApiProblems.InvalidRequest(
+        new ApiFieldError("body", ApiErrorCodes.InvalidRequest, "Supply the documented credential fields."));
+
     private static void RotateCsrf(HttpContext context)
     {
         var cookie = context.RequestServices.GetRequiredService<IOptions<AntiforgeryOptions>>().Value.Cookie;
@@ -150,9 +157,16 @@ internal static class AuthEndpoints
     }
 }
 
-internal sealed record LoginRequest(string? Username, string? Password);
-internal sealed record ChangePasswordRequest(string? CurrentPassword, string? NewPassword);
-internal sealed record CsrfResponse(string RequestToken);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record LoginRequest(
+    [property: JsonRequired, StringLength(256, MinimumLength = 1)] string Username,
+    [property: JsonRequired, StringLength(1024, MinimumLength = 1)] string Password);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ChangePasswordRequest(
+    [property: JsonRequired, StringLength(1024, MinimumLength = 1)] string CurrentPassword,
+    [property: JsonRequired, StringLength(1024, MinimumLength = 1)] string NewPassword);
+internal sealed record CsrfResponse([property: JsonRequired, MinLength(1)] string RequestToken);
 internal sealed record PasswordChangeResponse(bool RequiresSignIn);
 
 internal sealed record SessionDto(Guid UserId, string Username, string DisplayName, ImmutableArray<string> Roles,

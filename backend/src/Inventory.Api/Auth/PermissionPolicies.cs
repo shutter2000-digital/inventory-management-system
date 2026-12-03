@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using Inventory.Api.Contracts;
 using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Identity;
 using Microsoft.AspNetCore.Authentication;
@@ -168,14 +169,14 @@ public static class AuthorizationProblems
 {
     public static IResult Denied(AccessDecision decision) => decision switch
     {
-        AccessDecision.Unauthenticated => AuthProblems.SessionRequired(),
-        AccessDecision.PasswordChangeRequired => AuthProblems.Create(403, "auth.passwordChangeRequired", "Change your password to continue."),
-        AccessDecision.ResourceHidden => AuthProblems.Create(404, "resource.notFound", "Resource not found."),
-        AccessDecision.SelfApproval => AuthProblems.Create(403, "approval.selfApproval", "An independent approver is required."),
+        AccessDecision.Unauthenticated => ApiProblems.SessionRequired(),
+        AccessDecision.PasswordChangeRequired => ApiProblems.Create(403, ApiErrorCodes.PasswordChangeRequired, "Change your password to continue."),
+        AccessDecision.ResourceHidden => ApiProblems.ForStatus(404),
+        AccessDecision.SelfApproval => ApiProblems.Create(403, ApiErrorCodes.SelfApproval, "An independent approver is required."),
         AccessDecision.SelfPrivilegeChange or AccessDecision.LastAdministrator or
             AccessDecision.InvalidRoleSelection or AccessDecision.RoleGrantNotApproved =>
-                AuthProblems.Create(403, "users.privilegeChangeDenied", "The account change is forbidden."),
-        AccessDecision.Forbidden => AuthProblems.Create(403, "auth.forbidden", "Access denied."),
+                ApiProblems.Create(403, ApiErrorCodes.PrivilegeChangeDenied, "The account change is forbidden."),
+        AccessDecision.Forbidden => ApiProblems.Create(403, ApiErrorCodes.Forbidden, "Access denied."),
         _ => throw new ArgumentOutOfRangeException(nameof(decision))
     };
 }
