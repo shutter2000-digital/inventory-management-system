@@ -5,7 +5,11 @@ using Npgsql;
 
 namespace Inventory.Api.Auth;
 
-internal sealed record StaffRequestSession(StaffSession Account, string Reference);
+internal sealed class StaffRequestSession(StaffSession account, string reference)
+{
+    internal StaffSession Account { get; } = account;
+    internal string Reference { get; } = reference;
+}
 
 internal sealed class AllowInitialPasswordChange;
 

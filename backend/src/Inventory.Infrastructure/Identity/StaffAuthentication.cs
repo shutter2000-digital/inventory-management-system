@@ -1,5 +1,6 @@
 using System.Data;
 using System.Security.Cryptography;
+using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
@@ -104,14 +105,12 @@ public sealed class StaffAuthentication(
             IdleExpiresAt = Earlier(now + settings.IdleTimeout, expiresAt),
             AbsoluteExpiresAt = expiresAt
         };
-        var roles = await users.GetRolesAsync(account);
-        var current = new StaffSession(account.Id, account.UserName!, account.DisplayName,
-            roles.Order(StringComparer.Ordinal).ToArray(), account.MustChangePassword);
+        var current = await StaffAuthorizationData.ReadAccounts(context).SingleAsync(user => user.UserId == account.Id, ct);
         context.StaffSessions.Add(session);
         RecordSessionEvent("auth.signIn.succeeded", session, now);
         await context.SaveChangesAsync(ct);
         await transaction.CommitAsync(ct);
-        return new StaffSignInResult(current, Convert.ToBase64String(secret), expiresAt);
+        return new StaffSignInResult(current.ToSession(), Convert.ToBase64String(secret), expiresAt);
     }
 
     public async Task<StaffSession?> ValidateSessionAsync(string? sessionReference, CancellationToken ct)
@@ -131,7 +130,7 @@ public sealed class StaffAuthentication(
 
         if (snapshot.IsCurrent && !NeedsRefresh(snapshot.Stored, now))
         {
-            return snapshot.Account;
+            return snapshot.Account.ToSession();
         }
 
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
@@ -150,9 +149,9 @@ public sealed class StaffAuthentication(
 
         if (!snapshot.IsCurrent)
         {
-            var reason = snapshot.IsActive ? "authorization_changed" : "account_inactive";
+            var reason = snapshot.Account.IsActive ? "authorization_changed" : "account_inactive";
             var affected = await RevokeAsync(context.StaffSessions.Where(session =>
-                session.UserId == account.Id && (!snapshot.IsActive || session.AuthorizationVersion != account.AuthorizationVersion)),
+                session.UserId == account.Id && (!snapshot.Account.IsActive || session.AuthorizationVersion != account.AuthorizationVersion)),
                 reason, now, ct);
             if (affected != 0)
             {
@@ -181,7 +180,27 @@ public sealed class StaffAuthentication(
         }
 
         await transaction.CommitAsync(ct);
-        return snapshot.Account;
+        return snapshot.Account.ToSession();
+    }
+
+    public async Task<StaffActor?> RevalidateForMutationAsync(string reference, CancellationToken ct)
+    {
+        if (context.Database.CurrentTransaction is null)
+        {
+            throw new InvalidOperationException("Revalidation requires the current mutation transaction.");
+        }
+
+        var hash = HashReference(reference);
+        if (hash is null || await LockSessionAccountAsync(hash, ct) is null)
+        {
+            return null;
+        }
+
+        // Session writers lock the same account before changing the session.
+        var snapshot = await ReadSnapshotAsync(hash, ct);
+        return snapshot is { IsCurrent: true } && IsUnexpired(snapshot.Stored, clock.GetUtcNow())
+            ? snapshot.Account.ToSession().Actor
+            : null;
     }
 
     public async Task<bool> LogoutAsync(string sessionReference, CancellationToken ct)
@@ -307,15 +326,9 @@ public sealed class StaffAuthentication(
 
     private Task<SessionSnapshot?> ReadSnapshotAsync(string hash, CancellationToken ct) =>
         (from session in context.StaffSessions.AsNoTracking()
+         join account in StaffAuthorizationData.ReadAccounts(context) on session.UserId equals account.UserId
          where session.TicketKeyHash == hash
-         select new SessionSnapshot(session, session.User.IsActive, session.User.AuthorizationVersion, new StaffSession(
-             session.UserId, session.User.UserName!, session.User.DisplayName,
-             (from link in context.UserRoles
-              join role in context.Roles on link.RoleId equals role.Id
-              where link.UserId == session.UserId
-              orderby role.Name
-              select role.Name!).ToArray(),
-             session.User.MustChangePassword))).SingleOrDefaultAsync(ct);
+         select new SessionSnapshot(session, account)).SingleOrDefaultAsync(ct);
 
     private async Task<int> RevokeAccountRecordsAsync(Guid userId, string reason, DateTimeOffset now, CancellationToken ct)
     {
@@ -386,8 +399,8 @@ public sealed class StaffAuthentication(
 
     private static string HashSecret(ReadOnlySpan<byte> secret) => Convert.ToHexStringLower(SHA256.HashData(secret));
 
-    private sealed record SessionSnapshot(StaffSessionRecord Stored, bool IsActive, long AuthorizationVersion, StaffSession Account)
+    private sealed record SessionSnapshot(StaffSessionRecord Stored, StaffAccountSnapshot Account)
     {
-        public bool IsCurrent => IsActive && AuthorizationVersion == Stored.AuthorizationVersion;
+        public bool IsCurrent => Account.IsActive && Account.AuthorizationVersion == Stored.AuthorizationVersion;
     }
 }
