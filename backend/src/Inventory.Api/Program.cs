@@ -43,6 +43,7 @@ builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddInventoryIdentity();
 builder.AddStaffAuthentication();
+builder.Services.AddScoped<AccountSecurityChanges>();
 builder.Services.AddScoped<SchemaReadiness>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
     "postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
