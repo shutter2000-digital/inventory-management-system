@@ -1,12 +1,14 @@
+using Inventory.Application.Authorization;
+
 namespace Inventory.Infrastructure.Identity;
 
 public static class InventoryRoleCodes
 {
-    public const string ManagementApprover = "MANAGEMENT_APPROVER";
-    public const string FactoryManager = "FACTORY_MANAGER";
-    public const string StaffViewer = "STAFF_VIEWER";
-    public const string OperationalViewer = "OPERATIONAL_VIEWER";
-    public const string SystemAdmin = "SYSTEM_ADMIN";
+    public const string ManagementApprover = StaffRoles.ManagementApprover;
+    public const string FactoryManager = StaffRoles.FactoryManager;
+    public const string StaffViewer = StaffRoles.StaffViewer;
+    public const string OperationalViewer = StaffRoles.OperationalViewer;
+    public const string SystemAdmin = StaffRoles.SystemAdmin;
 
     public static readonly Guid ManagementApproverId = new("fa5f798e-2673-4d3e-b848-306c43af5d87");
     public static readonly Guid FactoryManagerId = new("77fd659b-262b-4016-bf65-deb06914e4a6");
