@@ -1,5 +1,8 @@
 using Inventory.Infrastructure.Persistence;
+using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Options;
 
 namespace Inventory.Infrastructure.Identity;
 
@@ -15,6 +18,15 @@ public static class InventoryIdentity
             .AddRoles<InventoryRole>()
             .AddEntityFrameworkStores<InventoryDbContext>();
 
+        services.AddOptions<StaffAuthenticationOptions>();
+        services.AddOptions<IdentityOptions>().Configure<IOptions<StaffAuthenticationOptions>>((identity, settings) =>
+        {
+            identity.Lockout.MaxFailedAccessAttempts = settings.Value.MaxFailedAccessAttempts;
+            identity.Lockout.DefaultLockoutTimeSpan = settings.Value.LockoutDuration;
+        });
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<StaffPasswordTiming>();
+        services.AddScoped<StaffAuthentication>();
         services.AddScoped<AdminBootstrap>();
         services.AddSingleton<AccountSignInEligibility>();
         return services;

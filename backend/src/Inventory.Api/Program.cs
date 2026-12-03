@@ -1,4 +1,5 @@
 using Inventory.Api;
+using Inventory.Api.Auth;
 using Inventory.Api.Health;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
@@ -26,13 +27,13 @@ builder.Services.AddProblemDetails(options =>
 {
     options.CustomizeProblemDetails = context =>
     {
-        context.ProblemDetails.Extensions["code"] = context.ProblemDetails.Status switch
+        context.ProblemDetails.Extensions.TryAdd("code", context.ProblemDetails.Status switch
         {
             StatusCodes.Status404NotFound => "resource.notFound",
             StatusCodes.Status500InternalServerError => "server.unexpected",
             StatusCodes.Status503ServiceUnavailable => "server.unavailable",
             _ => "request.failed"
-        };
+        });
         context.ProblemDetails.Extensions["traceId"] =
             System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
     };
@@ -41,6 +42,7 @@ builder.Services.AddOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddInventoryIdentity();
+builder.AddStaffAuthentication();
 builder.Services.AddScoped<SchemaReadiness>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
     "postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
@@ -49,6 +51,8 @@ var app = builder.Build();
 
 app.UseExceptionHandler();
 app.UseStatusCodePages();
+app.UseStaffAuthentication();
+app.MapStaffAuthentication();
 
 if (app.Environment.IsDevelopment())
 {
