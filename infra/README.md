@@ -83,7 +83,7 @@ The resolver accepts native Npgsql connection strings or `postgresql://` and `po
 | Runtime | `ConnectionStrings__InventoryRuntime` | `DATABASE_URL` |
 | Migration | `ConnectionStrings__InventoryMigrations` | `DATABASE_MIGRATION_URL` |
 
-A nonblank canonical value wins, including when invalid. A missing migration setting fails explicitly. Runtime credentials have read access to migration history and allowlisted Identity objects, user insert/update and bootstrap inserts. Schema DDL and future business tables require separate grants and review. The browser and the web container have no database settings.
+A nonblank canonical value wins, including when invalid. A missing migration setting fails explicitly. Runtime credentials use the reviewed migration grant allowlist. Permission definitions and predefined bundles are read-only to runtime. Guarded account transitions can remove account memberships, revoke sessions and insert security audit records. Schema DDL and future business tables require separate grants and review. The browser and the web container have no database settings.
 
 ## Local variables
 

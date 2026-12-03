@@ -1,6 +1,6 @@
 # Inventory Management System
 
-Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The foundation contains an ASP.NET Core API, a React SPA, PostgreSQL staff identity and server-side sessions. The SPA shows a foundation screen and API liveness. [Development backlog](docs/planning/development-backlog.md)
+Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The foundation contains an ASP.NET Core API, a React SPA, and PostgreSQL-backed staff identity, sessions and predefined permissions. The SPA shows a foundation screen and API liveness. [Backend authorization guide](backend/README.md#protect-application-operations) · [Development backlog](docs/planning/development-backlog.md)
 
 ## Prerequisites
 

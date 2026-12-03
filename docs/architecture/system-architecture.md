@@ -245,7 +245,7 @@ IMS-007 implements ASP.NET Core Identity credential handling and same-origin coo
 
 Load current account status, session validity and effective role grants from authoritative state on each protected request, not only cookie role claims. Use fixed permission identifiers in the roles document. Application handlers enforce permissions independently of UI route visibility; query filters and response DTOs enforce data scope. System Administrator has no business permission by default. Never trust actor or approver IDs in client payload. Require independent requester/approver identity even with combined roles. Block self-grant of privileged roles and last-admin removal. Apply rate limiting to sign-in/recovery; return safe errors. Record authentication/security events without credentials, cookies or reset tokens.
 
-**Concurrent authorization policy (proposed):** changes committed before the authorization check must affect subsequent protected operations. A transaction already authorized may finish if a role is changed concurrently, unless the chosen security policy requires stricter revocation; for mutations, recheck current grants within the transaction immediately before execution and use a consistent user/security-version lock protocol if strict serialization with account changes is required. Establish the linearization point and test it before release. Do not claim instant cancellation of an already committed action.
+**Concurrent authorization policy.** Read authorization uses one current database snapshot. Protected mutations lock the actor account and recheck the session and grants in the mutation transaction before business locks. Role and status changes serialize against that same lock, update the account version and revoke sessions with the audit record. The transaction that holds the account lock first establishes the order. IMS-008 tests both concurrent administration and an admitted request revalidated after access changes. [ADR-011](../adr/011-authorization-foundation.md)
 
 ### 8.2 Operational security controls
 
@@ -331,6 +331,7 @@ Record consequential decisions in separate `docs/adr/` files after review; the t
 | ADR-002 | Immutable ledger plus transactional balance projection | Q-01/02/05/06; domain and ERD review |
 | ADR-003 | PostgreSQL transaction/locking and idempotency strategy | Concurrency integration spike; API and DB design |
 | [ADR-004](../adr/004-identity-persistence.md) | Staff identity persistence and initial administrator provisioning | Persistence implemented in IMS-006. IMS-007 and IMS-008 cover sessions, antiforgery, and permissions. |
+| [ADR-011](../adr/011-authorization-foundation.md) | Permission policies, projection scopes and transactional guards | Implemented foundation. The company permission matrix and operating policies await validation. |
 | [ADR-005](../adr/005-same-origin-and-local-persistence.md) | Same-origin packaging and database setup | Local implementation; production hosting, ownership and restore await Q-11 |
 | ADR-006 | Quantity transport, unit precision and time semantics | Q-01/06/12, API contract |
 | ADR-007 | Opening migration, independent approval and data cutover | Q-03/07; approved sample and opening count |
