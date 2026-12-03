@@ -282,6 +282,8 @@ Design desktop-first for stock lookups, multi-line forms, history filters, job/m
 
 ## 10. Deployment and environments
 
+The SPA resolves staff identity before rendering the authenticated shell. It checks server session state, cancels or clears identity-scoped TanStack Query entries when authority changes, and uses effective grants for internal navigation. The login and password-change pages use the project-owner Radix Lyra preset. Business, recovery and administration screens remain gated on their corresponding feature contracts. [Frontend ADR](../adr/013-staff-frontend.md)
+
 ```mermaid
 flowchart LR
     Dev[Developer workstation] -->|PR| CI[GitHub Actions checks]

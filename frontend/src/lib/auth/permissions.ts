@@ -1,0 +1,60 @@
+import type { SessionDto } from "@/lib/api/generated/types.gen"
+import { zSessionDto } from "@/lib/api/generated/zod.gen"
+
+export type Permission = SessionDto["permissions"][number]
+type Role = SessionDto["roles"][number]
+
+export const permissions = {
+  reportsRead: "reports.read",
+  materialsRead: "materials.read",
+  catalogueConfigure: "catalogue.configure",
+  suppliersRead: "suppliers.read",
+  stockBalanceRead: "stock.balance.read",
+  stockMovementsRead: "stock.movements.read",
+  jobsRead: "jobs.read",
+  countsRead: "counts.read",
+  adjustmentsRead: "adjustments.read",
+  openingPrepare: "opening.prepare",
+  openingApprove: "opening.approve",
+  businessAuditRead: "audit.business.read",
+  usersRead: "users.read",
+  securityAuditRead: "audit.security.read",
+} as const satisfies Record<string, Permission>
+
+const knownPermissions = new Set<string>(zSessionDto.shape.permissions.element.options)
+
+export const roleLabels: Record<Role, string> = {
+  MANAGEMENT_APPROVER: "Management Approver",
+  FACTORY_MANAGER: "Factory Manager",
+  STAFF_VIEWER: "Staff Viewer",
+  OPERATIONAL_VIEWER: "Operational Viewer",
+  SYSTEM_ADMIN: "System Administrator",
+}
+
+export type PermissionRequirement =
+  | { all: readonly [Permission, ...Permission[]]; any?: never }
+  | { any: readonly [Permission, ...Permission[]]; all?: never }
+
+export function hasPermission(account: SessionDto, permission: string) {
+  return !account.mustChangePassword && knownPermissions.has(permission)
+    && account.permissions.some((grant) => grant === permission)
+}
+
+export function hasAllPermissions(account: SessionDto, required: readonly string[]) {
+  return required.length > 0 && required.every((permission) => hasPermission(account, permission))
+}
+
+export function hasAnyPermission(account: SessionDto, required: readonly string[]) {
+  return required.some((permission) => hasPermission(account, permission))
+}
+
+export function meetsRequirement(account: SessionDto, requirement: PermissionRequirement) {
+  return requirement.all ? hasAllPermissions(account, requirement.all) : hasAnyPermission(account, requirement.any)
+}
+
+export function hasOperationalLookupScope(account: SessionDto) {
+  // The server still chooses the permitted DTO. These checks select only introductory copy.
+  return hasPermission(account, permissions.materialsRead)
+    && account.roles.includes("OPERATIONAL_VIEWER")
+    && !account.roles.some((role) => role === "MANAGEMENT_APPROVER" || role === "FACTORY_MANAGER" || role === "STAFF_VIEWER")
+}

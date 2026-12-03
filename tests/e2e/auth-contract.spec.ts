@@ -30,9 +30,11 @@ async function browserClientBundle(): Promise<string> {
 
 test("generated client completes bootstrap sign-in, password change and revocable logout", async ({ page, browser, baseURL }) => {
   const script = await browserClientBundle();
+  await page.route("**/__ims-auth-contract-test.html", (route) =>
+    route.fulfill({ body: "<!doctype html><title>IMS contract test</title>", contentType: "text/html; charset=utf-8" }));
   await page.route("**/__ims-auth-contract-test.js", (route) =>
     route.fulfill({ body: script, contentType: "text/javascript; charset=utf-8" }));
-  await page.goto("/");
+  await page.goto("/__ims-auth-contract-test.html");
   await page.addScriptTag({ url: "/__ims-auth-contract-test.js" });
 
   const credentials = {

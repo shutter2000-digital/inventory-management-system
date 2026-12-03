@@ -2,7 +2,7 @@
 
 **Version:** 0.1.0  
 **Date:** 2026-12-01  
-**Status:** Proposed implementation specification; not yet implemented or validated with company staff  
+**Status:** IMS-010 implements the design system and staff authentication interface. Business screens and company validation remain planned.\
 **Canonical path:** `docs/design/ui-ux-design.md`  
 **Design decision:** Use shadcn/ui with React, TypeScript, Vite and Tailwind CSS.  
 **Authority:** [SRS](../requirements/SRS.md) · [Business rules](../requirements/business-rules.md) · [Roles and permissions](../requirements/roles-and-permissions.md) · [Use cases](../requirements/use-cases.md) · [System architecture](../architecture/system-architecture.md) · [Domain model](../architecture/domain-model.md) · [Database design](../architecture/database-design.md) · [REST API design](../architecture/api-design.md)
@@ -20,7 +20,7 @@ The following remain proposals pending stakeholder validation: English UI, exact
 | Concern | Choice |
 |---|---|
 | Application | React + TypeScript (strict) + Vite SPA |
-| UI primitives | shadcn/ui; proposed Radix preset with Lucide icons; select once during initialization |
+| UI primitives | shadcn/ui Radix Lyra, Mist and Lucide from preset `b7C9wSgHS` |
 | Styling | Tailwind CSS and semantic CSS variables; consistent light theme; dark mode optional |
 | Routing | React Router; protected nested route layouts |
 | Data fetching | TanStack Query; server state, pagination, explicit invalidation |
@@ -31,23 +31,11 @@ The following remain proposals pending stakeholder validation: English UI, exact
 | Dates and quantities | `Intl` for presentation; exact decimal strings for quantity input and transport; exact arithmetic only for optional previews |
 | Tests | Vitest, React Testing Library, Playwright; keyboard and accessibility verification |
 
-Choose a single shadcn primitive family (Radix proposed) and do not mix incompatible registry implementations. Select the preset and pin CLI/tool versions in the initialization PR; commit `components.json`, Tailwind configuration/theme, package manifest and lockfile. Use `@/` alias for `src` consistently in TypeScript and Vite. Install only required components rather than copying every registry block. The current official Vite installation guide supports initializing an existing project; from the existing initialized `frontend/` directory, the initial interactive command is:
-
-```bash
-pnpm dlx shadcn@latest init
-```
-
-After selecting the preset, add the first component set (resolve/pin versions for reproducible setup):
-
-```bash
-pnpm dlx shadcn@latest add sidebar breadcrumb button card badge table input label select textarea checkbox dialog alert-dialog sheet dropdown-menu tabs separator skeleton alert tooltip pagination popover command sonner
-```
-
-Use selected registry's `field`, `combobox` or equivalent composition where appropriate. Data table is a composed pattern, not a magic generic CRUD generator; use the Table primitive and TanStack Table with feature-owned column definitions. Use charts only for optional per-material trends, not essential stock operations. Follow the current official Vite and registry documentation for setup; do not rerun initialization blindly or create a second frontend inside `frontend/`. No installation is performed by this document.
+Use the committed Radix component source and the pinned `shadcn` CLI from the existing Vite project. Keep `components.json`, theme, package manifest and lockfile in sync. Use the `@/` alias in TypeScript and Vite. Add only components required by the current feature and review registry changes before applying them. Use the Table primitive and TanStack Table with feature-owned column definitions. Reserve charts for optional trends. [Canonical design system](design-system.md)
 
 ### 2.1 Visual system
 
-Proposed neutral operations-console appearance, not approved company branding. Light mode first. Use system sans-serif or a locally bundled approved font, 14px base for desktop content, 12–13px supporting labels, 24px page titles, 16–18px section titles; tabular numerals for stock quantities. Use a 4px spacing scale, typical 8/12/16/24px spacing, 6–8px radii and subdued borders rather than heavy shadows. Use CSS semantic tokens (background, foreground, muted, border, primary, destructive, ring) and feature status tokens; avoid hardcoded colors in pages. Initial palette candidates: neutral white/slate surface, navy-blue primary, muted slate text, emerald success, amber warning, red destructive. Validate contrast with actual rendered token values before release. Status always includes text, optionally icon; do not rely on color. Low stock is a warning, not automatically a failed transaction. Use `Stock baseline pending` distinctly from `0 available`.
+The canonical light theme uses Mist and locally bundled Noto Sans Variable. Use a 4 px spacing scale, semantic tokens, subdued borders and tabular numerals for quantities. Validate rendered contrast and keep status labels visible. Distinguish low stock, failed transactions, a pending stock baseline and confirmed zero availability. Company branding and staff validation remain open. [Theme, typography and component states](design-system.md)
 
 | Semantic label | Presentation |
 |---|---|
@@ -60,7 +48,7 @@ Proposed neutral operations-console appearance, not approved company branding. L
 
 ## 3. Information architecture and role-specific navigation
 
-Route paths below are proposed **frontend** paths, not API URLs. Use `/app` as authenticated shell and `/login`, `/recover` as public routes. Recovery completes approved one-time enrollment/reset only; no public account creation or public reset initiation. Forced password change uses `/app/change-password` with restricted navigation. Account menu: own account summary, change password, sign out. Resolve `/app` only after `/auth/me` succeeds; choose first authorized route and never flash unauthorized content.
+The route map describes frontend navigation. IMS-010 implements session entry at `/`, public sign-in at `/login`, password change at `/app/change-password`, the authenticated workspace at `/app` and account summary at `/app/account`. Recovery remains a planned route subject to the approved one-time enrollment or reset contract. The password-change route uses the standalone authentication layout. The account menu provides account summary, password change and sign-out. Resolve authority through `/auth/me` before showing protected content. Business destinations below remain planned.
 
 ```mermaid
 flowchart TD
@@ -108,7 +96,7 @@ Action routes are also gated: `/app/inventory/receive`, `/issue`, `/return`, `/i
 | Operational Viewer | Stock balances and limited materials only; no job refs, supplier details, movements, reports, internal revisions or audits |
 | System Administrator | Users and security audit; no inventory access solely because of admin role |
 
-For multiple roles, compute navigation from current effective permissions and server-returned permitted DTO shape, not a hardcoded role selector. Deny by default. Role document uses uppercase identifiers while API proposes lowerCamelCase codes: resolve serialization mapping in the auth initialization PR; UI checks stable permission keys rather than string-comparing role codes. Display human-readable role labels. The server alone enforces conditional restrictions, including self-approval and last-admin protection. A route guard is not security enforcement. A direct URL with insufficient privileges shows an access-denied page with a safe return link; a revoked session clears cached business data.
+For multiple roles, compute navigation from current effective permissions and use the permitted server DTO shape. Deny by default. Use the API’s uppercase role identifiers for human-readable labels and stable capability keys for frontend navigation. The server enforces access and conditional restrictions such as self-approval and last-admin protection. A forbidden direct URL shows an access-denied page with a safe return link. Session revocation clears cached business data when the browser verifies the current authority.
 
 ## 4. Application shell and layout
 
@@ -388,7 +376,7 @@ Run frontend component tests, Playwright full stack scenarios against isolated t
 
 | ID | Proposed decision / outstanding issue | Owner action |
 |---|---|---|
-| UX-D01 | shadcn/ui is selected; Radix preset, semantic palette and light theme proposed | Frontend team confirms preset/style, commits pinned setup |
+| UX-D01 | Project owner selected shadcn preset `b7C9wSgHS` for Radix and Vite | Use the committed Lyra theme and canonical design-system guide |
 | UX-D02 | Frontend route map and permission-driven shell | Frontend/auth owners review role-code mapping and effective field scope |
 | UX-D03 | Exact quantities, review-before-post and explicit uncertain-outcome recovery | Backend/frontend agree generated DTO and recovery envelope; verify with integration tests |
 | UX-D04 | Company terminology, display sizes and English interface | Staff walkthrough and confirm language/accessibility needs |

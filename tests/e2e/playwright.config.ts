@@ -27,7 +27,7 @@ if (runningStack) {
 export default defineConfig({
   testDir: ".",
   testMatch: "*.spec.ts",
-  testIgnore: "auth-contract.spec.ts",
+  testIgnore: ["auth-contract.spec.ts", "auth-ui.spec.ts"],
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   use: {
