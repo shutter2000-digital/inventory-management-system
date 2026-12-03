@@ -2,4 +2,20 @@
 
 The foundation workflow verifies pull requests targeting `dev` or `main` and pushes to those branches. The backend job reuses its locked Release build and installs the frozen generator dependencies, then runs `node frontend/scripts/generate-api.mjs --check --no-build`. The check compares the OpenAPI artifact and generated file contents and detects missing and extra files. [Equivalent local commands](../../README.md#checks)
 
-The smoke job runs the foundation browser test against disposable Compose services. It uses the existing administrator bootstrap operator command with synthetic credentials, then runs `pnpm --dir tests/e2e test:auth-contract` against the same migrated stack. The auth test verifies real cookies, antiforgery, first sign-in, password change, effective permissions and revocation. For local execution, supply `IMS_E2E_BASE_URL`, `IMS_E2E_AUTH_USERNAME` and `IMS_E2E_AUTH_PASSWORD` for a fresh disposable local stack after bootstrap. Install the frozen frontend and Playwright dependencies first. The authentication suite requires its test fixture and keeps credential traces off.
+The browser job builds the standard Compose images and runs the signed-out SPA smoke and the generated auth contract tests. It then starts a fresh disposable database for the staff UI tests. The UI suite exercises real sign-in, password rotation, permitted and forbidden navigation, operational and combined roles, logout and revoked sessions. The workflow uploads the synthetic screenshots as `ims-010-visual-review`. Authentication tracing stays disabled.
+
+## Reproduce browser checks locally
+
+```sh
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir tests/e2e install --frozen-lockfile
+pnpm --dir tests/e2e exec playwright install --only-shell chromium
+pnpm --dir tests/e2e test
+```
+
+The smoke command can start its own loopback API and Vite. Set `IMS_E2E_BASE_URL` to a synthetic same-origin loopback stack to run against Compose. For each real-auth suite, start a fresh disposable stack, explicitly migrate it, and run the existing bootstrap command using the synthetic username `ims-e2e-admin` and a generated temporary password. Supply that username and password through `IMS_E2E_AUTH_USERNAME` and `IMS_E2E_AUTH_PASSWORD`. [Isolated stack](../../infra/README.md) · [Bootstrap command](../../backend/README.md#provision-the-first-administrator)
+
+- Run `pnpm --dir tests/e2e test:auth-contract` against the first stack.
+- For the UI suite, set the fresh disposable database name to `ims_e2e_ui` and bootstrap again. Pipe `tests/e2e/fixtures/staff-roles.sql` into `docker compose … exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui` using that same disposable Compose project. Run `pnpm --dir tests/e2e test:auth-ui`.
+
+Open `tests/e2e/test-results/ims-010-visual/` after the UI suite. Inspect images at desktop, tablet and mobile widths and review keyboard behavior in the browser run. Remove the disposable services and their volumes through the same Compose project. [CI provisioning and cleanup commands](ci.yaml)

@@ -1,6 +1,6 @@
 # Inventory Management System
 
-Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The foundation contains an ASP.NET Core API, a React SPA, and PostgreSQL-backed staff identity, sessions and predefined permissions. The SPA shows a foundation screen and API liveness. [Backend authorization guide](backend/README.md#protect-application-operations) · [Development backlog](docs/planning/development-backlog.md)
+Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The ASP.NET Core API and PostgreSQL provide staff identity, revocable sessions and effective permissions. The React application provides staff sign-in, password changes and a protected workspace. [Frontend guide](frontend/README.md) · [Design system](docs/design/design-system.md) · [Development backlog](docs/planning/development-backlog.md)
 
 ## Prerequisites
 
@@ -22,7 +22,7 @@ Copy-Item .env.example .env
 
 Host mode serves Vite at <http://localhost:5173> and the API at <http://localhost:5080>. Docker mode uses <http://localhost:8080>. Both support Local and Neon databases. Ctrl+C ends a foreground host session. To stop a launcher session from another PowerShell terminal, run `.\scripts\stop-dev.ps1 -Mode Host` or `.\scripts\stop-dev.ps1 -Mode Docker`.
 
-Provision the first synthetic administrator separately. Staff authentication is available through the API. The first administrator sign-in requires a password change and a fresh sign-in. [Backend operator instructions](backend/README.md#provision-the-first-administrator), [staff authentication](backend/README.md#staff-authentication)
+Provision the first synthetic administrator separately. Open `/login` and sign in with that account. Follow the password-change screen, then sign in again with the new password. The workspace provides an account summary and sign-out menu. [Backend operator instructions](backend/README.md#provision-the-first-administrator) · [Staff authentication](backend/README.md#staff-authentication)
 
 ## Checks
 
@@ -38,7 +38,7 @@ pnpm --dir frontend build
 docker compose --env-file .env -f infra/compose.yaml --profile app config --quiet
 ```
 
-The backend integration suite requires a running Docker engine. The [infrastructure guide](infra/README.md) covers the isolated Playwright smoke test.
+The backend integration suite requires a running Docker engine. The CI workflow runs the browser smoke, generated auth contract and staff UI suites on disposable Compose stacks. [Browser verification instructions](.github/workflows/README.md)
 
 After a contract change, run `.\scripts\generate-api.ps1` from PowerShell 7 or `node frontend/scripts/generate-api.mjs` from the repository root. Append `-Check` or `--check` respectively to verify the committed output. Contract generation uses the locked backend build and frontend install and works without a database. [Endpoint and contract workflow](backend/README.md#maintain-the-http-contract)
 
@@ -50,7 +50,7 @@ After a contract change, run `.\scripts\generate-api.ps1` from PowerShell 7 or `
 | `frontend/` | React/Vite SPA, shadcn/ui components, API client infrastructure and Vitest tests |
 | `infra/` | Local PostgreSQL, database role initialization and optional same-origin proxy |
 | `scripts/` | PowerShell development startup and shutdown |
-| `tests/e2e/` | Playwright full-stack smoke test |
+| `tests/e2e/` | Playwright full-stack, authentication contract and staff UI tests |
 | `.github/workflows/` | Pull request and push verification |
 | `docs/` | Requirements, architecture, design, backlog and ADRs |
 
