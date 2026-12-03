@@ -1,19 +1,21 @@
 import { useQuery } from "@tanstack/react-query"
 import { CircleCheck, RefreshCw } from "lucide-react"
-import { z } from "zod"
 import { PageHeader } from "@/components/shared/page-header"
 import { ErrorState, LoadingState } from "@/components/shared/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { apiRequest } from "@/lib/api/client"
+import type { GetLivenessData } from "@/lib/api/generated/types.gen"
+import { zGetLivenessResponse } from "@/lib/api/generated/zod.gen"
 
-const liveHealth = z.object({ status: z.literal("Healthy") })
+const liveHealthPath = "/health/live" satisfies GetLivenessData["url"]
+const liveHealth = zGetLivenessResponse.refine(({ status }) => status === "Healthy")
 
 export function SystemStatusPage() {
   const health = useQuery({
     queryKey: ["health", "live"],
-    queryFn: ({ signal }) => apiRequest("/health/live", liveHealth, { signal }),
+    queryFn: ({ signal }) => apiRequest(liveHealthPath, liveHealth, { expectedStatus: 200, signal }),
     networkMode: "always",
     refetchOnWindowFocus: false,
   })
