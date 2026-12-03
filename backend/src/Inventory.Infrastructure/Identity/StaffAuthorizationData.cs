@@ -7,13 +7,14 @@ namespace Inventory.Infrastructure.Identity;
 internal static class StaffAuthorizationData
 {
     private static readonly Guid[] PredefinedRoleIds = InventoryRoleCodes.PredefinedIds.Values.ToArray();
+    private static readonly string[] PredefinedRoleCodes = InventoryRoleCodes.PredefinedIds.Keys.ToArray();
 
     internal static IQueryable<StaffAccountSnapshot> ReadAccounts(InventoryDbContext context)
     {
         var roles =
             from assignment in context.UserRoles
             join role in context.Roles on assignment.RoleId equals role.Id
-            where PredefinedRoleIds.Contains(role.Id)
+            where PredefinedRoleIds.Contains(role.Id) && PredefinedRoleCodes.Contains(role.Name!)
             select new { assignment.UserId, RoleId = role.Id, role.Name };
 
         // Keep both collections in the same statement as account and session state.
