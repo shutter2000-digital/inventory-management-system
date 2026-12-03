@@ -25,4 +25,8 @@ internal sealed class AuthenticationAuditEvent
     public string? TargetId { get; init; }
     public DateTimeOffset RecordedAt { get; init; }
     public string? Reason { get; init; }
+    public Guid? CorrelationId { get; init; }
+    public string? BeforeData { get; init; }
+    public string? AfterData { get; init; }
+    public string? RelatedRefs { get; init; }
 }

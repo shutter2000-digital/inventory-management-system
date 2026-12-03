@@ -2,10 +2,12 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
 using System.Xml.Linq;
+using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Net.Http.Headers;
 using Npgsql;
@@ -564,7 +566,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         await AssertProblemAsync(response, HttpStatusCode.NotFound, "resource.notFound");
     }
 
-    private static HttpClient CreateClient(InventoryTestHost host, bool https = false, bool handleCookies = true) =>
+    internal static HttpClient CreateClient(InventoryTestHost host, bool https = false, bool handleCookies = true) =>
         host.CreateClient(new WebApplicationFactoryClientOptions
         {
             BaseAddress = new Uri(https ? "https://localhost" : "http://localhost"),
@@ -572,7 +574,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
             AllowAutoRedirect = false
         });
 
-    private static async Task<StaffFixture> CreateStaffAsync(
+    internal static async Task<StaffFixture> CreateStaffAsync(
         InventoryTestHost host, string? role = null, bool isActive = true)
     {
         await using var scope = host.Services.CreateAsyncScope();
@@ -594,7 +596,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         return new StaffFixture(user.Id, Assert.IsType<string>(user.UserName), user.DisplayName, password);
     }
 
-    private static async Task ChangeStaffAsync(
+    internal static async Task ChangeStaffAsync(
         InventoryTestHost host, StaffFixture staff, Func<UserManager<InventoryUser>, InventoryUser, Task> operation)
     {
         await using var scope = host.Services.CreateAsyncScope();
@@ -603,7 +605,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         await operation(users, user);
     }
 
-    private static async Task<string> GetCsrfAsync(HttpClient client)
+    internal static async Task<string> GetCsrfAsync(HttpClient client)
     {
         using var response = await client.GetAsync(Auth + "/csrf");
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -614,7 +616,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         return token;
     }
 
-    private static async Task<HttpResponseMessage> LoginAsync(HttpClient client, StaffFixture staff, string csrf)
+    internal static async Task<HttpResponseMessage> LoginAsync(HttpClient client, StaffFixture staff, string csrf)
     {
         var response = await PostAsync(client, "/login", staff.Credentials, csrf);
         if (response.StatusCode == HttpStatusCode.OK)
@@ -655,7 +657,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         return await client.SendAsync(request);
     }
 
-    private static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
+    internal static async Task<JsonElement> AssertProblemAsync(HttpResponseMessage response, HttpStatusCode status, string code)
     {
         Assert.Equal(status, response.StatusCode);
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
@@ -678,12 +680,16 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         Assert.Equal(account.Id, body.GetProperty("userId").GetGuid());
         Assert.Equal(account.Username, body.GetProperty("username").GetString());
         Assert.Equal(account.DisplayName, body.GetProperty("displayName").GetString());
-        Assert.Equal(roles.Order(), body.GetProperty("roles").EnumerateArray().Select(role => role.GetString()).Order());
-        Assert.Empty(body.GetProperty("permissions").EnumerateArray());
-        return new SessionDto(body.GetProperty("mustChangePassword").GetBoolean());
+        Assert.Equal(roles.Order(StringComparer.Ordinal), body.GetProperty("roles").EnumerateArray().Select(role => role.GetString()));
+        var mustChange = body.GetProperty("mustChangePassword").GetBoolean();
+        var expected = mustChange ? [] : PermissionCatalogue.Definitions
+            .Where(permission => permission.RoleCodes.Any(roles.Contains))
+            .Select(permission => permission.Key).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, body.GetProperty("permissions").EnumerateArray().Select(permission => permission.GetString()));
+        return new SessionDto(mustChange);
     }
 
-    private static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
+    internal static async Task<JsonElement> ReadJsonAsync(HttpResponseMessage response)
     {
         using var body = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
         return body.RootElement.Clone();
@@ -712,11 +718,11 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
 
     private static string TemporaryPassword() => $"Synthetic-only!A1{Guid.NewGuid():N}";
 
-    private sealed record Credentials(string Username, string Password);
+    internal sealed record Credentials(string Username, string Password);
     private sealed record PasswordChange(string CurrentPassword, string NewPassword);
     private sealed record SessionDto(bool MustChangePassword);
 
-    private sealed record StaffFixture(Guid Id, string Username, string DisplayName, string Password)
+    internal sealed record StaffFixture(Guid Id, string Username, string DisplayName, string Password)
     {
         public Credentials Credentials => new(Username, Password);
     }
@@ -756,8 +762,10 @@ public sealed class AuthenticationDatabaseFixture : IAsyncLifetime
 
     internal InventoryTestHost CreateHost(
         TimeProvider? clock = null, string environment = "Development", IReadOnlyDictionary<string, string?>? settings = null,
-        bool mapProtectedProbe = false) =>
-        new(environment, Runtime, timeProvider: clock, settings: settings, mapProtectedProbe: mapProtectedProbe);
+        bool mapProtectedProbe = false, Action<IEndpointRouteBuilder>? mapTestEndpoints = null,
+        Action<IServiceCollection>? configureServices = null) =>
+        new(environment, Runtime, timeProvider: clock, settings: settings, mapProtectedProbe: mapProtectedProbe,
+            mapTestEndpoints: mapTestEndpoints, configureServices: configureServices);
 
     internal async Task<IReadOnlyList<SessionRow>> SessionsAsync(Guid userId)
     {

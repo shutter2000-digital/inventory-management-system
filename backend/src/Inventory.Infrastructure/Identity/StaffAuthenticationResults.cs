@@ -1,9 +1,16 @@
+using System.Collections.Immutable;
 using System.Text.Json.Serialization;
+using Inventory.Application.Authorization;
 
 namespace Inventory.Infrastructure.Identity;
 
-public sealed record StaffSession(
-    Guid UserId, string Username, string DisplayName, string[] Roles, bool MustChangePassword);
+public sealed record StaffSession(string Username, string DisplayName, StaffActor Actor)
+{
+    public Guid UserId => Actor.UserId;
+    public ImmutableArray<string> Roles => Actor.Roles;
+    public ImmutableArray<string> Permissions => Actor.Permissions;
+    public bool MustChangePassword => Actor.MustChangePassword;
+}
 
 public sealed class StaffSignInResult(StaffSession account, string sessionReference, DateTimeOffset absoluteExpiresAt)
 {

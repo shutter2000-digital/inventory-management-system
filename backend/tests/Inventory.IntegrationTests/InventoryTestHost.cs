@@ -1,10 +1,13 @@
 using System.Net;
 using System.Security.Cryptography;
 using System.Security.Cryptography.X509Certificates;
+using Inventory.Api.Auth;
+using Inventory.Application.Authorization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.Routing;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
@@ -19,7 +22,9 @@ internal sealed class InventoryTestHost(
     TimeProvider? timeProvider = null,
     IReadOnlyDictionary<string, string?>? settings = null,
     IPAddress? remoteIpAddress = null,
-    bool mapProtectedProbe = false) : WebApplicationFactory<Program>
+    bool mapProtectedProbe = false,
+    Action<IEndpointRouteBuilder>? mapTestEndpoints = null,
+    Action<IServiceCollection>? configureServices = null) : WebApplicationFactory<Program>
 {
     internal const string ProtectedProbe = "/api/v1/test-protected-probe";
     private readonly string directory = Directory.CreateTempSubdirectory("ims-api-test-").FullName;
@@ -75,9 +80,11 @@ internal sealed class InventoryTestHost(
                 services.AddSingleton(timeProvider);
             }
 
-            if (remoteIpAddress is not null || mapProtectedProbe)
+            configureServices?.Invoke(services);
+
+            if (remoteIpAddress is not null || mapProtectedProbe || mapTestEndpoints is not null)
             {
-                services.AddSingleton<IStartupFilter>(new TestStartupFilter(remoteIpAddress, mapProtectedProbe));
+                services.AddSingleton<IStartupFilter>(new TestStartupFilter(remoteIpAddress, mapProtectedProbe, mapTestEndpoints));
             }
         });
     }
@@ -91,7 +98,8 @@ internal sealed class InventoryTestHost(
         }
     }
 
-    private sealed class TestStartupFilter(IPAddress? remoteIpAddress, bool mapProtectedProbe) : IStartupFilter
+    private sealed class TestStartupFilter(IPAddress? remoteIpAddress, bool mapProtectedProbe,
+        Action<IEndpointRouteBuilder>? mapTestEndpoints) : IStartupFilter
     {
         public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) => application =>
         {
@@ -106,10 +114,17 @@ internal sealed class InventoryTestHost(
 
             next(application);
 
-            if (mapProtectedProbe)
+            if (mapProtectedProbe || mapTestEndpoints is not null)
             {
-                application.UseEndpoints(endpoints => endpoints.MapGet(ProtectedProbe, () => TypedResults.NoContent())
-                    .RequireAuthorization());
+                application.UseEndpoints(endpoints =>
+                {
+                    if (mapProtectedProbe)
+                    {
+                        endpoints.MapGet(ProtectedProbe, () => TypedResults.NoContent())
+                            .RequireAuthorization(PermissionPolicies.For(PermissionKeys.UsersRead));
+                    }
+                    mapTestEndpoints?.Invoke(endpoints);
+                });
             }
         };
     }

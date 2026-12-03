@@ -64,6 +64,18 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
 
+                    b.Property<string>("AfterData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_data");
+
+                    b.Property<string>("BeforeData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_data");
+
+                    b.Property<Guid?>("CorrelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
                     b.Property<string>("Reason")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -72,6 +84,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.Property<DateTimeOffset>("RecordedAt")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recorded_at");
+
+                    b.Property<string>("RelatedRefs")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("related_refs");
 
                     b.Property<string>("Scope")
                         .IsRequired()
@@ -101,6 +117,237 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("audit_events", "control", t =>
                         {
                             t.HasCheckConstraint("ck_control_audit_events_scope", "scope = 'security' OR (scope = 'business' AND actor_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Identity.InventoryPermission", b =>
+                {
+                    b.Property<string>("Key")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("key");
+
+                    b.Property<string>("Description")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("description");
+
+                    b.HasKey("Key")
+                        .HasName("pk_identity_permissions");
+
+                    b.ToTable("permissions", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_identity_permissions_description", "btrim(description) <> ''");
+
+                            t.HasCheckConstraint("ck_identity_permissions_key", "key ~ '^[a-z][a-z0-9]*([.][a-z][a-z0-9]*)+$'");
+                        });
+
+                    b.HasData(
+                        new
+                        {
+                            Key = "users.read",
+                            Description = "View account administration metadata"
+                        },
+                        new
+                        {
+                            Key = "users.create",
+                            Description = "Create a named account"
+                        },
+                        new
+                        {
+                            Key = "users.status.manage",
+                            Description = "Activate/deactivate accounts"
+                        },
+                        new
+                        {
+                            Key = "users.roles.assign",
+                            Description = "Assign/revoke approved predefined roles"
+                        },
+                        new
+                        {
+                            Key = "users.password.reset",
+                            Description = "Initiate controlled password recovery"
+                        },
+                        new
+                        {
+                            Key = "audit.security.read",
+                            Description = "Review account, role and authentication-related audit records"
+                        },
+                        new
+                        {
+                            Key = "materials.read",
+                            Description = "View material catalogue; limited fields for O"
+                        },
+                        new
+                        {
+                            Key = "materials.create",
+                            Description = "Create materials"
+                        },
+                        new
+                        {
+                            Key = "materials.update",
+                            Description = "Update permitted master data, precision and thresholds subject to BR-07/12"
+                        },
+                        new
+                        {
+                            Key = "materials.archive",
+                            Description = "Archive eligible materials subject to FR-MAT-04"
+                        },
+                        new
+                        {
+                            Key = "catalogue.configure",
+                            Description = "Manage approved categories and units (FR-ADM-01)"
+                        },
+                        new
+                        {
+                            Key = "suppliers.read",
+                            Description = "View supplier records and approved contact details"
+                        },
+                        new
+                        {
+                            Key = "suppliers.create",
+                            Description = "Create supplier records"
+                        },
+                        new
+                        {
+                            Key = "suppliers.update",
+                            Description = "Update supplier details"
+                        },
+                        new
+                        {
+                            Key = "suppliers.archive",
+                            Description = "Archive suppliers while retaining historical references"
+                        },
+                        new
+                        {
+                            Key = "stock.balance.read",
+                            Description = "View on-hand, reserved, available and low-stock status"
+                        },
+                        new
+                        {
+                            Key = "stock.movements.read",
+                            Description = "View full movement history and supporting references"
+                        },
+                        new
+                        {
+                            Key = "stock.receipt.post",
+                            Description = "Post verified receipt"
+                        },
+                        new
+                        {
+                            Key = "stock.issue.post",
+                            Description = "Post reserved/unreserved issue, including approved non-job purpose"
+                        },
+                        new
+                        {
+                            Key = "stock.return.post",
+                            Description = "Post verified reusable return linked to original issue"
+                        },
+                        new
+                        {
+                            Key = "stock.waste.post",
+                            Description = "Record in-stock damage or post-issue waste"
+                        },
+                        new
+                        {
+                            Key = "stock.correction.request",
+                            Description = "Propose compensating correction of a posted record"
+                        },
+                        new
+                        {
+                            Key = "stock.correction.approve",
+                            Description = "Approve and post a valid compensating correction requested by another user"
+                        },
+                        new
+                        {
+                            Key = "jobs.read",
+                            Description = "View job records and material requirements/readiness"
+                        },
+                        new
+                        {
+                            Key = "jobs.create",
+                            Description = "Create draft job"
+                        },
+                        new
+                        {
+                            Key = "jobs.update",
+                            Description = "Update permitted job details and material requirements"
+                        },
+                        new
+                        {
+                            Key = "jobs.activate",
+                            Description = "Activate authorized draft job"
+                        },
+                        new
+                        {
+                            Key = "jobs.reserve",
+                            Description = "Allocate available stock to active job"
+                        },
+                        new
+                        {
+                            Key = "jobs.release",
+                            Description = "Release remaining job reservation"
+                        },
+                        new
+                        {
+                            Key = "jobs.close",
+                            Description = "Complete or cancel a job and release outstanding reservations"
+                        },
+                        new
+                        {
+                            Key = "jobs.exception.approve",
+                            Description = "Authorize documented requirement/closure exceptions"
+                        },
+                        new
+                        {
+                            Key = "counts.read",
+                            Description = "View counts and discrepancy records"
+                        },
+                        new
+                        {
+                            Key = "counts.record",
+                            Description = "Record a physical observation"
+                        },
+                        new
+                        {
+                            Key = "adjustments.read",
+                            Description = "View requests, approval status and posted references"
+                        },
+                        new
+                        {
+                            Key = "adjustments.request",
+                            Description = "Submit adjustment with reason and current evidence"
+                        },
+                        new
+                        {
+                            Key = "adjustments.approve",
+                            Description = "Approve/reject another user's adjustment request"
+                        },
+                        new
+                        {
+                            Key = "opening.prepare",
+                            Description = "Prepare validated opening baseline/manual entry"
+                        },
+                        new
+                        {
+                            Key = "opening.approve",
+                            Description = "Approve and commit signed-off opening baseline"
+                        },
+                        new
+                        {
+                            Key = "reports.read",
+                            Description = "View dashboard and standard inventory reports"
+                        },
+                        new
+                        {
+                            Key = "reports.export",
+                            Description = "Export authorized report scope, if SRS FR-RPT-04 implemented"
+                        },
+                        new
+                        {
+                            Key = "audit.business.read",
+                            Description = "Review business audit events and relevant metadata"
                         });
                 });
 
@@ -297,6 +544,433 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("users", "identity", t =>
                         {
                             t.HasCheckConstraint("ck_identity_users_authorization_version", "authorization_version >= 1");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Identity.RolePermission", b =>
+                {
+                    b.Property<Guid>("RoleId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("role_id");
+
+                    b.Property<string>("PermissionKey")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("permission_key");
+
+                    b.HasKey("RoleId", "PermissionKey")
+                        .HasName("pk_identity_role_permissions");
+
+                    b.HasIndex("PermissionKey")
+                        .HasDatabaseName("ix_identity_role_permissions_permission_key");
+
+                    b.ToTable("role_permissions", "identity");
+
+                    b.HasData(
+                        new
+                        {
+                            RoleId = new Guid("9b02c30f-a1a8-4a8a-a777-a5094d245716"),
+                            PermissionKey = "users.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("9b02c30f-a1a8-4a8a-a777-a5094d245716"),
+                            PermissionKey = "users.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("9b02c30f-a1a8-4a8a-a777-a5094d245716"),
+                            PermissionKey = "users.status.manage"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("9b02c30f-a1a8-4a8a-a777-a5094d245716"),
+                            PermissionKey = "users.roles.assign"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("9b02c30f-a1a8-4a8a-a777-a5094d245716"),
+                            PermissionKey = "users.password.reset"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("9b02c30f-a1a8-4a8a-a777-a5094d245716"),
+                            PermissionKey = "audit.security.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "materials.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "materials.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "materials.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fbb90953-b0b6-47db-af62-e2285be1b29f"),
+                            PermissionKey = "materials.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "materials.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "materials.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "materials.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "materials.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "materials.archive"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "materials.archive"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "catalogue.configure"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "catalogue.configure"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "suppliers.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "suppliers.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "suppliers.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "suppliers.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "suppliers.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "suppliers.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "suppliers.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "suppliers.archive"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "suppliers.archive"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.balance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.balance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "stock.balance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fbb90953-b0b6-47db-af62-e2285be1b29f"),
+                            PermissionKey = "stock.balance.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.movements.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.movements.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "stock.movements.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.receipt.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.receipt.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.issue.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.issue.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.return.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.return.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.waste.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.waste.post"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.correction.request"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "stock.correction.request"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "stock.correction.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "jobs.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.create"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.update"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.activate"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.activate"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.reserve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.reserve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.release"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.release"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.close"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.close"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "jobs.exception.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "counts.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "counts.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "counts.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "counts.record"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "counts.record"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "adjustments.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "adjustments.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "adjustments.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "adjustments.request"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "adjustments.request"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "adjustments.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "opening.prepare"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "opening.prepare"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "opening.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "reports.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "reports.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("6a8b48df-e184-42d9-88a7-ac78024341b9"),
+                            PermissionKey = "reports.read"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "reports.export"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "reports.export"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
+                            PermissionKey = "audit.business.read"
                         });
                 });
 
@@ -514,6 +1188,23 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("ActorId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .HasConstraintName("fk_control_audit_events_actor");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Identity.RolePermission", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryPermission", null)
+                        .WithMany()
+                        .HasForeignKey("PermissionKey")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_identity_role_permissions_permissions");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryRole", null)
+                        .WithMany()
+                        .HasForeignKey("RoleId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_identity_role_permissions_roles");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Identity.StaffSessionRecord", b =>

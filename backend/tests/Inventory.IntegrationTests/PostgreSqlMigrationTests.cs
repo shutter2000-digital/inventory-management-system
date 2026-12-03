@@ -1,4 +1,5 @@
 using System.Net;
+using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -12,11 +13,14 @@ namespace Inventory.IntegrationTests;
 
 public sealed class PostgreSqlMigrationTests
 {
+    private const string StaffAuthenticationMigration = "20261203081357_StaffAuthentication";
+
     [Theory]
     [InlineData(null, 0)]
     [InlineData("20261201095933_FoundationSchemas", 1)]
     [InlineData("20261202153646_IdentityPersistence", 2)]
-    public async Task AuthMigrationSupportsCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
+    [InlineData(StaffAuthenticationMigration, 3)]
+    public async Task AuthorizationMigrationSupportsCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -72,11 +76,12 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(3, reader.GetInt64(2));
+            Assert.Equal(4, reader.GetInt64(2));
             Assert.Equal(1, reader.GetInt64(3));
-            Assert.Equal(9, reader.GetInt64(4));
+            Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
+        await AssertPermissionSeedsAsync(runtimeConnection, cancellationToken);
 
         await using var migratorConnection = new NpgsqlConnection(migration);
         await migratorConnection.OpenAsync(cancellationToken);
@@ -92,7 +97,14 @@ public sealed class PostgreSqlMigrationTests
             "SELECT * FROM control.audit_events",
             "DELETE FROM control.audit_events",
             "SELECT * FROM identity.user_claims",
-            "SELECT * FROM public.future_table"
+            "SELECT * FROM public.future_table",
+            "INSERT INTO identity.permissions (key, description) VALUES ('unreviewed.permission', 'Denied')",
+            "UPDATE identity.permissions SET description = 'Denied'",
+            "DELETE FROM identity.permissions",
+            "INSERT INTO identity.role_permissions (role_id, permission_key) VALUES (gen_random_uuid(), 'materials.read')",
+            "UPDATE identity.role_permissions SET permission_key = 'materials.read'",
+            "DELETE FROM identity.role_permissions",
+            "TRUNCATE TABLE identity.role_permissions"
         })
         {
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
@@ -101,5 +113,86 @@ public sealed class PostgreSqlMigrationTests
         }
 
         await ApiHealthTests.AssertHealthAsync(client, "/health/ready", HttpStatusCode.OK, "Healthy");
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(StaffAuthenticationMigration)]
+    public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
+    {
+        await using var database = PostgreSqlTestDatabase.Create();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, ct);
+        await using var context = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
+        var migrator = context.GetService<IMigrator>();
+        if (fromMigration is not null)
+        {
+            await migrator.MigrateAsync(fromMigration, ct);
+        }
+
+        var sql = migrator.GenerateScript(fromMigration, options: MigrationsSqlGenerationOptions.Idempotent);
+        await using var owner = new NpgsqlConnection(migration);
+        await owner.OpenAsync(ct);
+        await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
+        await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync(ct));
+        await using var reader = new NpgsqlConnection(runtime);
+        await reader.OpenAsync(ct);
+        await AssertPermissionSeedsAsync(reader, ct);
+
+        await RequireConstraintAsync(owner, ct, PostgresErrorCodes.UniqueViolation, """
+            INSERT INTO identity.permissions SELECT * FROM identity.permissions WHERE key = 'materials.read'
+            """);
+        await RequireConstraintAsync(owner, ct, PostgresErrorCodes.UniqueViolation, """
+            INSERT INTO identity.role_permissions SELECT * FROM identity.role_permissions LIMIT 1
+            """);
+        await RequireConstraintAsync(owner, ct, PostgresErrorCodes.ForeignKeyViolation, """
+            INSERT INTO identity.role_permissions (role_id, permission_key) VALUES (gen_random_uuid(), 'materials.read')
+            """);
+        await RequireConstraintAsync(owner, ct, PostgresErrorCodes.ForeignKeyViolation, """
+            INSERT INTO identity.role_permissions (role_id, permission_key)
+            SELECT id, 'absent.permission' FROM identity.roles WHERE code = 'SYSTEM_ADMIN'
+            """);
+    }
+
+    private static async Task RequireConstraintAsync(NpgsqlConnection owner, CancellationToken ct, string sqlState, string sql)
+    {
+        var exception = await Assert.ThrowsAsync<PostgresException>(() => PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct));
+        Assert.Equal(sqlState, exception.SqlState);
+    }
+
+    private static async Task AssertPermissionSeedsAsync(NpgsqlConnection runtime, CancellationToken ct)
+    {
+        var actualCatalogue = new Dictionary<string, string>(StringComparer.Ordinal);
+        await using (var command = new NpgsqlCommand("SELECT key, description FROM identity.permissions", runtime))
+        await using (var rows = await command.ExecuteReaderAsync(ct))
+        {
+            while (await rows.ReadAsync(ct))
+            {
+                actualCatalogue.Add(rows.GetString(0), rows.GetString(1));
+            }
+        }
+
+        var expected = PermissionCatalogue.Definitions;
+        Assert.Equal(expected.Select(definition => (definition.Key, definition.Description)).Order(),
+            actualCatalogue.Select(entry => (entry.Key, entry.Value)).Order());
+
+        var actualMappings = new List<(string, string)>();
+        await using (var command = new NpgsqlCommand("""
+            SELECT mapping.permission_key, role.code
+            FROM identity.role_permissions mapping JOIN identity.roles role ON role.id = mapping.role_id
+            """, runtime))
+        await using (var rows = await command.ExecuteReaderAsync(ct))
+        {
+            while (await rows.ReadAsync(ct))
+            {
+                actualMappings.Add((rows.GetString(0), rows.GetString(1)));
+            }
+        }
+
+        Assert.Equal(expected.SelectMany(definition => definition.RoleCodes.Select(role => (definition.Key, role))).Order(),
+            actualMappings.Order());
     }
 }

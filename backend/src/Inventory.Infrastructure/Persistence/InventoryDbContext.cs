@@ -10,6 +10,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     public DbSet<AdminBootstrapRecord> AdminBootstrapRecords => Set<AdminBootstrapRecord>();
     internal DbSet<StaffSessionRecord> StaffSessions => Set<StaffSessionRecord>();
     internal DbSet<AuthenticationAuditEvent> AuthenticationAuditEvents => Set<AuthenticationAuditEvent>();
+    internal DbSet<InventoryPermission> Permissions => Set<InventoryPermission>();
+    internal DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

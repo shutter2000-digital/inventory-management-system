@@ -44,7 +44,7 @@ Remove-Item Env:ConnectionStrings__InventoryMigrations
 dotnet run --project backend/src/Inventory.Api
 ```
 
-The API launch profile uses <http://localhost:5080>. `/health/live` reports process health and `/health/ready` checks applied migrations and runtime read access to the Identity tables. Use `/openapi/v1.json` in Development. Migrations and administrator provisioning are explicit operator commands.
+The API launch profile uses <http://localhost:5080>. `/health/live` reports process health and `/health/ready` checks applied migrations and required runtime privileges for identity, sessions and permissions. Use `/openapi/v1.json` in Development. Migrations and administrator provisioning are explicit operator commands.
 
 For either database, use `ConnectionStrings__InventoryRuntime` or `DATABASE_URL` for the runtime role. Use `ConnectionStrings__InventoryMigrations` or `DATABASE_MIGRATION_URL` for the migrator. A populated canonical setting takes precedence over the matching alias. Blank settings are absent, and an invalid canonical value fails with a sanitized diagnostic. EF design-time tools read these settings from the environment. The migration command requires its own connection. See the [connection and TLS rules](../infra/README.md#connection-settings).
 
@@ -91,7 +91,36 @@ Configuration uses the `Authentication` section. Environment variables use the p
 
 Production requires HTTPS and the protected key configuration at startup. Restrict key directory and certificate access to the API service identity. Configure a trusted proxy only if it overwrites incoming forwarded values and the API is reachable solely through the approved deployment path. Leave `ASPNETCORE_FORWARDEDHEADERS_ENABLED` disabled. Rate limits are bounded in-process partitions. Windows and Linux developers use the same limit rules, while a shared proxy without trusted forwarding shares the IP budget. For scaled deployments, review a shared edge limit and key storage with the company owner.
 
-IMS-008 can compose revocation with an account mutation using `StaffAuthentication.RevokeAccountSessionsAsync` in the same transaction. It must change the authorization version when applicable. IMS-009 owns generated DTOs and typed error integration. IMS-010 owns the login page and protected navigation. Recovery completion follows a reviewed IMS-032 token contract. [Session and key policy](../docs/adr/010-staff-authentication.md)
+The session summary contains the sorted, distinct union of current predefined role grants. A mandatory-password-change session reports an empty permission collection. IMS-009 owns generated DTOs and typed error integration. IMS-010 owns the login page and protected navigation. Recovery completion follows a reviewed IMS-032 token contract. [Session and key policy](../docs/adr/010-staff-authentication.md)
+
+## Protect application operations
+
+Declare every business route's permission requirements. The default and fallback policies deny a matched endpoint without a permission declaration. Use `RequirePermissions` for AND, `RequireAnyPermission` for explicit alternatives or `PermissionPolicies.For` for a named policy. Unsafe requests to registered endpoints require the antiforgery header after authorization and before body binding.
+
+A future material lookup route can use the same permission constant as its application query.
+
+```csharp
+materials.MapGet("/{code}", ReadMaterialAsync)
+    .RequirePermissions(PermissionKeys.MaterialsRead);
+```
+
+In the query handler, inspect the current actor from injected `StaffAuthorization`. Use the read scope to filter both search and direct lookup. Project the restricted DTO from the filtered query.
+
+```csharp
+var decision = authorization.RequireAll(PermissionKeys.MaterialsRead);
+if (decision != AccessDecision.Allowed)
+{
+    return AuthorizationProblems.Denied(decision);
+}
+var scope = InventoryReadVisibility.Materials(authorization.Actor);
+return await ReadMaterialProjectionAsync(code, scope, cancellationToken);
+```
+
+For a future material update, start the READ COMMITTED transaction before calling `authorization.RevalidateForMutationAsync`. Check `StaffAuthorization.Check(actor, [PermissionKeys.MaterialsUpdate])` on the returned actor before locking the material. Then check resource scope, idempotency and domain invariants inside the transaction. Use `IndependentApproval.Check` with the persisted requester or preparer for approval workflows. Use `IAuthorizationDenialAudit` for meaningful application denials after rolling back the mutation. An undisclosed resource maps to `resource.notFound`. Business-state conflicts use the documented operation-specific 409 or 422.
+
+`AccountSecurityChanges.ApplyAsync` provides the transaction for changes to roles and active status. It coordinates with bootstrap, locks actor and target in UUID order, revalidates authority, checks self-change and last-admin rules, increments authorization version and revokes sessions with the security audit record. IMS-032 owns the administrative API, optimistic version and operation receipt contracts, and the trusted `IBusinessRoleGrantApprovalSource`. An evidence reference from a request only identifies a record for that provider to verify. Until a trusted provider is configured, business-role grants fail closed.
+
+See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for concurrency and operating decisions and the [canonical permission matrix](../docs/requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) for the proposed grants.
 
 ## Author migrations
 
@@ -101,7 +130,7 @@ dotnet ef migrations add MigrationName --project backend/src/Inventory.Infrastru
 dotnet ef migrations script --idempotent --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api
 ```
 
-Use the migrator connection and review the generated files and SQL before applying a change. The foundation migration creates `ims`, `identity`, and `control`. The Identity migration adds the framework tables, role seeds, provisioning marker, and explicit runtime grants in the same migration history. Schema changes use the migrator role. See [ADR-005](../docs/adr/005-same-origin-and-local-persistence.md) for database ownership and the pending business schema decisions.
+Use the migrator connection and review the generated files and SQL before applying a change. IMS-008 adds the permission catalogue and role mappings, and extends the security audit table with correlation and account-change evidence. Runtime can read the two authorization tables, and can remove account memberships through the guarded transition. Bundle changes use reviewed migrations. See [ADR-005](../docs/adr/005-same-origin-and-local-persistence.md) for database ownership and the pending business schema decisions.
 
 ## Tests and troubleshooting
 

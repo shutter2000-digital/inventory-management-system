@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Text.Json;
 using Inventory.Infrastructure.Identity;
 using Microsoft.AspNetCore.Antiforgery;
@@ -17,18 +18,18 @@ internal static class AuthEndpoints
         var group = app.MapGroup("/api/v1/auth").WithTags("Staff authentication");
         group.MapGet("/csrf", (HttpContext context, IAntiforgery antiforgery) =>
                 TypedResults.Ok(new CsrfResponse(antiforgery.GetAndStoreTokens(context).RequestToken!)))
-            .AllowAnonymous().WithMetadata(new AllowInitialPasswordChange()).WithName("GetAuthCsrf");
-        group.MapPost("/login", Login).AllowAnonymous().WithName("StaffLogin")
-            .RequireRateLimiting(SignInLimits.IpPolicy).AddEndpointFilter(ValidateCsrf)
+            .AllowPublicEndpoint().WithMetadata(new AllowInitialPasswordChange()).WithName("GetAuthCsrf");
+        group.MapPost("/login", Login).AllowPublicEndpoint().WithName("StaffLogin")
+            .RequireRateLimiting(SignInLimits.IpPolicy)
             .Accepts<LoginRequest>("application/json").Produces<SessionDto>()
             .ProducesProblem(400).ProducesProblem(401).ProducesProblem(403).ProducesProblem(429);
-        group.MapGet("/me", CurrentAccount).RequireAuthorization()
+        group.MapGet("/me", CurrentAccount).RequireAuthorization(PermissionPolicies.SelfService)
             .WithMetadata(new AllowInitialPasswordChange()).WithName("GetStaffSession")
             .Produces<SessionDto>().ProducesProblem(401);
-        group.MapPost("/logout", Logout).RequireAuthorization().AddEndpointFilter(ValidateCsrf)
+        group.MapPost("/logout", Logout).RequireAuthorization(PermissionPolicies.SelfService)
             .WithMetadata(new AllowInitialPasswordChange()).WithName("StaffLogout")
             .Produces(204).ProducesProblem(400).ProducesProblem(401);
-        group.MapPost("/change-password", ChangePassword).RequireAuthorization().AddEndpointFilter(ValidateCsrf)
+        group.MapPost("/change-password", ChangePassword).RequireAuthorization(PermissionPolicies.SelfService)
             .WithMetadata(new AllowInitialPasswordChange()).WithName("ChangeStaffPassword")
             .Accepts<ChangePasswordRequest>("application/json").Produces<PasswordChangeResponse>()
             .ProducesProblem(400).ProducesProblem(401);
@@ -111,27 +112,6 @@ internal static class AuthEndpoints
         }
     }
 
-    private static async ValueTask<object?> ValidateCsrf(EndpointFilterInvocationContext context, EndpointFilterDelegate next)
-    {
-        var http = context.HttpContext;
-        var token = http.Request.Headers[AuthConfiguration.CsrfHeader];
-        if (token.Count != 1 || string.IsNullOrWhiteSpace(token[0]))
-        {
-            return AuthProblems.Create(400, "csrf.invalid", "The antiforgery token is missing or invalid.");
-        }
-
-        try
-        {
-            await http.RequestServices.GetRequiredService<IAntiforgery>().ValidateRequestAsync(http);
-        }
-        catch (AntiforgeryValidationException)
-        {
-            return AuthProblems.Create(400, "csrf.invalid", "The antiforgery token is missing or invalid.");
-        }
-
-        return await next(context);
-    }
-
     private static async Task<T?> ReadCredentialsAsync<T>(HttpContext context) where T : class
     {
         if (!context.Request.HasJsonContentType() || context.Request.ContentLength > CredentialRequestLimit)
@@ -175,9 +155,9 @@ internal sealed record ChangePasswordRequest(string? CurrentPassword, string? Ne
 internal sealed record CsrfResponse(string RequestToken);
 internal sealed record PasswordChangeResponse(bool RequiresSignIn);
 
-internal sealed record SessionDto(Guid UserId, string Username, string DisplayName, string[] Roles,
-    string[] Permissions, bool MustChangePassword)
+internal sealed record SessionDto(Guid UserId, string Username, string DisplayName, ImmutableArray<string> Roles,
+    ImmutableArray<string> Permissions, bool MustChangePassword)
 {
     internal static SessionDto From(StaffSession account) =>
-        new(account.UserId, account.Username, account.DisplayName, account.Roles, [], account.MustChangePassword);
+        new(account.UserId, account.Username, account.DisplayName, account.Roles, account.Permissions, account.MustChangePassword);
 }

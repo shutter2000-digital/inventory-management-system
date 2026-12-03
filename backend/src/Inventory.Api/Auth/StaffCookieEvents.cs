@@ -5,7 +5,11 @@ using Npgsql;
 
 namespace Inventory.Api.Auth;
 
-internal sealed record StaffRequestSession(StaffSession Account, string Reference);
+internal sealed class StaffRequestSession(StaffSession account, string reference)
+{
+    internal StaffSession Account { get; } = account;
+    internal string Reference { get; } = reference;
+}
 
 internal sealed class AllowInitialPasswordChange;
 
@@ -51,8 +55,11 @@ internal sealed class StaffCookieEvents(StaffAuthentication authentication, Auth
         context.HttpContext.Features.Set(new StaffRequestSession(account, reference));
     }
 
-    public override Task RedirectToLogin(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context) =>
-        AuthProblems.Create(401, "auth.required", "Sign in to continue.").ExecuteAsync(context.HttpContext);
+    public override Task RedirectToLogin(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context)
+    {
+        context.Response.Headers.CacheControl = "no-store";
+        return AuthProblems.SessionRequired().ExecuteAsync(context.HttpContext);
+    }
 
     public override Task RedirectToAccessDenied(Microsoft.AspNetCore.Authentication.RedirectContext<CookieAuthenticationOptions> context) =>
         AuthProblems.Create(403, "auth.forbidden", "Access denied.").ExecuteAsync(context.HttpContext);
