@@ -1,0 +1,236 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using Inventory.Api.Auth;
+using Inventory.Api.Contracts;
+using Inventory.Application.Authorization;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.OpenApi;
+using Xunit;
+
+namespace Inventory.IntegrationTests;
+
+public sealed class OpenApiContractTests
+{
+    [Fact]
+    public async Task PublishesDeterministicContractWithoutDatabase()
+    {
+        await using var host = new InventoryTestHost("Development");
+        using var client = host.CreateClient();
+        var configuration = host.Services.GetRequiredService<IConfiguration>();
+        foreach (var key in new[] { "ConnectionStrings:InventoryRuntime", "ConnectionStrings:InventoryMigrations", "DATABASE_URL", "DATABASE_MIGRATION_URL" })
+        {
+            Assert.True(string.IsNullOrWhiteSpace(configuration[key]));
+        }
+
+        using var first = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        using var second = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        var bytes = CanonicalBytes(first.RootElement);
+        Assert.Equal(bytes, CanonicalBytes(second.RootElement));
+        var parsed = OpenApiDocument.Parse(first.RootElement.GetRawText(), "json");
+        Assert.NotNull(parsed.Document);
+        Assert.NotNull(parsed.Diagnostic);
+        Assert.Empty(parsed.Diagnostic.Errors);
+        var root = first.RootElement;
+        Assert.StartsWith("3.1.", root.GetProperty("openapi").GetString());
+        Assert.False(root.TryGetProperty("servers", out _));
+        var paths = root.GetProperty("paths");
+        Assert.Equal(new[]
+        {
+            "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
+            "/api/v1/auth/logout", "/api/v1/auth/me", "/health/live"
+        }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
+        var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
+            .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
+        Assert.Equal(6, ids.Distinct().Count());
+
+        var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
+        Assert.Equal("cookie", cookie.GetProperty("in").GetString());
+        Assert.Equal("apiKey", cookie.GetProperty("type").GetString());
+        Assert.Equal("__Host-ims-session", cookie.GetProperty("name").GetString());
+
+        var csrf = paths.GetProperty("/api/v1/auth/csrf").GetProperty("get");
+        var login = paths.GetProperty("/api/v1/auth/login").GetProperty("post");
+        var me = paths.GetProperty("/api/v1/auth/me").GetProperty("get");
+        var logout = paths.GetProperty("/api/v1/auth/logout").GetProperty("post");
+        var change = paths.GetProperty("/api/v1/auth/change-password").GetProperty("post");
+        AssertAccess(csrf, cookieRequired: false, csrfRequired: false, pendingPasswordChange: true);
+        AssertAccess(login, cookieRequired: false, csrfRequired: true, pendingPasswordChange: false);
+        AssertAccess(me, cookieRequired: true, csrfRequired: false, pendingPasswordChange: true);
+        AssertAccess(logout, cookieRequired: true, csrfRequired: true, pendingPasswordChange: true);
+        AssertAccess(change, cookieRequired: true, csrfRequired: true, pendingPasswordChange: true);
+        AssertAccess(paths.GetProperty("/health/live").GetProperty("get"), cookieRequired: false,
+            csrfRequired: false, pendingPasswordChange: true);
+        Assert.False(logout.GetProperty("responses").GetProperty("204").TryGetProperty("content", out _));
+        Assert.True(login.GetProperty("responses").GetProperty("429").GetProperty("headers").TryGetProperty("Retry-After", out _));
+
+        foreach (var (operation, fields) in new[]
+        {
+            (login, new[] { "password", "username" }), (change, new[] { "currentPassword", "newPassword" })
+        })
+        {
+            var body = operation.GetProperty("requestBody");
+            Assert.True(body.GetProperty("required").GetBoolean());
+            var schema = Resolve(root, body.GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+            Assert.False(schema.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(fields, schema.GetProperty("required").EnumerateArray().Select(item => item.GetString()).Order());
+        }
+
+        var session = ResponseSchema(root, me, "200", "application/json");
+        var sessionFields = session.GetProperty("properties");
+        Assert.Equal(new[] { "displayName", "mustChangePassword", "permissions", "roles", "userId", "username" },
+            session.GetProperty("required").EnumerateArray().Select(value => value.GetString()).Order(StringComparer.Ordinal));
+        Assert.Equal("uuid", sessionFields.GetProperty("userId").GetProperty("format").GetString());
+        Assert.Equal("array", sessionFields.GetProperty("permissions").GetProperty("type").GetString());
+        Assert.Equal(41, sessionFields.GetProperty("permissions").GetProperty("items").GetProperty("enum").GetArrayLength());
+        var problem = ResponseSchema(root, me, "401", "application/problem+json");
+        var fieldsRequired = problem.GetProperty("required").EnumerateArray().Select(item => item.GetString());
+        Assert.Contains("traceId", fieldsRequired);
+        Assert.Contains("code", fieldsRequired);
+        Assert.Contains(problem.GetProperty("properties").GetProperty("errors").GetProperty("type").EnumerateArray(),
+            type => type.GetString() == "array");
+
+        // The generation script sets this only for this isolated test and points it at a temporary artifact.
+        await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    [Fact]
+    public async Task DocumentsTypedScalarsAndExplicitPolicyGroupsOnIsolatedRoutes()
+    {
+        await using var host = new InventoryTestHost("Development", mapTestEndpoints: endpoints => endpoints
+            .MapPost("/api/v1/test-contract", (ContractFixture body) => TypedResults.Ok(body))
+            .WithName("SyntheticContractFixture").WithTags("Test")
+            .RequirePermissions(PermissionKeys.MaterialsRead, PermissionKeys.StockBalanceRead)
+            .RequireAnyPermission(PermissionKeys.CatalogueConfigure, PermissionKeys.MaterialsUpdate)
+            .WithMetadata(new IdempotentOperationContract()));
+        using var client = host.CreateClient();
+        using var document = JsonDocument.Parse(await client.GetStringAsync("/openapi/v1.json"));
+        var root = document.RootElement;
+        var operation = root.GetProperty("paths").GetProperty("/api/v1/test-contract").GetProperty("post");
+        var groups = operation.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray().ToArray();
+        Assert.Equal(new[] { "all", "any" }, groups.Select(group => group.GetProperty("mode").GetString()));
+        Assert.Contains(operation.GetProperty("parameters").EnumerateArray(), item =>
+            item.GetProperty("name").GetString() == IdempotentOperationContract.KeyHeader
+            && item.GetProperty("required").GetBoolean());
+        Assert.True(operation.GetProperty("responses").GetProperty("200").GetProperty("headers")
+            .TryGetProperty(IdempotentOperationContract.ReplayHeader, out _));
+        var fixture = ResponseSchema(root, operation, "200", "application/json").GetProperty("properties");
+        var quantity = Resolve(root, fixture.GetProperty("quantity"));
+        var revision = Resolve(root, fixture.GetProperty("expectedVersion"));
+        Assert.Equal("string", quantity.GetProperty("type").GetString());
+        Assert.Equal(DecimalString.Pattern, quantity.GetProperty("pattern").GetString());
+        Assert.Equal("string", revision.GetProperty("type").GetString());
+        Assert.Equal(RevisionString.Pattern, revision.GetProperty("pattern").GetString());
+        Assert.Equal("date", fixture.GetProperty("businessDate").GetProperty("format").GetString());
+        Assert.Equal("date-time", fixture.GetProperty("recordedAt").GetProperty("format").GetString());
+        Assert.Equal(2, fixture.GetProperty("description").GetProperty("type").GetArrayLength());
+        await ExportAsync("IMS_OPENAPI_FIXTURE_FILE", CanonicalBytes(root));
+    }
+
+    [Fact]
+    public async Task CredentialDtoRejectsExtraOrMissingFieldsBeforeDatabaseAccess()
+    {
+        await using var host = new InventoryTestHost("Development");
+        using var client = host.CreateClient();
+        var token = await AuthenticationTests.GetCsrfAsync(client);
+        foreach (var body in new object[]
+        {
+            new { username = "synthetic", password = "Synthetic!Temp1", actorId = Guid.NewGuid(), roles = new[] { "SYSTEM_ADMIN" } },
+            new { username = "synthetic" },
+            new { username = "synthetic", password = (string?)null }
+        })
+        {
+            using var request = new HttpRequestMessage(HttpMethod.Post, "/api/v1/auth/login") { Content = JsonContent.Create(body) };
+            request.Headers.Add("X-CSRF-Token", token);
+            using var response = await client.SendAsync(request);
+            var problem = await AuthenticationTests.AssertProblemAsync(response, HttpStatusCode.BadRequest, ApiErrorCodes.InvalidRequest);
+            var error = Assert.Single(problem.GetProperty("errors").EnumerateArray());
+            Assert.Equal("body", error.GetProperty("path").GetString());
+            Assert.False(string.IsNullOrEmpty(problem.GetProperty("traceId").GetString()));
+            Assert.DoesNotContain("Synthetic!Temp1", problem.GetRawText(), StringComparison.Ordinal);
+        }
+    }
+
+    private static void AssertAccess(JsonElement operation, bool cookieRequired, bool csrfRequired, bool pendingPasswordChange)
+    {
+        var metadata = operation.GetProperty("x-ims-authorization");
+        Assert.Equal(cookieRequired, metadata.GetProperty("cookieRequired").GetBoolean());
+        Assert.Equal(csrfRequired, metadata.GetProperty("csrfRequired").GetBoolean());
+        Assert.Equal(pendingPasswordChange, metadata.GetProperty("allowsPendingPasswordChange").GetBoolean());
+        var security = operation.TryGetProperty("security", out var actual) ? actual.EnumerateArray().ToArray() : [];
+        if (cookieRequired)
+        {
+            Assert.Empty(Assert.Single(security).GetProperty("staffCookie").EnumerateArray());
+        }
+        else
+        {
+            Assert.Empty(security);
+        }
+
+        var parameters = operation.TryGetProperty("parameters", out var declarations) ? declarations.EnumerateArray().ToArray() : [];
+        Assert.Equal(csrfRequired, parameters.Any(item => item.GetProperty("name").GetString() == "X-CSRF-Token"
+            && item.GetProperty("in").GetString() == "header" && item.GetProperty("required").GetBoolean()));
+    }
+
+    private static JsonElement ResponseSchema(JsonElement root, JsonElement operation, string status, string mediaType) =>
+        Resolve(root, operation.GetProperty("responses").GetProperty(status).GetProperty("content").GetProperty(mediaType).GetProperty("schema"));
+
+    private static JsonElement Resolve(JsonElement root, JsonElement schema) =>
+        schema.TryGetProperty("$ref", out var reference)
+            ? root.GetProperty("components").GetProperty("schemas").GetProperty(reference.GetString()!.Split('/')[^1])
+            : schema;
+
+    private static async Task ExportAsync(string variable, byte[] bytes)
+    {
+        if (Environment.GetEnvironmentVariable(variable) is { Length: > 0 } output)
+        {
+            Assert.True(Path.IsPathFullyQualified(output));
+            await File.WriteAllBytesAsync(output, bytes);
+        }
+    }
+
+    private static byte[] CanonicalBytes(JsonElement source)
+    {
+        using var stream = new MemoryStream();
+        using (var writer = new Utf8JsonWriter(stream, new JsonWriterOptions { Indented = true, NewLine = "\n" }))
+        {
+            WriteCanonical(writer, source);
+        }
+        stream.WriteByte((byte)'\n');
+        return stream.ToArray();
+    }
+
+    private static void WriteCanonical(Utf8JsonWriter writer, JsonElement value)
+    {
+        switch (value.ValueKind)
+        {
+            case JsonValueKind.Object:
+                writer.WriteStartObject();
+                foreach (var property in value.EnumerateObject().OrderBy(property => property.Name, StringComparer.Ordinal))
+                {
+                    writer.WritePropertyName(property.Name);
+                    WriteCanonical(writer, property.Value);
+                }
+                writer.WriteEndObject();
+                break;
+            case JsonValueKind.Array:
+                writer.WriteStartArray();
+                foreach (var element in value.EnumerateArray())
+                {
+                    WriteCanonical(writer, element);
+                }
+                writer.WriteEndArray();
+                break;
+            default:
+                value.WriteTo(writer);
+                break;
+        }
+    }
+
+    public sealed record ContractFixture([property: JsonRequired] DecimalString Quantity,
+        [property: JsonRequired] RevisionString ExpectedVersion, DateOnly BusinessDate, DateTimeOffset RecordedAt, string? Description);
+}

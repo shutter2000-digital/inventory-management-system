@@ -2,6 +2,7 @@ using Inventory.Api;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
 using Inventory.Api.Health;
+using Inventory.Api.OpenApi;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -25,7 +26,7 @@ builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
 builder.Services.AddInventoryProblemDetails();
-builder.Services.AddOpenApi();
+builder.Services.AddInventoryOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddInventoryIdentity();
