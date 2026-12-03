@@ -1,76 +1,109 @@
-import { Activity, Warehouse } from "lucide-react"
-import { NavLink, Outlet, useMatch } from "react-router"
-import { Breadcrumb, BreadcrumbItem, BreadcrumbList, BreadcrumbPage } from "@/components/ui/breadcrumb"
+import { Link, matchPath, NavLink, Outlet, useLocation } from "react-router"
+import { Brand } from "@/components/shared/brand"
+import { PageContainer } from "@/components/shared/page-layout"
+import { LoadingState } from "@/components/shared/states"
 import {
-  Sidebar,
-  SidebarContent,
-  SidebarGroup,
-  SidebarGroupContent,
-  SidebarHeader,
-  SidebarInset,
-  SidebarMenu,
-  SidebarMenuButton,
-  SidebarMenuItem,
-  SidebarProvider,
-  SidebarTrigger,
+  Breadcrumb, BreadcrumbItem, BreadcrumbLink, BreadcrumbList, BreadcrumbPage, BreadcrumbSeparator,
+} from "@/components/ui/breadcrumb"
+import { Separator } from "@/components/ui/separator"
+import {
+  Sidebar, SidebarContent, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader, SidebarInset,
+  SidebarMenu, SidebarMenuButton, SidebarMenuItem, SidebarProvider, SidebarTrigger, useSidebar,
 } from "@/components/ui/sidebar"
+import { CredentialFeedback, SessionNotice } from "@/features/auth/credential-feedback"
+import { useCredentialAction } from "@/features/auth/use-credential-action"
+import type { SessionDto } from "@/lib/api/generated/types.gen"
+import { useAuthSession } from "@/lib/auth/use-session"
+import { visibleNavigation } from "@/lib/navigation/registry"
+import { AccessDenied } from "../route-states"
+import { AccountMenu } from "./account-menu"
+
+function WorkspaceSidebar({ account }: { account: SessionDto }) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const { auth } = useAuthSession()
+  const { pathname } = useLocation()
+  return (
+    <Sidebar collapsible="icon">
+      <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-3 pr-12 md:pr-3 group-data-[collapsible=icon]:px-2">
+        <Brand compact />
+      </SidebarHeader>
+      <SidebarContent>
+        <nav aria-label="Primary navigation">
+          {visibleNavigation(account).map(({ group, entries }) => (
+            <SidebarGroup key={group}>
+              <SidebarGroupLabel>{group}</SidebarGroupLabel>
+              <SidebarGroupContent>
+                <SidebarMenu>
+                  {entries.map(({ id, route, label, icon: Icon }) => (
+                    <SidebarMenuItem key={id}>
+                      <SidebarMenuButton asChild isActive={!!matchPath({ path: route, end: true }, pathname)}
+                        tooltip={label} className="md:text-sm">
+                        <NavLink to={route} end aria-label={label} onClick={() => {
+                          auth.clearDenial()
+                          if (isMobile) setOpenMobile(false)
+                        }}>
+                          <Icon aria-hidden="true" />
+                          <span>{label}</span>
+                        </NavLink>
+                      </SidebarMenuButton>
+                    </SidebarMenuItem>
+                  ))}
+                </SidebarMenu>
+              </SidebarGroupContent>
+            </SidebarGroup>
+          ))}
+        </nav>
+      </SidebarContent>
+    </Sidebar>
+  )
+}
 
 export function AppShell() {
-  const isStatusPage = useMatch("/") !== null
+  const { auth, session } = useAuthSession()
+  const { pathname } = useLocation()
+  const logout = useCredentialAction("sign-out")
+  if (session.status !== "authenticated") return null
+
+  const { account } = session
+  const entry = visibleNavigation(account).flatMap((group) => group.entries)
+    .find((item) => matchPath({ path: item.route, end: true }, pathname))
+  const page = session.denied ? "Access denied" : entry?.label ?? "Page unavailable"
+  const isWorkspace = entry?.route === "/app" && !session.denied
 
   return (
     <SidebarProvider>
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-md focus:bg-background focus:px-3 focus:py-2 focus:ring-2 focus:ring-ring"
-      >
+      <a href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-60 focus:bg-background focus:px-3 focus:py-2">
         Skip to content
       </a>
-      <Sidebar collapsible="icon">
-        <SidebarHeader className="h-14 justify-center border-b border-sidebar-border px-3 pr-12 md:pr-3 group-data-[collapsible=icon]:px-2">
-          <div className="flex items-center gap-2">
-            <span className="grid size-8 shrink-0 place-items-center rounded-md bg-sidebar-primary text-sidebar-primary-foreground">
-              <Warehouse aria-hidden="true" className="size-4" />
-            </span>
-            <span className="truncate text-sm font-semibold group-data-[collapsible=icon]:hidden">
-              Shutter 2000 Plus
-            </span>
-          </div>
-        </SidebarHeader>
-        <SidebarContent>
-          <SidebarGroup>
-            <SidebarGroupContent>
-              <nav aria-label="Primary navigation">
-                <SidebarMenu>
-                  <SidebarMenuItem>
-                    <SidebarMenuButton asChild isActive={isStatusPage} tooltip="System status">
-                      <NavLink to="/" end aria-label="System status">
-                        <Activity aria-hidden="true" />
-                        <span>System status</span>
-                      </NavLink>
-                    </SidebarMenuButton>
-                  </SidebarMenuItem>
-                </SidebarMenu>
-              </nav>
-            </SidebarGroupContent>
-          </SidebarGroup>
-        </SidebarContent>
-      </Sidebar>
-      <SidebarInset>
-        <header className="flex h-14 shrink-0 items-center gap-3 border-b bg-background px-4 md:px-6">
-          <SidebarTrigger aria-label="Toggle sidebar" />
-          <Breadcrumb>
-            <BreadcrumbList>
-              <BreadcrumbItem>
-                <BreadcrumbPage>{isStatusPage ? "System status" : "Page unavailable"}</BreadcrumbPage>
-              </BreadcrumbItem>
+      <WorkspaceSidebar account={account} />
+      <SidebarInset className="min-w-0">
+        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-3 sm:gap-3 sm:px-6">
+          <SidebarTrigger aria-label="Toggle sidebar" className="size-9" />
+          <Separator orientation="vertical" className="data-[orientation=vertical]:h-4" />
+          <Breadcrumb className="min-w-0 flex-1">
+            <BreadcrumbList className="flex-nowrap">
+              {!isWorkspace && (
+                <>
+                  <BreadcrumbItem className="hidden sm:inline-flex">
+                    <BreadcrumbLink asChild><Link to="/app" onClick={auth.clearDenial}>Workspace</Link></BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:block" />
+                </>
+              )}
+              <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{page}</BreadcrumbPage></BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
+          <AccountMenu account={account} pending={session.pending !== null}
+            signOut={() => void logout.submit(auth.signOut)} />
         </header>
-        <div id="main-content" tabIndex={-1} className="flex-1 bg-muted/40 px-4 py-6 md:px-8 md:py-8">
-          <div className="mx-auto w-full max-w-5xl">
-            <Outlet />
-          </div>
+        <div id="main-content" tabIndex={-1} className="min-w-0 flex-1 bg-muted/45">
+          <PageContainer>
+            <SessionNotice />
+            <CredentialFeedback action={logout} />
+            {session.pending ? <LoadingState label={session.pending === "sign-out" ? "Signing out…" : "Updating your session…"} />
+              : session.denied ? <AccessDenied onReturn={auth.clearDenial} /> : <Outlet />}
+          </PageContainer>
         </div>
       </SidebarInset>
     </SidebarProvider>
