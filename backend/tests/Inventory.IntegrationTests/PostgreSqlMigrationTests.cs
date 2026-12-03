@@ -13,22 +13,23 @@ namespace Inventory.IntegrationTests;
 public sealed class PostgreSqlMigrationTests
 {
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public async Task IdentityMigrationSupportsCleanDatabasesAndFoundationUpgrades(bool existingFoundation)
+    [InlineData(null, 0)]
+    [InlineData("20261201095933_FoundationSchemas", 1)]
+    [InlineData("20261202153646_IdentityPersistence", 2)]
+    public async Task AuthMigrationSupportsCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
         var cancellationToken = timeout.Token;
-        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, cancellationToken, existingFoundation);
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, cancellationToken, previousMigration is not null);
 
-        if (existingFoundation)
+        if (previousMigration is not null)
         {
             await using var previous = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
                 .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public"))
                 .Options);
-            await previous.GetService<IMigrator>().MigrateAsync("20261201095933_FoundationSchemas", cancellationToken);
-            Assert.Single(await previous.Database.GetAppliedMigrationsAsync(cancellationToken));
+            await previous.GetService<IMigrator>().MigrateAsync(previousMigration, cancellationToken);
+            Assert.Equal(appliedCount, (await previous.Database.GetAppliedMigrationsAsync(cancellationToken)).Count());
             Assert.NotEmpty(await previous.Database.GetPendingMigrationsAsync(cancellationToken));
         }
 
@@ -71,9 +72,9 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(2, reader.GetInt64(2));
-            Assert.Equal(0, reader.GetInt64(3));
-            Assert.Equal(8, reader.GetInt64(4));
+            Assert.Equal(3, reader.GetInt64(2));
+            Assert.Equal(1, reader.GetInt64(3));
+            Assert.Equal(9, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
 
@@ -86,6 +87,10 @@ public sealed class PostgreSqlMigrationTests
             "CREATE SCHEMA accidental_schema",
             "CREATE TABLE identity.accidental_table (id integer)",
             "DELETE FROM identity.users",
+            "DELETE FROM identity.sessions",
+            "UPDATE identity.sessions SET authorization_version = 1",
+            "SELECT * FROM control.audit_events",
+            "DELETE FROM control.audit_events",
             "SELECT * FROM identity.user_claims",
             "SELECT * FROM public.future_table"
         })

@@ -15,6 +15,27 @@ describe("API client", () => {
     expect(path).toBe("/health/live")
     expect(request.credentials).toBe("same-origin")
     expect(request.headers.get("Accept")).toContain("application/problem+json")
+    expect(request.headers.has("X-CSRF-Token")).toBe(false)
+  })
+
+  it("sends a caller-supplied antiforgery token and accepts an empty logout response", async () => {
+    const response = new Response(null, { status: 204, headers: { "Content-Type": "application/json" } })
+    const readBody = vi.spyOn(response, "json")
+    const fetch = vi.fn().mockResolvedValue(response)
+    vi.stubGlobal("fetch", fetch)
+
+    await expect(apiRequest("/api/v1/auth/logout", z.undefined(), {
+      method: "POST",
+      csrfToken: "synthetic-request-token",
+    })).resolves.toBeUndefined()
+
+    const [path, request] = fetch.mock.calls[0]
+    expect(path).toBe("/api/v1/auth/logout")
+    expect(request.method).toBe("POST")
+    expect(request.credentials).toBe("same-origin")
+    expect(request.headers.get("X-CSRF-Token")).toBe("synthetic-request-token")
+    expect(request).not.toHaveProperty("csrfToken")
+    expect(readBody).not.toHaveBeenCalled()
   })
 
   it("preserves an HTTP failure status, a stable code and structured field errors", async () => {
