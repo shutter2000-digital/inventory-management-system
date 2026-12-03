@@ -182,6 +182,50 @@ $descendant.WaitForExit()
             Assert-Launcher ($descendant.WaitForExit(5000)) 'Closing the Windows job left a descendant running.'
         }
         finally { $descendant.Dispose() }
+
+        $listenerScript = @'
+$fixture = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, 0)
+try {
+    $fixture.Start()
+    [Console]::WriteLine("$PID $($fixture.LocalEndpoint.Port)")
+    Start-Sleep -Seconds 60
+}
+finally { $fixture.Stop() }
+'@
+        $supervised = Start-ImsProcess $pwsh @('-NoProfile', '-NonInteractive', '-Command', $listenerScript) 'Supervised listener' -SuperviseTree
+        $listenerProcess = $null
+        try {
+            Assert-Launcher ($supervised.Output.Wait(10000)) 'The supervised listener did not start.'
+            $listenerId, $port = $supervised.Output.Result -split ' '
+            $listenerProcess = [Diagnostics.Process]::GetProcessById([int]$listenerId)
+
+            $supervised.Process.Kill()
+            Assert-Launcher ($supervised.Process.WaitForExit(5000)) 'The supervised wrapper did not exit.'
+            Assert-Launcher (-not $listenerProcess.HasExited) 'The listener must outlive its wrapper for this test.'
+            Stop-ImsChild $supervised
+            $supervised = $null
+
+            Assert-Launcher ($listenerProcess.HasExited) 'Shutdown returned while the listener was still running.'
+            # Windows can release a socket shortly after its process exits.
+            $timer = [Diagnostics.Stopwatch]::StartNew()
+            while ($true) {
+                try {
+                    Assert-ImsPortsAvailable @([int]$port) 6>$null
+                    break
+                }
+                catch {
+                    if ($timer.ElapsedMilliseconds -ge 5000) { throw }
+                    Start-Sleep -Milliseconds 25
+                }
+            }
+        }
+        finally {
+            if ($null -ne $supervised) {
+                $supervised.Job.Dispose()
+                $supervised.Process.Dispose()
+            }
+            if ($null -ne $listenerProcess) { $listenerProcess.Dispose() }
+        }
     }
 
     $hostLocal = Get-ImsComposeArguments Host Local

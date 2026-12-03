@@ -153,7 +153,7 @@ function Start-ImsProcess {
     $job = $null
     $process = $null
     if ($IsWindows -and $SuperviseTree) {
-        if (-not ('ImsDevProcessJob' -as [type])) {
+        if (-not ('ImsDevProcessTree' -as [type])) {
             Add-Type -Path (Join-Path $script:ImsRepository 'scripts/dev-windows-job.cs')
         }
         $info.Environment['IMS_DEV_CHILD_COMMAND'] = @{
@@ -168,7 +168,7 @@ function Start-ImsProcess {
             (Join-Path $script:ImsRepository 'scripts/dev-child.ps1'))) {
             $info.ArgumentList.Add($argument)
         }
-        $job = [ImsDevProcessJob]::new()
+        $job = [ImsDevProcessTree]::new()
     }
     try {
         $process = [Diagnostics.Process]::Start($info)
@@ -257,6 +257,18 @@ function Stop-ImsProcess {
         if (-not $Process.HasExited) { throw }
     }
     finally { $Process.Dispose() }
+}
+
+function Stop-ImsChild {
+    param([hashtable]$Child)
+
+    try {
+        if ($null -ne $Child.Job) { $Child.Job.TerminateAndWait() }
+    }
+    finally {
+        if ($null -ne $Child.Job) { $Child.Job.Dispose() }
+        Stop-ImsProcess $Child.Process
+    }
 }
 
 function Assert-ImsNotStopping {
@@ -411,9 +423,10 @@ function Get-ImsComposeDefaults {
 }
 
 function Stop-ImsResources {
-    param([Collections.IDictionary]$State)
+    param([Collections.IDictionary]$State, [string[]]$ChildCleanupErrors = @())
 
     $cleanupErrors = [Collections.Generic.List[string]]::new()
+    $cleanupErrors.AddRange($ChildCleanupErrors)
     foreach ($identity in $State.Children) {
         try {
             $child = Find-ImsProcess $identity
