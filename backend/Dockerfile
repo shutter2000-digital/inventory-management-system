@@ -13,6 +13,7 @@ RUN dotnet publish backend/src/Inventory.Api/Inventory.Api.csproj --no-restore -
 FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble
 WORKDIR /app
 COPY --from=build /app ./
+RUN install -d -m 0700 -o "$APP_UID" /home/app/.ims-local-keys
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
 USER $APP_UID
