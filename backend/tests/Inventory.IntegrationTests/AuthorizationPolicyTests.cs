@@ -89,7 +89,7 @@ public sealed class AuthorizationPolicyTests(AuthenticationDatabaseFixture datab
     }
 
     [Fact]
-    public async Task RbacT20_SessionReportsTheLiveRoleUnionAndIgnoresClientClaims()
+    public async Task RbacT20_SessionReportsTheLiveRoleUnionAndRejectsClientClaims()
     {
         await using var host = database.CreateHost();
         var member = await CreateStaffAsync(host, StaffRoles.OperationalViewer);
@@ -108,7 +108,9 @@ public sealed class AuthorizationPolicyTests(AuthenticationDatabaseFixture datab
             roles = new[] { StaffRoles.SystemAdmin },
             permissions = new[] { PermissionKeys.UsersRolesAssign }
         });
-        using var login = await client.SendAsync(request);
+        using var rejected = await client.SendAsync(request);
+        await AssertProblemAsync(rejected, HttpStatusCode.BadRequest, "request.invalid");
+        using var login = await LoginAsync(client, member, token);
         login.EnsureSuccessStatusCode();
         var session = await ReadJsonAsync(login);
         Assert.Equal(member.Id, session.GetProperty("userId").GetGuid());
