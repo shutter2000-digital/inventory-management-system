@@ -21,7 +21,6 @@ public static class ApiErrorCodes
     public const string Unexpected = "server.unexpected";
     public const string Unavailable = "server.unavailable";
 
-    // Reserved for the future operation receipt kernel.
     public const string OperationKeyRequired = "operation.keyRequired";
     public const string InvalidOperationKey = "operation.invalidKey";
     public const string OperationKeyConflict = "operation.keyConflict";

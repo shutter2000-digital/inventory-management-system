@@ -1,4 +1,6 @@
+using Inventory.Domain.Catalogue;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Transactions;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -9,7 +11,12 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
 {
     public DbSet<AdminBootstrapRecord> AdminBootstrapRecords => Set<AdminBootstrapRecord>();
     internal DbSet<StaffSessionRecord> StaffSessions => Set<StaffSessionRecord>();
-    internal DbSet<AuthenticationAuditEvent> AuthenticationAuditEvents => Set<AuthenticationAuditEvent>();
+    internal DbSet<AuditEvent> AuditEvents => Set<AuditEvent>();
+    internal DbSet<OperationReceipt> OperationReceipts => Set<OperationReceipt>();
+    internal DbSet<Material> Materials => Set<Material>();
+    internal DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
+    internal DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
+    internal DbSet<StockPosition> StockPositions => Set<StockPosition>();
     internal DbSet<InventoryPermission> Permissions => Set<InventoryPermission>();
     internal DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 

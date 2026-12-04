@@ -2,6 +2,7 @@ using System.Data;
 using System.Security.Cryptography;
 using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Transactions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
@@ -348,14 +349,14 @@ public sealed class StaffAuthentication(
                 .SetProperty(session => session.RevokedReason, reason), ct);
 
     private void RecordAccountEvent(string action, Guid? accountId, DateTimeOffset now, string? reason = null) =>
-        context.AuthenticationAuditEvents.Add(new AuthenticationAuditEvent
+        context.AuditEvents.Add(new AuditEvent
         {
             ActorId = accountId, Action = action, TargetType = "staff_account", TargetId = accountId?.ToString(),
             RecordedAt = now, Reason = reason
         });
 
     private void RecordSessionEvent(string action, StaffSessionRecord session, DateTimeOffset now, string? reason = null) =>
-        context.AuthenticationAuditEvents.Add(new AuthenticationAuditEvent
+        context.AuditEvents.Add(new AuditEvent
         {
             ActorId = session.UserId, Action = action, TargetType = "staff_session", TargetId = session.Id.ToString(),
             RecordedAt = now, Reason = reason

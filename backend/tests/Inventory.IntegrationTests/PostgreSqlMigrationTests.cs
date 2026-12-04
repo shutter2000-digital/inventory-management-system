@@ -14,13 +14,15 @@ namespace Inventory.IntegrationTests;
 public sealed class PostgreSqlMigrationTests
 {
     private const string StaffAuthenticationMigration = "20261203081357_StaffAuthentication";
+    private const string AuthorizationMigration = "20261203134521_AuthorizationFoundation";
 
     [Theory]
     [InlineData(null, 0)]
     [InlineData("20261201095933_FoundationSchemas", 1)]
     [InlineData("20261202153646_IdentityPersistence", 2)]
     [InlineData(StaffAuthenticationMigration, 3)]
-    public async Task AuthorizationMigrationSupportsCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
+    [InlineData(AuthorizationMigration, 4)]
+    public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
@@ -76,8 +78,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(4, reader.GetInt64(2));
-            Assert.Equal(1, reader.GetInt64(3));
+            Assert.Equal(5, reader.GetInt64(2));
+            Assert.Equal(6, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -104,7 +106,19 @@ public sealed class PostgreSqlMigrationTests
             "INSERT INTO identity.role_permissions (role_id, permission_key) VALUES (gen_random_uuid(), 'materials.read')",
             "UPDATE identity.role_permissions SET permission_key = 'materials.read'",
             "DELETE FROM identity.role_permissions",
-            "TRUNCATE TABLE identity.role_permissions"
+            "TRUNCATE TABLE identity.role_permissions",
+            "CREATE TABLE ims.accidental_table (id integer)",
+            "DELETE FROM ims.materials",
+            "DELETE FROM ims.material_categories",
+            "DELETE FROM ims.units_of_measure",
+            "DELETE FROM ims.stock_positions",
+            "UPDATE ims.stock_positions SET on_hand = 12",
+            "UPDATE ims.stock_positions SET reserved = 1",
+            "UPDATE ims.stock_positions SET opening_established = true",
+            "UPDATE ims.stock_positions SET physical_version = 1",
+            "UPDATE ims.stock_positions SET version = 1",
+            "DELETE FROM control.operation_receipts",
+            "UPDATE control.operation_receipts SET payload_hash = repeat('f', 64)"
         })
         {
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
@@ -118,6 +132,7 @@ public sealed class PostgreSqlMigrationTests
     [Theory]
     [InlineData(null)]
     [InlineData(StaffAuthenticationMigration)]
+    [InlineData(AuthorizationMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();

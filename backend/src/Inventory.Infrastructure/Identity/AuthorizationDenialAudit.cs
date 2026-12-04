@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
@@ -35,7 +36,7 @@ public sealed class AuthorizationDenialAudit(IServiceScopeFactory scopes, TimePr
             // A denied mutation's transaction must never be committed for its audit event.
             await using var scope = scopes.CreateAsyncScope();
             var context = scope.ServiceProvider.GetRequiredService<InventoryDbContext>();
-            context.AuthenticationAuditEvents.Add(new AuthenticationAuditEvent
+            context.AuditEvents.Add(new AuditEvent
             {
                 ActorId = actorId,
                 Action = "authorization.denied",

@@ -3,6 +3,7 @@ using System.Data;
 using System.Text.Json;
 using Inventory.Application.Authorization;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Transactions;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.EntityFrameworkCore;
 
@@ -153,7 +154,7 @@ public sealed class AccountSecurityChanges(
 
         await authentication.RevokeAccountSessionsAsync(target.Id,
             proposed.IsActive ? StaffSessionRevocationReason.AuthorizationChanged : StaffSessionRevocationReason.AccountInactive, ct);
-        context.AuthenticationAuditEvents.Add(new AuthenticationAuditEvent
+        context.AuditEvents.Add(new AuditEvent
         {
             ActorId = actorId,
             Action = "authorization.account.changed",
