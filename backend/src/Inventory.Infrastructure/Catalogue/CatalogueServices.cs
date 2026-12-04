@@ -1,6 +1,5 @@
 using Inventory.Application.Catalogue;
 using Inventory.Application.Transactions;
-using Inventory.Infrastructure.Transactions;
 using Microsoft.Extensions.DependencyInjection;
 
 namespace Inventory.Infrastructure.Catalogue;
@@ -12,7 +11,10 @@ public static class CatalogueServices
         services.AddScoped<CatalogueRepository>();
         services.AddScoped<ICatalogueReader>(provider => provider.GetRequiredService<CatalogueRepository>());
         services.AddScoped<ICatalogueWriter>(provider => provider.GetRequiredService<CatalogueRepository>());
-        services.AddScoped<IBusinessOperations, PostgreSqlBusinessOperations>();
+        foreach (var action in BusinessActions.Catalogue)
+        {
+            services.AddSingleton(action);
+        }
         services.AddScoped<CatalogueCommands>();
         return services;
     }

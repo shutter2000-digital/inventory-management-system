@@ -9,20 +9,27 @@ using Npgsql;
 
 namespace Inventory.Infrastructure.Transactions;
 
-internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffAuthorization authorization, TimeProvider clock)
+internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffAuthorization authorization, BusinessActions actions,
+    TimeProvider clock)
     : IBusinessOperations
 {
-    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly BusinessFailure KeyConflict =
         new(409, "operation.keyConflict", "This operation key was already used for a different request.");
+    private static readonly BusinessFailure ResourcesChanged =
+        new(409, "operation.resourcesChanged", "The affected records changed. Review the current state and retry.");
     private const int MaximumAttempts = 3;
 
     public async Task<BusinessResult<T>> ExecuteAsync<T>(BusinessOperation operation, object normalizedPayload,
-        Func<StaffActor, DateTimeOffset, CancellationToken, Task<BusinessResult<T>>> apply, CancellationToken ct)
+        Func<BusinessTransaction, CancellationToken, Task<BusinessResult<T>>> apply, CancellationToken ct)
     {
+        if (db.Database.CurrentTransaction is not null)
+        {
+            throw new InvalidOperationException("A business operation must use the existing transaction scope without a nested commit.");
+        }
         var actor = authorization.Actor;
-        var permission = CheckAccess(actor, operation);
-        if (permission != AccessDecision.Allowed)
+        var definition = actions.Find(operation.Action);
+        var permission = definition?.Check(actor) ?? AccessDecision.Forbidden;
+        if (permission != AccessDecision.Allowed || definition is null)
         {
             return BusinessResult<T>.Reject(BusinessFailure.Denied(permission));
         }
@@ -34,9 +41,22 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         var fingerprint = OperationFingerprint.Compute(operation.Action, operation.TargetId, normalizedPayload);
         for (var attempt = 1; ; attempt++)
         {
+            ct.ThrowIfCancellationRequested();
             try
             {
-                return await SaveAsync(operation, actor!.UserId, fingerprint, apply, ct);
+                var result = await SaveAsync(operation, definition, actor!.UserId, fingerprint, apply, ct);
+                if (result.Failure is not null || result.RecomputeResources)
+                {
+                    db.ChangeTracker.Clear();
+                }
+                if (!result.RecomputeResources)
+                {
+                    return result;
+                }
+                if (attempt >= MaximumAttempts)
+                {
+                    return BusinessResult<T>.Reject(ResourcesChanged);
+                }
             }
             catch (Exception error) when (PostgresError(error) is { } databaseError)
             {
@@ -56,13 +76,18 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
                 {
                     return BusinessResult<T>.Reject(BusinessFailure.Unavailable);
                 }
-                await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), ct);
             }
+            catch
+            {
+                db.ChangeTracker.Clear();
+                throw;
+            }
+            await Task.Delay(TimeSpan.FromMilliseconds(25 * attempt), ct);
         }
     }
 
-    private async Task<BusinessResult<T>> SaveAsync<T>(BusinessOperation operation, Guid actorId, string fingerprint,
-        Func<StaffActor, DateTimeOffset, CancellationToken, Task<BusinessResult<T>>> apply, CancellationToken ct)
+    private async Task<BusinessResult<T>> SaveAsync<T>(BusinessOperation operation, BusinessAction definition, Guid actorId,
+        string fingerprint, Func<BusinessTransaction, CancellationToken, Task<BusinessResult<T>>> apply, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
         // Revalidation shares the account lock used by status and grant changes.
@@ -72,7 +97,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         {
             return BusinessResult<T>.Reject(BusinessFailure.Denied(AccessDecision.Unauthenticated));
         }
-        var permission = CheckAccess(actor, operation);
+        var permission = definition.Check(actor);
         if (permission != AccessDecision.Allowed)
         {
             return BusinessResult<T>.Reject(BusinessFailure.Denied(permission));
@@ -98,23 +123,25 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
             }
 
             var committed = receipt.ResultMetadata is { } stored && receipt.CommittedAt.HasValue
-                ? JsonSerializer.Deserialize<BusinessOutcome<T>>(stored, Json)
+                ? JsonSerializer.Deserialize<BusinessOutcome<T>>(stored, ReceiptMetadata.Json)
                 : null;
             return committed is null
                 ? BusinessResult<T>.Reject(BusinessFailure.Unavailable)
                 : new BusinessResult<T>(committed, null, null, Replayed: true);
         }
 
-        var result = await apply(actor, now, ct);
-        if (result.Failure is not null)
+        var result = await apply(new BusinessTransaction(claim, actor, now), ct);
+        if (result.Failure is not null || result.RecomputeResources)
         {
             return result;
         }
-        if (result.Outcome is not { } outcome || result.Audit is not { } audit || audit.TargetId != outcome.TargetId)
+        if (result.Outcome is not { } outcome || result.Audit is not { } audit || audit.TargetId != outcome.TargetId
+            || audit.TargetId == Guid.Empty || audit.TargetType != definition.TargetType)
         {
             throw new InvalidOperationException("A business command must declare its outcome and audit evidence.");
         }
 
+        OperationReference[] references = [new(audit.TargetType, audit.TargetId), .. audit.RelatedReferences ?? []];
         db.AuditEvents.Add(new AuditEvent
         {
             ActorId = actor.UserId,
@@ -126,12 +153,12 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
             RecordedAt = now,
             Reason = audit.Reason,
             CorrelationId = Guid.TryParseExact(Activity.Current?.TraceId.ToHexString(), "N", out var trace) ? trace : null,
-            BeforeData = audit.Before is null ? null : JsonSerializer.Serialize(audit.Before, Json),
-            AfterData = JsonSerializer.Serialize(audit.After, Json),
-            RelatedRefs = JsonSerializer.Serialize(new[] { new { type = audit.TargetType, id = audit.TargetId } }, Json)
+            BeforeData = audit.Before is null ? null : JsonSerializer.Serialize(audit.Before, ReceiptMetadata.Json),
+            AfterData = JsonSerializer.Serialize(audit.After, ReceiptMetadata.Json),
+            RelatedRefs = JsonSerializer.Serialize(references, ReceiptMetadata.Json)
         });
         await db.SaveChangesAsync(ct);
-        var metadata = JsonSerializer.Serialize(outcome, Json);
+        var metadata = ReceiptMetadata.Write(outcome, references);
         var observed = clock.GetUtcNow();
         var completedAt = observed < now ? now : observed;
         var completed = await db.Database.ExecuteSqlInterpolatedAsync($"""
@@ -147,16 +174,18 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         return result;
     }
 
-    private static AccessDecision CheckAccess(StaffActor? actor, BusinessOperation operation)
+    private static PostgresException? PostgresError(Exception error)
     {
-        var decision = StaffAuthorization.Check(actor, [operation.Permission]);
-        return decision == AccessDecision.Allowed && operation.RequiresStandardMaterialScope &&
-            InventoryReadVisibility.Materials(actor) != InventoryReadScope.Standard
-            ? AccessDecision.Forbidden : decision;
+        // The provider can wrap a transient database error outside DbUpdateException.
+        for (Exception? cause = error; cause is not null; cause = cause.InnerException)
+        {
+            if (cause is PostgresException postgres)
+            {
+                return postgres;
+            }
+        }
+        return null;
     }
-
-    private static PostgresException? PostgresError(Exception error) =>
-        error as PostgresException ?? (error as DbUpdateException)?.InnerException as PostgresException;
 
     private static string? DuplicateField(string? constraint) => constraint switch
     {

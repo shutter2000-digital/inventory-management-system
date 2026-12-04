@@ -4,11 +4,12 @@ using Inventory.Application.Authorization;
 using Inventory.Application.Catalogue;
 using Inventory.Domain.Catalogue;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Stock;
 using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Infrastructure.Catalogue;
 
-internal sealed class CatalogueRepository(InventoryDbContext db) : ICatalogueReader, ICatalogueWriter
+internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStockLocks locks) : ICatalogueReader, ICatalogueWriter
 {
     private IQueryable<MaterialRow> MaterialRows =>
         from material in db.Materials.AsNoTracking()
@@ -133,15 +134,11 @@ internal sealed class CatalogueRepository(InventoryDbContext db) : ICatalogueRea
     public void Add(MaterialCategory category) => db.MaterialCategories.Add(category);
     public void Add(UnitOfMeasure unit) => db.UnitsOfMeasure.Add(unit);
 
-    public Task<StockPosition?> LockPositionAsync(Guid materialId, CancellationToken ct) =>
-        db.StockPositions.FromSqlInterpolated($"""
-            SELECT * FROM ims.stock_positions WHERE material_id = {materialId} FOR NO KEY UPDATE
-            """).SingleOrDefaultAsync(ct);
+    public async Task<StockPosition?> LockPositionAsync(Guid materialId, CancellationToken ct) =>
+        (await locks.PositionsAsync([materialId], ct)).SingleOrDefault();
 
-    public Task<Material?> LockMaterialAsync(Guid id, CancellationToken ct) =>
-        db.Materials.FromSqlInterpolated($"""
-            SELECT * FROM ims.materials WHERE id = {id} FOR NO KEY UPDATE
-            """).SingleOrDefaultAsync(ct);
+    public async Task<Material?> LockMaterialAsync(Guid id, CancellationToken ct) =>
+        (await locks.MaterialsAsync([id], ct)).SingleOrDefault();
 
     public Task<MaterialCategory?> LockCategoryAsync(Guid id, CancellationToken ct) =>
         db.MaterialCategories.FromSqlInterpolated($"""
@@ -168,8 +165,7 @@ internal sealed class CatalogueRepository(InventoryDbContext db) : ICatalogueRea
 
     public Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<bool>("""
-            SELECT (to_regclass('ims.stock_movements') IS NOT NULL OR to_regclass('ims.stock_postings') IS NOT NULL
-                OR to_regclass('ims.job_requirements') IS NOT NULL OR to_regclass('ims.reservations') IS NOT NULL
+            SELECT (to_regclass('ims.job_requirements') IS NOT NULL OR to_regclass('ims.reservations') IS NOT NULL
                 OR to_regclass('ims.reservation_events') IS NOT NULL OR to_regclass('ims.stock_counts') IS NOT NULL
                 OR to_regclass('ims.opening_batches') IS NOT NULL OR to_regclass('ims.opening_lines') IS NOT NULL
                 OR to_regclass('ims.adjustment_requests') IS NOT NULL OR to_regclass('ims.issue_dispositions') IS NOT NULL

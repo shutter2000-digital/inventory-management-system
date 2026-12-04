@@ -1299,6 +1299,132 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Infrastructure.Stock.StockMovement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BaseUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_unit_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<int>("LineNumber")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_no");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("NonJobPurpose")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("non_job_purpose");
+
+                    b.Property<long>("PositionPhysicalVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("position_physical_version");
+
+                    b.Property<Guid>("PostingId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("posting_id");
+
+                    b.Property<decimal>("QuantityDelta")
+                        .HasColumnType("numeric")
+                        .HasColumnName("quantity_delta");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_movements");
+
+                    b.HasIndex("PostingId", "LineNumber")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stock_movements_posting_line");
+
+                    b.HasIndex("MaterialId", "PositionPhysicalVersion", "LineNumber")
+                        .HasDatabaseName("ix_stock_movements_history");
+
+                    b.ToTable("stock_movements", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_movements_purpose", "(kind = 'issue' AND coalesce(btrim(non_job_purpose), '') <> '') OR (kind <> 'issue' AND non_job_purpose IS NULL)");
+
+                            t.HasCheckConstraint("ck_stock_movements_quantity", "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND ((kind = 'receipt' AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
+
+                            t.HasCheckConstraint("ck_stock_movements_revisions", "line_no > 0 AND position_physical_version > 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Stock.StockPosting", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("DeliveryReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("delivery_reference");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_date");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OperationReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_receipt_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_postings");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("OperationReceiptId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stock_postings_receipt");
+
+                    b.HasIndex("EffectiveDate", "Id")
+                        .HasDatabaseName("ix_stock_postings_effective_date");
+
+                    b.HasIndex("RecordedAt", "Id")
+                        .HasDatabaseName("ix_stock_postings_recorded_at");
+
+                    b.ToTable("stock_postings", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
+
+                            t.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste')");
+
+                            t.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR coalesce(btrim(reason), '') <> ''");
+
+                            t.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Transactions.AuditEvent", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1674,6 +1800,40 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_identity_sessions_users");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Stock.StockMovement", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalogue.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_movements_material");
+
+                    b.HasOne("Inventory.Infrastructure.Stock.StockPosting", null)
+                        .WithMany()
+                        .HasForeignKey("PostingId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_movements_posting");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Stock.StockPosting", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_postings_actor");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Infrastructure.Stock.StockPosting", "OperationReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_postings_receipt");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Transactions.AuditEvent", b =>

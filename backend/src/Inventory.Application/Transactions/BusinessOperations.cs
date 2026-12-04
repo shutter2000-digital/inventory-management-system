@@ -20,24 +20,39 @@ public sealed record BusinessFailure(int Status, string Code, string Title, stri
     };
 }
 
-public sealed record BusinessAudit(string TargetType, Guid TargetId, object? Before, object After, string? Reason = null);
+public sealed record OperationReference(string Type, Guid Id);
+
+public sealed record BusinessAudit(string TargetType, Guid TargetId, object? Before, object After, string? Reason = null,
+    IReadOnlyList<OperationReference>? RelatedReferences = null);
 
 public sealed record BusinessOutcome<T>(int Status, string? Location, T Body, Guid TargetId);
 
-public sealed record BusinessResult<T>(BusinessOutcome<T>? Outcome, BusinessFailure? Failure, BusinessAudit? Audit, bool Replayed = false)
+public sealed record BusinessResult<T>(BusinessOutcome<T>? Outcome, BusinessFailure? Failure, BusinessAudit? Audit,
+    bool Replayed = false, bool RecomputeResources = false)
 {
     public static BusinessResult<T> Reject(BusinessFailure error) => new(null, error, null);
 
     public static BusinessResult<T> Change(T body, BusinessAudit audit, string? location = null) =>
         new(new BusinessOutcome<T>(location is null ? 200 : 201, location, body, audit.TargetId), null, audit);
+
+    public static BusinessResult<T> ResourcesChanged() => new(null, null, null, RecomputeResources: true);
 }
 
-public sealed record BusinessOperation(Guid Key, string Action, Guid? TargetId, string Permission,
-    bool RequiresStandardMaterialScope = false);
+public sealed record BusinessOperation(Guid Key, string Action, Guid? TargetId = null);
+
+public sealed record BusinessTransaction(Guid ReceiptId, StaffActor Actor, DateTimeOffset RecordedAt);
 
 public interface IBusinessOperations
 {
     Task<BusinessResult<T>> ExecuteAsync<T>(BusinessOperation operation, object normalizedPayload,
-        Func<StaffActor, DateTimeOffset, CancellationToken, Task<BusinessResult<T>>> apply,
+        Func<BusinessTransaction, CancellationToken, Task<BusinessResult<T>>> apply,
         CancellationToken cancellationToken);
+}
+
+public sealed record CommittedOperation(Guid OperationId, string Operation, DateTimeOffset CommittedAt,
+    IReadOnlyList<OperationReference> ResultReferences);
+
+public interface IOperationRecovery
+{
+    Task<CommittedOperation?> FindAsync(Guid clientOperationId, CancellationToken cancellationToken);
 }

@@ -12,6 +12,7 @@ namespace Inventory.Api.Auth;
 public static class PermissionPolicies
 {
     internal const string SelfService = "staff.self-service";
+    internal const string OperationRecovery = "staff.operation-recovery";
     internal const string Prefix = "permission:";
 
     public static string For(string permission) => Prefix + permission;
@@ -35,7 +36,8 @@ public static class PermissionPolicies
         services.AddAuthorizationBuilder()
             .SetDefaultPolicy(unspecified)
             .SetFallbackPolicy(unspecified)
-            .AddPolicy(SelfService, policy => policy.RequireAuthenticatedUser().AddRequirements(new StaffSelfService()));
+            .AddPolicy(SelfService, policy => policy.RequireAuthenticatedUser().AddRequirements(new StaffSelfService()))
+            .AddPolicy(OperationRecovery, policy => policy.RequireAuthenticatedUser().AddRequirements(new StaffOperationRecovery()));
         services.AddSingleton<IAuthorizationPolicyProvider, StaffPermissionPolicyProvider>();
         services.AddScoped<IAuthorizationHandler, StaffPolicyHandler>();
         services.AddSingleton<IAuthorizationMiddlewareResultHandler, StaffAuthorizationResultHandler>();
@@ -71,6 +73,7 @@ public sealed record ResourceVisibility(bool IsVisible);
 internal sealed record PermissionRequirement(ImmutableArray<string> Permissions, bool Any) : IAuthorizationRequirement;
 internal sealed class ExplicitPolicyRequired : IAuthorizationRequirement;
 internal sealed class StaffSelfService : IAuthorizationRequirement;
+internal sealed class StaffOperationRecovery : IAuthorizationRequirement;
 
 internal sealed class StaffPermissionPolicyProvider(IOptions<AuthorizationOptions> options)
     : DefaultAuthorizationPolicyProvider(options)
@@ -97,6 +100,7 @@ internal sealed class StaffPolicyHandler(StaffAuthorization authorization) : IAu
                         && StaffAuthorization.Check(authorization.Actor, permissions.Permissions, permissions.Any) == AccessDecision.Allowed:
                 case StaffSelfService when authorization.Actor is not null
                     && http?.GetEndpoint()?.Metadata.GetMetadata<AllowInitialPasswordChange>() is not null:
+                case StaffOperationRecovery when authorization.Actor is { MustChangePassword: false }:
                 case ExplicitPolicyRequired when http is not null && http.GetEndpoint() is null:
                     // Unmatched routes can still return a conventional 404.
                     context.Succeed(requirement);
@@ -117,7 +121,7 @@ internal sealed class StaffAuthorizationResultHandler : IAuthorizationMiddleware
     {
         var permissions = policy.Requirements.OfType<PermissionRequirement>();
         if (result.Succeeded && context.GetEndpoint() is not null
-            && !policy.Requirements.Any(requirement => requirement is PermissionRequirement or StaffSelfService))
+            && !policy.Requirements.Any(requirement => requirement is PermissionRequirement or StaffSelfService or StaffOperationRecovery))
         {
             // An authenticated-only or role-based policy is insufficient for business endpoints.
             await DenyAsync(context);

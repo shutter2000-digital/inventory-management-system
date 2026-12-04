@@ -38,13 +38,12 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
 
         var payload = new MaterialSettings(input.CategoryId, input.BaseUnitId, (short)input.QuantityPrecision,
             input.LowStockThreshold, string.IsNullOrWhiteSpace(input.Notes) ? null : input.Notes.Trim());
-        var operation = new BusinessOperation(key, id is null ? CreateMaterial : UpdateMaterial, id,
-            id is null ? PermissionKeys.MaterialsCreate : PermissionKeys.MaterialsUpdate,
-            RequiresStandardMaterialScope: true);
+        var operation = new BusinessOperation(key, id is null ? CreateMaterial : UpdateMaterial, id);
 
         return operations.ExecuteAsync(operation, new { code = code.Display, name = name.Display, payload, expectedVersion },
-            async (actor, now, token) =>
+            async (transaction, token) =>
             {
+                var (_, actor, now) = transaction;
                 Material? material = null;
                 StockPosition? position = null;
                 if (id is Guid materialId)
@@ -99,7 +98,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
     }
 
     public Task<BusinessResult<MaterialView>> ArchiveMaterialAsync(Guid key, Guid id, ArchiveInput input, CancellationToken ct) =>
-        ArchiveEntryAsync(new BusinessOperation(key, ArchiveMaterial, id, PermissionKeys.MaterialsArchive, true), input,
+        ArchiveEntryAsync(new BusinessOperation(key, ArchiveMaterial, id), input,
             async (actor, now, reason, token) =>
             {
                 var position = await store.LockPositionAsync(id, token);
@@ -140,10 +139,11 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
             return Task.FromResult(BusinessResult<CategoryView>.Reject(invalid));
         }
 
-        var operation = new BusinessOperation(key, id is null ? CreateCategory : UpdateCategory, id, PermissionKeys.CatalogueConfigure);
+        var operation = new BusinessOperation(key, id is null ? CreateCategory : UpdateCategory, id);
         return operations.ExecuteAsync(operation, new { code = code.Display, name = name.Display, expectedVersion },
-            async (actor, now, token) =>
+            async (transaction, token) =>
             {
+                var (_, actor, now) = transaction;
                 if (id is not Guid categoryId)
                 {
                     var created = new MaterialCategory(Guid.NewGuid(), code, name, actor.UserId, now);
@@ -163,7 +163,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
     }
 
     public Task<BusinessResult<CategoryView>> ArchiveCategoryAsync(Guid key, Guid id, ArchiveInput input, CancellationToken ct) =>
-        ArchiveEntryAsync(new BusinessOperation(key, ArchiveCategory, id, PermissionKeys.CatalogueConfigure), input,
+        ArchiveEntryAsync(new BusinessOperation(key, ArchiveCategory, id), input,
             async (actor, now, reason, token) =>
             {
                 var category = await store.LockCategoryAsync(id, token);
@@ -203,10 +203,11 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
         }
 
         var precision = (short)input.Precision;
-        var operation = new BusinessOperation(key, id is null ? CreateUnit : UpdateUnit, id, PermissionKeys.CatalogueConfigure);
+        var operation = new BusinessOperation(key, id is null ? CreateUnit : UpdateUnit, id);
         return operations.ExecuteAsync(operation, new { code = code.Display, name = name.Display, symbol = symbol.Display, precision, expectedVersion },
-            async (actor, now, token) =>
+            async (transaction, token) =>
             {
+                var (_, actor, now) = transaction;
                 if (id is not Guid unitId)
                 {
                     var created = new UnitOfMeasure(Guid.NewGuid(), code, name, symbol, precision, actor.UserId, now);
@@ -236,7 +237,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
     }
 
     public Task<BusinessResult<UnitView>> ArchiveUnitAsync(Guid key, Guid id, ArchiveInput input, CancellationToken ct) =>
-        ArchiveEntryAsync(new BusinessOperation(key, ArchiveUnit, id, PermissionKeys.CatalogueConfigure), input,
+        ArchiveEntryAsync(new BusinessOperation(key, ArchiveUnit, id), input,
             async (actor, now, reason, token) =>
             {
                 var unit = await store.LockUnitAsync(id, token);
@@ -263,7 +264,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
 
         var reason = input.Reason.Trim();
         return operations.ExecuteAsync(operation, new { input.ExpectedVersion, reason },
-            (actor, now, token) => apply(actor, now, reason, token), ct);
+            (transaction, token) => apply(transaction.Actor, transaction.RecordedAt, reason, token), ct);
     }
 
     private async Task<Dictionary<Guid, UnitOfMeasure>> LockUnitsAsync(Guid? previous, Guid next, CancellationToken ct)

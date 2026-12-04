@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
+using Inventory.Api.Transactions;
 using Inventory.Application.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
@@ -142,6 +143,10 @@ public static class ApiOpenApi
             schema.Type = JsonSchemaType.String;
             schema.Pattern = RevisionString.Pattern;
             schema.Description = "Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.";
+        }
+        else if (type == typeof(OperationStatusResponse) && schema.Properties?["status"] is OpenApiSchema operationStatus)
+        {
+            operationStatus.Enum = [JsonValue.Create("committed")];
         }
         else if (type == typeof(SessionDto))
         {
