@@ -18,6 +18,11 @@ export const zApiProblemDetails = z.object({
     type: z.string()
 });
 
+export const zCategoryCreateRequest = z.object({
+    code: z.string().min(1).max(64),
+    name: z.string().min(1).max(200)
+});
+
 export const zChangePasswordRequest = z.object({
     currentPassword: z.string().min(1).max(1024),
     newPassword: z.string().min(1).max(1024)
@@ -26,6 +31,11 @@ export const zChangePasswordRequest = z.object({
 export const zCsrfResponse = z.object({
     requestToken: z.string().min(1)
 });
+
+/**
+ * Exact signed decimal with at most 12 integer and six fractional digits.
+ */
+export const zDecimalString = z.string().regex(/^-?(0|[1-9][0-9]{0,11})([.][0-9]{1,6})?$/);
 
 export const zHealthResponse = z.object({
     status: z.string()
@@ -36,8 +46,68 @@ export const zLoginRequest = z.object({
     username: z.string().min(1).max(256)
 });
 
+export const zMaterialCreateRequest = z.object({
+    baseUnitId: z.uuid(),
+    categoryId: z.uuid(),
+    code: z.string().min(1).max(64),
+    lowStockThreshold: z.string().regex(/^-?(0|[1-9][0-9]{0,11})([.][0-9]{1,6})?$/).optional(),
+    name: z.string().min(1).max(200),
+    notes: z.string().min(0).max(1000).nullish(),
+    quantityPrecision: z.int().gte(0).lte(6)
+});
+
+export const zOperationalMaterialLookup = z.object({
+    code: z.string(),
+    name: z.string(),
+    unit: z.string()
+});
+
 export const zPasswordChangeResponse = z.object({
     requiresSignIn: z.boolean()
+});
+
+/**
+ * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+ */
+export const zRevisionString = z.string().regex(/^(0|[1-9][0-9]{0,18})$/);
+
+export const zCatalogueArchiveRequest = z.object({
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(1000)
+});
+
+export const zCategoryUpdateRequest = z.object({
+    code: z.string().min(1).max(64),
+    expectedVersion: zRevisionString,
+    name: z.string().min(1).max(200)
+});
+
+export const zMaterialCategoryDto = z.object({
+    active: z.boolean(),
+    code: z.string(),
+    createdAt: z.iso.datetime(),
+    id: z.uuid(),
+    name: z.string(),
+    updatedAt: z.iso.datetime(),
+    version: zRevisionString
+});
+
+export const zMaterialUpdateRequest = z.object({
+    baseUnitId: z.uuid(),
+    categoryId: z.uuid(),
+    code: z.string().min(1).max(64),
+    expectedVersion: zRevisionString,
+    lowStockThreshold: zDecimalString.nullable(),
+    name: z.string().min(1).max(200),
+    notes: z.string().min(0).max(1000).nullable(),
+    quantityPrecision: z.int().gte(0).lte(6)
+});
+
+export const zPageResponseOfMaterialCategoryDto = z.object({
+    items: z.array(zMaterialCategoryDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
 export const zSessionDto = z.object({
@@ -97,6 +167,71 @@ export const zSessionDto = z.object({
     username: z.string()
 });
 
+export const zUnitCreateRequest = z.object({
+    code: z.string().min(1).max(64),
+    name: z.string().min(1).max(200),
+    precision: z.int().gte(0).lte(6),
+    symbol: z.string().min(1).max(32)
+});
+
+export const zUnitOfMeasureDto = z.object({
+    active: z.boolean(),
+    code: z.string(),
+    createdAt: z.iso.datetime(),
+    id: z.uuid(),
+    name: z.string(),
+    precision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+    symbol: z.string(),
+    updatedAt: z.iso.datetime(),
+    version: zRevisionString
+});
+
+export const zPageResponseOfUnitOfMeasureDto = z.object({
+    items: z.array(zUnitOfMeasureDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zUnitSummaryDto = z.object({
+    id: z.uuid(),
+    name: z.string(),
+    precision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+    symbol: z.string()
+});
+
+export const zMaterialDto = z.object({
+    active: z.boolean(),
+    baseUnitId: z.uuid(),
+    categoryId: z.uuid(),
+    code: z.string(),
+    createdAt: z.iso.datetime(),
+    id: z.uuid(),
+    lowStockThreshold: zDecimalString.nullable(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    openingEstablished: z.boolean(),
+    quantityPrecision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+    unit: zUnitSummaryDto,
+    updatedAt: z.iso.datetime(),
+    version: zRevisionString
+});
+
+export const zPageResponseOfMaterialDto = z.object({
+    items: z.array(zMaterialDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zUnitUpdateRequest = z.object({
+    code: z.string().min(1).max(64),
+    expectedVersion: zRevisionString,
+    name: z.string().min(1).max(200),
+    precision: z.int().gte(0).lte(6),
+    symbol: z.string().min(1).max(32)
+});
+
 export const zChangeStaffPasswordBody = zChangePasswordRequest;
 
 export const zChangeStaffPasswordHeaders = z.object({
@@ -137,6 +272,252 @@ export const zStaffLogoutResponse = z.void();
  * OK
  */
 export const zGetStaffSessionResponse = zSessionDto;
+
+export const zListMaterialCategoriesQuery = z.object({
+    page: z.int().optional().default(1),
+    pageSize: z.int().optional().default(25),
+    search: z.string().max(128).optional(),
+    sort: z.enum(['name', 'code']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    active: z.boolean().optional()
+});
+
+/**
+ * The server selects the full or restricted page based on the current account scope.
+ */
+export const zListMaterialCategoriesResponse = z.union([
+    zPageResponseOfMaterialCategoryDto,
+    z.object({
+        items: z.array(z.object({
+            code: z.string(),
+            name: z.string()
+        })),
+        page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+        pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+        totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+    })
+]);
+
+export const zCreateMaterialCategoryBody = zCategoryCreateRequest;
+
+export const zCreateMaterialCategoryHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateMaterialCategoryResponse = zMaterialCategoryDto;
+
+export const zGetMaterialCategoryPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetMaterialCategoryResponse = zMaterialCategoryDto;
+
+export const zUpdateMaterialCategoryBody = zCategoryUpdateRequest;
+
+export const zUpdateMaterialCategoryHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zUpdateMaterialCategoryPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zUpdateMaterialCategoryResponse = zMaterialCategoryDto;
+
+export const zArchiveMaterialCategoryBody = zCatalogueArchiveRequest;
+
+export const zArchiveMaterialCategoryHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zArchiveMaterialCategoryPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zArchiveMaterialCategoryResponse = zMaterialCategoryDto;
+
+export const zListMaterialsQuery = z.object({
+    page: z.int().optional().default(1),
+    pageSize: z.int().optional().default(25),
+    search: z.string().max(128).optional(),
+    sort: z.enum(['name', 'code']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    active: z.boolean().optional(),
+    categoryId: z.uuid().optional(),
+    openingStatus: z.enum(['pending', 'established']).optional()
+});
+
+/**
+ * The server selects the full or restricted page based on the current account scope.
+ */
+export const zListMaterialsResponse = z.union([
+    zPageResponseOfMaterialDto,
+    z.object({
+        items: z.array(z.object({
+            code: z.string(),
+            name: z.string(),
+            unit: z.string()
+        })),
+        page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+        pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+        totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+    })
+]);
+
+export const zCreateMaterialBody = zMaterialCreateRequest;
+
+export const zCreateMaterialHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateMaterialResponse = zMaterialDto;
+
+export const zLookupMaterialByCodeQuery = z.object({
+    code: z.string().max(64)
+});
+
+/**
+ * OK
+ */
+export const zLookupMaterialByCodeResponse = zOperationalMaterialLookup;
+
+export const zGetMaterialPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetMaterialResponse = zMaterialDto;
+
+export const zUpdateMaterialBody = zMaterialUpdateRequest;
+
+export const zUpdateMaterialHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zUpdateMaterialPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zUpdateMaterialResponse = zMaterialDto;
+
+export const zArchiveMaterialBody = zCatalogueArchiveRequest;
+
+export const zArchiveMaterialHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zArchiveMaterialPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zArchiveMaterialResponse = zMaterialDto;
+
+export const zListUnitsOfMeasureQuery = z.object({
+    page: z.int().optional().default(1),
+    pageSize: z.int().optional().default(25),
+    search: z.string().max(128).optional(),
+    sort: z.enum(['name', 'code']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    active: z.boolean().optional()
+});
+
+/**
+ * The server selects the full or restricted page based on the current account scope.
+ */
+export const zListUnitsOfMeasureResponse = z.union([
+    zPageResponseOfUnitOfMeasureDto,
+    z.object({
+        items: z.array(z.object({
+            name: z.string(),
+            symbol: z.string()
+        })),
+        page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+        pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+        totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+    })
+]);
+
+export const zCreateUnitOfMeasureBody = zUnitCreateRequest;
+
+export const zCreateUnitOfMeasureHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateUnitOfMeasureResponse = zUnitOfMeasureDto;
+
+export const zGetUnitOfMeasurePath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetUnitOfMeasureResponse = zUnitOfMeasureDto;
+
+export const zUpdateUnitOfMeasureBody = zUnitUpdateRequest;
+
+export const zUpdateUnitOfMeasureHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zUpdateUnitOfMeasurePath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zUpdateUnitOfMeasureResponse = zUnitOfMeasureDto;
+
+export const zArchiveUnitOfMeasureBody = zCatalogueArchiveRequest;
+
+export const zArchiveUnitOfMeasureHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zArchiveUnitOfMeasurePath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zArchiveUnitOfMeasureResponse = zUnitOfMeasureDto;
 
 /**
  * OK
