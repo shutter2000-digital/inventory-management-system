@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
+using Inventory.Api.Opening;
 using Inventory.Api.Transactions;
 using Inventory.Application.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -147,6 +148,11 @@ public static class ApiOpenApi
         else if (type == typeof(OperationStatusResponse) && schema.Properties?["status"] is OpenApiSchema operationStatus)
         {
             operationStatus.Enum = [JsonValue.Create("committed")];
+        }
+        else if ((type == typeof(OpeningBatchSummaryDto) || type == typeof(OpeningBatchDto))
+            && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = OpeningEndpoints.StatusSchema();
         }
         else if (type == typeof(SessionDto))
         {

@@ -56,5 +56,7 @@ public interface ICatalogueWriter
     Task<bool> HasActiveUnitReferencesAsync(Guid id, CancellationToken ct);
     Task<bool> HasUnitPrecisionConflictAsync(Guid id, short precision, CancellationToken ct);
     Task<bool> HasRecordedUnitUseAsync(Guid id, CancellationToken ct);
+    Task<bool> HasOpeningHistoryAsync(Guid id, CancellationToken ct);
+    Task<bool> HasUnresolvedOpeningAsync(Guid id, CancellationToken ct);
     Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct);
 }

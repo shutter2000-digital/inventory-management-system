@@ -127,7 +127,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
                 : null;
             return committed is null
                 ? BusinessResult<T>.Reject(BusinessFailure.Unavailable)
-                : new BusinessResult<T>(committed, null, null, Replayed: true);
+                : new BusinessResult<T>(committed, null, null, Replayed: true, CommittedAt: receipt.CommittedAt);
         }
 
         var result = await apply(new BusinessTransaction(claim, actor, now), ct);
@@ -171,7 +171,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
             throw new InvalidOperationException("Could not complete the operation receipt.");
         }
         await transaction.CommitAsync(ct);
-        return result;
+        return result with { CommittedAt = completedAt };
     }
 
     private static PostgresException? PostgresError(Exception error)

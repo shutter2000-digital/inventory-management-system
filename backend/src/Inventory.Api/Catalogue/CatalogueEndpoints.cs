@@ -1,11 +1,9 @@
-using System.Text.Json;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
 using Inventory.Application.Authorization;
 using Inventory.Application.Catalogue;
 using Inventory.Application.Transactions;
 using Inventory.Domain.Catalogue;
-using Microsoft.AspNetCore.Http.Features;
 
 namespace Inventory.Api.Catalogue;
 
@@ -150,24 +148,11 @@ internal static class CatalogueEndpoints
         var created = path.Length == 0;
         group.MapMethods(path, [method], async (HttpContext http, CatalogueCommands commands, CancellationToken ct) =>
             {
-                var id = Guid.Empty;
-                if (!created && !TryUuid(http.Request.RouteValues["id"] as string, out id)) return InvalidId();
-                var keys = http.Request.Headers[IdempotentOperationContract.KeyHeader];
-                if (keys.Count == 0)
-                    return ApiProblems.Create(400, ApiErrorCodes.OperationKeyRequired, "Supply an Idempotency-Key header.");
-                if (keys.Count != 1 || !TryUuid(keys[0], out var key))
-                    return ApiProblems.Create(400, ApiErrorCodes.InvalidOperationKey, "Supply one nonempty operation UUID.");
-                var (request, failure) = await ReadRequestAsync<TRequest>(http, ct);
+                var (id, key, request, failure) =
+                    await BusinessMutationTransport.ReadAsync<TRequest>(http, created, 24_576, "catalogue", ct);
                 if (failure is not null) return failure;
                 var result = await execute(commands, key, id, request!, ct);
-                if (result.Failure is { } error)
-                {
-                    return ApiProblems.Create(error.Status, error.Code, error.Title,
-                        errors: error.Field is null ? null : [new ApiFieldError(error.Field, error.Code, error.Title)]);
-                }
-                var outcome = result.Outcome!;
-                if (result.Replayed) http.Response.Headers[IdempotentOperationContract.ReplayHeader] = "true";
-                return outcome.Status == 201 ? Results.Created(outcome.Location!, project(outcome.Body)) : Results.Ok(project(outcome.Body));
+                return BusinessMutationTransport.Write(http, result, project);
             })
             .WithName(operation).RequirePermissions(permission)
             .WithMetadata(new IdempotentOperationContract())
@@ -176,41 +161,7 @@ internal static class CatalogueEndpoints
             .DescribeCatalogueMutation(created);
     }
 
-    private const int MaximumRequestBytes = 24_576;
+    internal static bool TryUuid(string? text, out Guid id) => BusinessMutationTransport.TryUuid(text, out id);
 
-    private static async Task<(T? Value, IResult? Failure)> ReadRequestAsync<T>(HttpContext http, CancellationToken ct)
-    {
-        if (!http.Request.HasJsonContentType())
-            return (default, ApiProblems.Create(415, "request.unsupportedMediaType", "Send a JSON request body."));
-        if (http.Request.ContentLength > MaximumRequestBytes)
-            return (default, ApiProblems.Create(413, "request.tooLarge", "The catalogue request is too large."));
-        if (http.Features.Get<IHttpMaxRequestBodySizeFeature>() is { IsReadOnly: false } limit
-            && (limit.MaxRequestBodySize is null || limit.MaxRequestBodySize > MaximumRequestBytes))
-        {
-            limit.MaxRequestBodySize = MaximumRequestBytes;
-        }
-        try
-        {
-            var json = await http.Request.ReadFromJsonAsync<T>(ct);
-            if (json is not null) return (json, null);
-        }
-        catch (JsonException)
-        {
-            // Treat malformed bodies and unknown fields like all other invalid request shapes.
-        }
-        catch (BadHttpRequestException error) when (error.StatusCode == 413)
-        {
-            return (default, ApiProblems.Create(413, "request.tooLarge", "The catalogue request is too large."));
-        }
-        return (default, ApiProblems.InvalidRequest(new ApiFieldError("body", ApiErrorCodes.InvalidRequest, "Supply the documented catalogue fields.")));
-    }
-
-    internal static bool TryUuid(string? text, out Guid id)
-    {
-        id = Guid.Empty;
-        return text?.Length == 36 && Guid.TryParseExact(text, "D", out id) && id != Guid.Empty;
-    }
-
-    private static IResult InvalidId() =>
-        ApiProblems.InvalidRequest(new ApiFieldError("id", ApiErrorCodes.InvalidRequest, "Supply a nonempty resource UUID."));
+    private static IResult InvalidId() => BusinessMutationTransport.InvalidId();
 }

@@ -1,8 +1,11 @@
 using Inventory.Application.Stock;
 using Inventory.Application.Authorization;
+using Inventory.Application.Opening;
 using Inventory.Application.Transactions;
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Opening;
 using Inventory.Domain.Stock;
+using Inventory.Infrastructure.Opening;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -138,6 +141,93 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         staged = true;
 
         return new StockStageResult(new StagedPosting(posting.Id, posting.EffectiveDate, movements.Select(row => row.Id).ToArray(),
+            resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
+    }
+
+    public OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines)
+    {
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
+        {
+            throw new InvalidOperationException("An opening requires one complete stock lock set in the active transaction.");
+        }
+        if (approved.Status != OpeningStatus.Posted || approved.DecisionOperationId != transaction.ReceiptId
+            || approved.DecidedBy != transaction.Actor.UserId || approved.DecidedAt != transaction.RecordedAt
+            || string.IsNullOrWhiteSpace(approved.SignOffReference) || lines.Count == 0
+            || lines.Any(line => line.BatchId != approved.Id)
+            || !resources.Plan.Matches(new StockLockPlan(lines.Select(line => line.MaterialId))))
+        {
+            throw new InvalidOperationException("An opening requires its approved batch and exactly its locked materials.");
+        }
+
+        var access = IndependentApproval.Check(transaction.Actor, ApprovalKind.Opening, approved.PreparedBy);
+        if (access != AccessDecision.Allowed) return new OpeningStageResult(Failure: BusinessFailure.Denied(access));
+        var transitions = new Dictionary<Guid, StockTransition>();
+        foreach (var line in lines)
+        {
+            var row = resources.Rows[line.MaterialId];
+            if (!row.Material.IsActive || row.Material.BaseUnitId != line.BaseUnitId)
+                return new OpeningStageResult(Failure: BusinessFailure.Invalid("lines", "Use active materials and their current base units."));
+            var failure = row.Position.State.PlanOpening(line.Quantity, row.Material.AllowedDecimalPlaces, out var transition);
+            if (failure != StockFailure.None)
+            {
+                return new OpeningStageResult(Failure: failure == StockFailure.OpeningAlreadyEstablished
+                    ? OpeningCommands.AlreadyEstablished : MapFailure(failure));
+            }
+            if (!transitions.TryAdd(line.MaterialId, transition!))
+                return new OpeningStageResult(Failure: BusinessFailure.Invalid("lines", "Use each material only once per opening batch."));
+        }
+
+        var effectiveDate = StockBusinessDate.At(transaction.RecordedAt);
+        var postingId = lines.Any(line => line.Quantity > 0) ? Guid.NewGuid() : (Guid?)null;
+        if (postingId is Guid id)
+        {
+            db.StockPostings.Add(new StockPosting
+            {
+                Id = id,
+                OperationReceiptId = transaction.ReceiptId,
+                ActorId = transaction.Actor.UserId,
+                Kind = "opening",
+                EffectiveDate = effectiveDate,
+                RecordedAt = transaction.RecordedAt,
+                Reason = approved.DecisionReason,
+                OpeningBatchId = approved.Id
+            });
+        }
+
+        List<OpeningMovement> movements = [];
+        foreach (var line in lines)
+        {
+            var transition = transitions[line.MaterialId];
+            var movementId = line.Quantity > 0 ? Guid.NewGuid() : (Guid?)null;
+            if (movementId is Guid movement)
+            {
+                db.StockMovements.Add(new StockMovement
+                {
+                    Id = movement,
+                    PostingId = postingId!.Value,
+                    LineNumber = line.LineNumber,
+                    MaterialId = line.MaterialId,
+                    BaseUnitId = line.BaseUnitId,
+                    Kind = "opening",
+                    QuantityDelta = line.Quantity,
+                    PositionPhysicalVersion = transition.After.PhysicalVersion,
+                    OpeningLineId = line.Id
+                });
+                movements.Add(new OpeningMovement(line.Id, movement));
+            }
+
+            db.OpeningEstablishments.Add(new OpeningEstablishment
+            {
+                MaterialId = line.MaterialId,
+                OpeningLineId = line.Id,
+                OperationReceiptId = transaction.ReceiptId,
+                OpeningMovementId = movementId,
+                EstablishedAt = transaction.RecordedAt
+            });
+            resources.Rows[line.MaterialId].Position.ApplyOpening(transition, transaction.RecordedAt);
+        }
+        staged = true;
+        return new OpeningStageResult(new StagedOpening(postingId, effectiveDate, movements,
             resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
     }
 
