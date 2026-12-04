@@ -110,6 +110,127 @@ export type MaterialUpdateRequest = {
     quantityPrecision: number;
 };
 
+export type OpeningApproveRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
+    signOffReference: string;
+};
+
+export type OpeningBalanceDto = {
+    active: boolean;
+    asOf: string;
+    available: DecimalString;
+    categoryName: string;
+    code: string;
+    lowStockStatus: string;
+    lowStockThreshold: null | DecimalString;
+    materialId: string;
+    name: string;
+    onHand: DecimalString;
+    openingEstablished: boolean;
+    physicalVersion: RevisionString;
+    reserved: DecimalString;
+    unit: OpeningBalanceUnitDto;
+    version: RevisionString;
+};
+
+export type OpeningBalanceUnitDto = {
+    precision: number;
+    symbol: string;
+};
+
+export type OpeningBatchDto = {
+    baselineDate: string;
+    decidedAt: null | string;
+    decidedBy: null | string;
+    decisionReason: null | string;
+    id: string;
+    lines: Array<OpeningLineDto>;
+    preparedAt: string;
+    preparedBy: string;
+    signOffReference: null | string;
+    sourceHash: null | string;
+    sourceReference: string;
+    status: 'draft' | 'pending' | 'posted' | 'rejected';
+    submittedAt: null | string;
+    submittedBy: null | string;
+    version: RevisionString;
+};
+
+export type OpeningBatchSummaryDto = {
+    baselineDate: string;
+    decidedAt: null | string;
+    decidedBy: null | string;
+    decisionReason: null | string;
+    id: string;
+    preparedAt: string;
+    preparedBy: string;
+    signOffReference: null | string;
+    sourceHash: null | string;
+    sourceReference: string;
+    status: 'draft' | 'pending' | 'posted' | 'rejected';
+    submittedAt: null | string;
+    submittedBy: null | string;
+    version: RevisionString;
+};
+
+export type OpeningCreateRequest = {
+    baselineDate: string;
+    lines: Array<OpeningLineRequest>;
+    sourceReference: string;
+};
+
+export type OpeningDecisionDto = {
+    batch: OpeningBatchDto;
+    result: null | OpeningPostingDto;
+};
+
+export type OpeningLineDto = {
+    baseUnitId: string;
+    id: string;
+    lineNo: number;
+    materialId: string;
+    openingMovementId: null | string;
+    quantity: DecimalString;
+    sourceRowReference: null | string;
+};
+
+export type OpeningLineRequest = {
+    baseUnitId: string;
+    materialId: string;
+    quantity: DecimalString;
+    sourceRowReference?: null | string;
+};
+
+export type OpeningPostingDto = {
+    affectedJobs: Array<string>;
+    balances: Array<OpeningBalanceDto>;
+    committedAt: string;
+    dispositionIds: Array<string>;
+    effectiveDate: string;
+    movementIds: Array<string>;
+    operationId: string;
+    postingId: null | string;
+    reservationEventIds: Array<string>;
+    resultReferences: Array<OperationReference>;
+};
+
+export type OpeningRejectRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
+};
+
+export type OpeningReplaceRequest = {
+    baselineDate: string;
+    expectedVersion: RevisionString;
+    lines: Array<OpeningLineRequest>;
+    sourceReference: string;
+};
+
+export type OpeningSubmitRequest = {
+    expectedVersion: RevisionString;
+};
+
 export type OperationReference = {
     id: string;
     type: string;
@@ -138,6 +259,13 @@ export type PageResponseOfMaterialCategoryDto = {
 
 export type PageResponseOfMaterialDto = {
     items: Array<MaterialDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfOpeningBatchSummaryDto = {
+    items: Array<OpeningBatchSummaryDto>;
     page: number;
     pageSize: number;
     totalCount: number;
@@ -1103,6 +1231,464 @@ export type ArchiveMaterialResponses = {
 };
 
 export type ArchiveMaterialResponse = ArchiveMaterialResponses[keyof ArchiveMaterialResponses];
+
+export type ListOpeningBatchesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with a bounded offset.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        status?: 'draft' | 'pending' | 'posted' | 'rejected';
+        sort?: 'preparedAt';
+        /**
+         * Defaults to descending on preparation time and UUID.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/opening/batches';
+};
+
+export type ListOpeningBatchesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListOpeningBatchesError = ListOpeningBatchesErrors[keyof ListOpeningBatchesErrors];
+
+export type ListOpeningBatchesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfOpeningBatchSummaryDto;
+};
+
+export type ListOpeningBatchesResponse = ListOpeningBatchesResponses[keyof ListOpeningBatchesResponses];
+
+export type CreateOpeningBatchData = {
+    body: OpeningCreateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/opening/batches';
+};
+
+export type CreateOpeningBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateOpeningBatchError = CreateOpeningBatchErrors[keyof CreateOpeningBatchErrors];
+
+export type CreateOpeningBatchResponses = {
+    /**
+     * Created
+     */
+    201: OpeningBatchDto;
+};
+
+export type CreateOpeningBatchResponse = CreateOpeningBatchResponses[keyof CreateOpeningBatchResponses];
+
+export type GetOpeningBatchData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/opening/batches/{id}';
+};
+
+export type GetOpeningBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetOpeningBatchError = GetOpeningBatchErrors[keyof GetOpeningBatchErrors];
+
+export type GetOpeningBatchResponses = {
+    /**
+     * OK
+     */
+    200: OpeningBatchDto;
+};
+
+export type GetOpeningBatchResponse = GetOpeningBatchResponses[keyof GetOpeningBatchResponses];
+
+export type ReplaceOpeningBatchData = {
+    body: OpeningReplaceRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/opening/batches/{id}';
+};
+
+export type ReplaceOpeningBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReplaceOpeningBatchError = ReplaceOpeningBatchErrors[keyof ReplaceOpeningBatchErrors];
+
+export type ReplaceOpeningBatchResponses = {
+    /**
+     * OK
+     */
+    200: OpeningBatchDto;
+};
+
+export type ReplaceOpeningBatchResponse = ReplaceOpeningBatchResponses[keyof ReplaceOpeningBatchResponses];
+
+export type ApproveOpeningBatchData = {
+    body: OpeningApproveRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/opening/batches/{id}/approve';
+};
+
+export type ApproveOpeningBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveOpeningBatchError = ApproveOpeningBatchErrors[keyof ApproveOpeningBatchErrors];
+
+export type ApproveOpeningBatchResponses = {
+    /**
+     * OK
+     */
+    200: OpeningDecisionDto;
+};
+
+export type ApproveOpeningBatchResponse = ApproveOpeningBatchResponses[keyof ApproveOpeningBatchResponses];
+
+export type RejectOpeningBatchData = {
+    body: OpeningRejectRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/opening/batches/{id}/reject';
+};
+
+export type RejectOpeningBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectOpeningBatchError = RejectOpeningBatchErrors[keyof RejectOpeningBatchErrors];
+
+export type RejectOpeningBatchResponses = {
+    /**
+     * OK
+     */
+    200: OpeningDecisionDto;
+};
+
+export type RejectOpeningBatchResponse = RejectOpeningBatchResponses[keyof RejectOpeningBatchResponses];
+
+export type SubmitOpeningBatchData = {
+    body: OpeningSubmitRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/opening/batches/{id}/submit';
+};
+
+export type SubmitOpeningBatchErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type SubmitOpeningBatchError = SubmitOpeningBatchErrors[keyof SubmitOpeningBatchErrors];
+
+export type SubmitOpeningBatchResponses = {
+    /**
+     * OK
+     */
+    200: OpeningBatchDto;
+};
+
+export type SubmitOpeningBatchResponse = SubmitOpeningBatchResponses[keyof SubmitOpeningBatchResponses];
 
 export type GetOperationStatusData = {
     body?: never;

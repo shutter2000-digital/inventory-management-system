@@ -56,6 +56,34 @@ export const zMaterialCreateRequest = z.object({
     quantityPrecision: z.int().gte(0).lte(6)
 });
 
+export const zOpeningBalanceUnitDto = z.object({
+    precision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+    symbol: z.string()
+});
+
+export const zOpeningLineDto = z.object({
+    baseUnitId: z.uuid(),
+    id: z.uuid(),
+    lineNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    materialId: z.uuid(),
+    openingMovementId: z.uuid().nullable(),
+    quantity: zDecimalString,
+    sourceRowReference: z.string().nullable()
+});
+
+export const zOpeningLineRequest = z.object({
+    baseUnitId: z.uuid(),
+    materialId: z.uuid(),
+    quantity: zDecimalString,
+    sourceRowReference: z.string().min(0).max(128).nullish()
+});
+
+export const zOpeningCreateRequest = z.object({
+    baselineDate: z.iso.date(),
+    lines: z.array(zOpeningLineRequest).min(1).max(100),
+    sourceReference: z.string().min(1).max(128)
+});
+
 export const zOperationReference = z.object({
     id: z.uuid(),
     type: z.string()
@@ -116,8 +144,118 @@ export const zMaterialUpdateRequest = z.object({
     quantityPrecision: z.int().gte(0).lte(6)
 });
 
+export const zOpeningApproveRequest = z.object({
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(1000),
+    signOffReference: z.string().min(1).max(128)
+});
+
+export const zOpeningBalanceDto = z.object({
+    active: z.boolean(),
+    asOf: z.iso.datetime(),
+    available: zDecimalString,
+    categoryName: z.string(),
+    code: z.string(),
+    lowStockStatus: z.string(),
+    lowStockThreshold: zDecimalString.nullable(),
+    materialId: z.uuid(),
+    name: z.string(),
+    onHand: zDecimalString,
+    openingEstablished: z.boolean(),
+    physicalVersion: zRevisionString,
+    reserved: zDecimalString,
+    unit: zOpeningBalanceUnitDto,
+    version: zRevisionString
+});
+
+export const zOpeningBatchDto = z.object({
+    baselineDate: z.iso.date(),
+    decidedAt: z.iso.datetime().nullable(),
+    decidedBy: z.uuid().nullable(),
+    decisionReason: z.string().nullable(),
+    id: z.uuid(),
+    lines: z.array(zOpeningLineDto),
+    preparedAt: z.iso.datetime(),
+    preparedBy: z.uuid(),
+    signOffReference: z.string().nullable(),
+    sourceHash: z.string().nullable(),
+    sourceReference: z.string(),
+    status: z.enum([
+        'draft',
+        'pending',
+        'posted',
+        'rejected'
+    ]),
+    submittedAt: z.iso.datetime().nullable(),
+    submittedBy: z.uuid().nullable(),
+    version: zRevisionString
+});
+
+export const zOpeningBatchSummaryDto = z.object({
+    baselineDate: z.iso.date(),
+    decidedAt: z.iso.datetime().nullable(),
+    decidedBy: z.uuid().nullable(),
+    decisionReason: z.string().nullable(),
+    id: z.uuid(),
+    preparedAt: z.iso.datetime(),
+    preparedBy: z.uuid(),
+    signOffReference: z.string().nullable(),
+    sourceHash: z.string().nullable(),
+    sourceReference: z.string(),
+    status: z.enum([
+        'draft',
+        'pending',
+        'posted',
+        'rejected'
+    ]),
+    submittedAt: z.iso.datetime().nullable(),
+    submittedBy: z.uuid().nullable(),
+    version: zRevisionString
+});
+
+export const zOpeningPostingDto = z.object({
+    affectedJobs: z.array(z.uuid()),
+    balances: z.array(zOpeningBalanceDto),
+    committedAt: z.iso.datetime(),
+    dispositionIds: z.array(z.uuid()),
+    effectiveDate: z.iso.date(),
+    movementIds: z.array(z.uuid()),
+    operationId: z.uuid(),
+    postingId: z.uuid().nullable(),
+    reservationEventIds: z.array(z.uuid()),
+    resultReferences: z.array(zOperationReference)
+});
+
+export const zOpeningDecisionDto = z.object({
+    batch: zOpeningBatchDto,
+    result: zOpeningPostingDto.nullable()
+});
+
+export const zOpeningRejectRequest = z.object({
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(1000)
+});
+
+export const zOpeningReplaceRequest = z.object({
+    baselineDate: z.iso.date(),
+    expectedVersion: zRevisionString,
+    lines: z.array(zOpeningLineRequest).min(1).max(100),
+    sourceReference: z.string().min(1).max(128)
+});
+
+export const zOpeningSubmitRequest = z.object({
+    expectedVersion: zRevisionString
+});
+
 export const zPageResponseOfMaterialCategoryDto = z.object({
     items: z.array(zMaterialCategoryDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zPageResponseOfOpeningBatchSummaryDto = z.object({
+    items: z.array(zOpeningBatchSummaryDto),
     page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
@@ -453,6 +591,109 @@ export const zArchiveMaterialPath = z.object({
  * OK
  */
 export const zArchiveMaterialResponse = zMaterialDto;
+
+export const zListOpeningBatchesQuery = z.object({
+    page: z.int().optional().default(1),
+    pageSize: z.int().optional().default(25),
+    status: z.enum([
+        'draft',
+        'pending',
+        'posted',
+        'rejected'
+    ]).optional(),
+    sort: z.enum(['preparedAt']).optional(),
+    direction: z.enum(['asc', 'desc']).optional()
+});
+
+/**
+ * OK
+ */
+export const zListOpeningBatchesResponse = zPageResponseOfOpeningBatchSummaryDto;
+
+export const zCreateOpeningBatchBody = zOpeningCreateRequest;
+
+export const zCreateOpeningBatchHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateOpeningBatchResponse = zOpeningBatchDto;
+
+export const zGetOpeningBatchPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetOpeningBatchResponse = zOpeningBatchDto;
+
+export const zReplaceOpeningBatchBody = zOpeningReplaceRequest;
+
+export const zReplaceOpeningBatchHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zReplaceOpeningBatchPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zReplaceOpeningBatchResponse = zOpeningBatchDto;
+
+export const zApproveOpeningBatchBody = zOpeningApproveRequest;
+
+export const zApproveOpeningBatchHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApproveOpeningBatchPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApproveOpeningBatchResponse = zOpeningDecisionDto;
+
+export const zRejectOpeningBatchBody = zOpeningRejectRequest;
+
+export const zRejectOpeningBatchHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectOpeningBatchPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectOpeningBatchResponse = zOpeningDecisionDto;
+
+export const zSubmitOpeningBatchBody = zOpeningSubmitRequest;
+
+export const zSubmitOpeningBatchHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zSubmitOpeningBatchPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zSubmitOpeningBatchResponse = zOpeningBatchDto;
 
 export const zGetOperationStatusPath = z.object({
     clientOperationId: z.uuid()
