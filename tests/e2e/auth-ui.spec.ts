@@ -179,8 +179,9 @@ test("staff signs in, changes the temporary password and signs out of a protecte
 test("Operational Viewer is limited to lookup capabilities and hidden modules", async ({ page }) => {
   await page.goto("/login");
   await fillSignIn(page, "ims-e2e-operational", password);
-  await expect(page.getByRole("heading", { name: "Stock lookup" })).toBeVisible();
-  await expect(page.getByText(/material names, codes, units and availability/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Material lookup" })).toBeVisible();
+  await expect(page.getByText(/active material names, codes and base units/)).toBeVisible();
+  await expect(page.getByRole("link", { name: "Materials", exact: true })).toBeVisible();
   await page.goto("/app/suppliers");
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await page.goto("/app/inventory/balances");

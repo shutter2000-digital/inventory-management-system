@@ -23,7 +23,9 @@ SELECT gen_random_uuid(), fixture.user_name, upper(fixture.user_name), fixture.d
 FROM identity.users AS bootstrap
 CROSS JOIN (VALUES
     ('ims-e2e-operational', 'Synthetic Operational Viewer'),
-    ('ims-e2e-combined', 'Synthetic Combined Viewer')
+    ('ims-e2e-combined', 'Synthetic Combined Viewer'),
+    ('ims-e2e-manager', 'Synthetic Factory Manager'),
+    ('ims-e2e-viewer', 'Synthetic Staff Viewer')
 ) AS fixture(user_name, display_name)
 WHERE bootstrap.user_name = 'ims-e2e-admin';
 
@@ -32,7 +34,9 @@ SELECT staff.id, assigned_role.id
 FROM (VALUES
     ('ims-e2e-operational', 'OPERATIONAL_VIEWER'),
     ('ims-e2e-combined', 'OPERATIONAL_VIEWER'),
-    ('ims-e2e-combined', 'STAFF_VIEWER')
+    ('ims-e2e-combined', 'STAFF_VIEWER'),
+    ('ims-e2e-manager', 'FACTORY_MANAGER'),
+    ('ims-e2e-viewer', 'STAFF_VIEWER')
 ) AS fixture(user_name, role_code)
 JOIN identity.users AS staff ON staff.user_name = fixture.user_name
 JOIN identity.roles AS assigned_role ON assigned_role.code = fixture.role_code;
