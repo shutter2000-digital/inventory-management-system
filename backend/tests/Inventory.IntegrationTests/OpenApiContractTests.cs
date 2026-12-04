@@ -45,12 +45,14 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
+            "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
+            "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
             "/api/v1/operations/{clientOperationId}",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(23, ids.Length);
+        Assert.Equal(30, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
@@ -109,9 +111,36 @@ public sealed class OpenApiContractTests
         Assert.Equal(new[] { "committedAt", "operation", "operationId", "resultReferences", "status" },
             recoveryFields.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal("committed", Assert.Single(recoveryFields.GetProperty("status").GetProperty("enum").EnumerateArray()).GetString());
+        AssertOpening(root, paths);
 
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    private static void AssertOpening(JsonElement root, JsonElement paths)
+    {
+        var list = paths.GetProperty("/api/v1/opening/batches").GetProperty("get");
+        var access = Assert.Single(list.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
+        Assert.Equal("any", access.GetProperty("mode").GetString());
+        Assert.Equal(new[] { "opening.prepare", "opening.approve" }, access.GetProperty("keys").EnumerateArray().Select(item => item.GetString()));
+        var approval = paths.GetProperty("/api/v1/opening/batches/{id}/approve").GetProperty("post");
+        AssertAccess(approval, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+        Assert.Contains(approval.GetProperty("parameters").EnumerateArray(), header =>
+            header.GetProperty("name").GetString() == IdempotentOperationContract.KeyHeader && header.GetProperty("required").GetBoolean());
+        var request = Resolve(root, approval.GetProperty("requestBody").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema"));
+        Assert.False(request.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(new[] { "expectedVersion", "reason", "signOffReference" },
+            request.GetProperty("required").EnumerateArray().Select(item => item.GetString()).Order(StringComparer.Ordinal));
+
+        var detailOperation = paths.GetProperty("/api/v1/opening/batches/{id}").GetProperty("get");
+        var detail = ResponseSchema(root, detailOperation, "200", "application/json").GetProperty("properties");
+        Assert.Equal(new[] { "draft", "pending", "posted", "rejected" },
+            detail.GetProperty("status").GetProperty("enum").EnumerateArray().Select(item => item.GetString()));
+        Assert.Equal("date", detail.GetProperty("baselineDate").GetProperty("format").GetString());
+        Assert.Equal("string", Resolve(root, detail.GetProperty("version")).GetProperty("type").GetString());
+        var line = Resolve(root, detail.GetProperty("lines").GetProperty("items")).GetProperty("properties");
+        Assert.Equal("string", Resolve(root, line.GetProperty("quantity")).GetProperty("type").GetString());
     }
 
     private static void AssertCatalogue(JsonElement root, JsonElement paths)

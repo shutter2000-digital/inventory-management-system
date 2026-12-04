@@ -517,6 +517,32 @@ public sealed class TransactionKernelTests(AuthenticationDatabaseFixture databas
         Assert.Equal(sqlState, error.SqlState);
     }
 
+    [Fact]
+    public async Task ActualZeroOpeningEnablesOrdinaryPostingWithoutMiscountingPhysicalHistory()
+    {
+        await using var host = CreateHost();
+        using var preparer = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var item = await CreatePositionAsync(preparer, null);
+        var key = Guid.NewGuid();
+        var draft = Receipt(item, 1.25m);
+        using var blocked = await PostAsync(preparer, draft, key);
+        await AssertProblemAsync(blocked, HttpStatusCode.Conflict, "stock.openingRequired");
+
+        var line = OpeningTestSupport.OpeningLine(new OpeningTestSupport.Item(item.Id, item.Unit), "0");
+        var batch = await OpeningTestSupport.CreateDraftAsync(preparer, OpeningTestSupport.OpeningDraft(line));
+        var batchId = Id(batch);
+        await OpeningTestSupport.SubmitAsync(preparer, batchId);
+        using var approval = await OpeningTestSupport.ApproveAsync(approver, batchId);
+        Assert.Equal(HttpStatusCode.OK, approval.StatusCode);
+        await OpeningTestSupport.AssertEvidenceAsync(database, batchId, 1, 0, 0);
+        using var posted = await PostAsync(preparer, draft, key);
+        Assert.Equal(HttpStatusCode.Created, posted.StatusCode);
+        await OpeningTestSupport.AssertPositionAsync(database, new OpeningTestSupport.Item(item.Id, item.Unit),
+            1.25m, opened: true, physical: 1, version: 2);
+        await AssertCommittedAsync(key, 1);
+    }
+
     private InventoryTestHost CreateHost(PostingGates? gates = null, TimeProvider? clock = null)
     {
         gates ??= new PostingGates();
