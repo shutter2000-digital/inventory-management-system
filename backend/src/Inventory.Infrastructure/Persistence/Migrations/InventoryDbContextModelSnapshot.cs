@@ -252,6 +252,99 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Catalogue.Supplier", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("reference");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("reference_key")
+                        .UseCollation("C");
+
+                    b.Property<string>("ContactName")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("contact_name");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<string>("Email")
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)")
+                        .HasColumnName("email");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<string>("Phone")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("phone");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_suppliers");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_suppliers_reference_key");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_suppliers_created_by");
+
+                    b.HasIndex("UpdatedBy")
+                        .HasDatabaseName("ix_suppliers_updated_by");
+
+                    b.HasIndex("IsActive", "Name", "Id")
+                        .HasDatabaseName("ix_suppliers_active_name");
+
+                    b.ToTable("suppliers", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_suppliers_label", "btrim(reference) <> '' AND btrim(reference_key) <> '' AND btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_suppliers_version", "version >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Catalogue.UnitOfMeasure", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1611,6 +1704,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("recorded_at");
 
+                    b.Property<Guid?>("SupplierId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("supplier_id");
+
                     b.HasKey("Id")
                         .HasName("pk_stock_postings");
 
@@ -1629,6 +1726,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordedAt", "Id")
                         .HasDatabaseName("ix_stock_postings_recorded_at");
 
+                    b.HasIndex("SupplierId", "EffectiveDate")
+                        .HasDatabaseName("ix_stock_postings_supplier_date");
+
                     b.ToTable("stock_postings", "ims", t =>
                         {
                             t.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
@@ -1640,6 +1740,8 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             t.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR coalesce(btrim(reason), '') <> ''");
 
                             t.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
+
+                            t.HasCheckConstraint("ck_stock_postings_supplier", "supplier_id IS NULL OR (kind = 'receipt' AND coalesce(btrim(delivery_reference), '') <> '')");
                         });
                 });
 
@@ -1965,6 +2067,23 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_stock_positions_materials");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Catalogue.Supplier", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_suppliers_created_by");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_suppliers_updated_by");
+                });
+
             modelBuilder.Entity("Inventory.Domain.Catalogue.UnitOfMeasure", b =>
                 {
                     b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
@@ -2139,6 +2258,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stock_postings_receipt");
+
+                    b.HasOne("Inventory.Domain.Catalogue.Supplier", null)
+                        .WithMany()
+                        .HasForeignKey("SupplierId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stock_postings_supplier");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Transactions.AuditEvent", b =>

@@ -129,6 +129,8 @@ The Factory Manager and Management Approver may activate, allocate, issue and cl
 
 Archiving is not deletion. Preserve historic material, supplier, job and user references. Neither business role may reinterpret historic units or override precision rules. Operational Viewers receive only the approved stock lookup fields; hide internal identifiers where unnecessary, supplier contacts, job/customer detail, movement actor details, audit events and export actions. Use restricted API response models, not client-side concealment. Staff Viewers receive standard business read access, not unrestricted security/audit data. Confirm both viewer scopes with management.
 
+For IMS-012, `suppliers.read` grants the supplier summary, including permitted archived records. Effective `suppliers.read` and `suppliers.update` together allow contact name, phone, email and notes in the server projection. Staff Viewer receives the summary while RP-D04 awaits company confirmation. Mutations, replay and recovery also verify current detail scope. [Supplier catalogue ADR](../adr/017-supplier-catalogue-scope.md)
+
 ### 5.4 Account administration and privilege changes
 
 - Require explicit company authorization for granting operational or approval roles. Record the authorization reference, granting administrator and before/after role set. This business authorization is distinct from the technical administrator's execution of the change.

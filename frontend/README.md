@@ -38,6 +38,8 @@ Use synthetic fixtures isolated in tests for planned endpoints. Validate impleme
 
 For an uncertain business result, call GET `/api/v1/operations/{clientOperationId}` with the existing same-origin client and the generated `zGetOperationStatusResponse` schema. Use a protected query key scoped to the current staff identity and forward its abort signal. A 404 leaves the result unknown. Retain the original key and unchanged payload in the same identity scope for an authorized retry. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
 
+IMS-013 can use the generated supplier list, detail and mutation contracts. Treat contact fields and notes as nullable and render the server-authorized projection. Use the opaque supplier UUID for selection and history, the display code for search and the string revision for updates and archive. [Supplier API](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
+
 IMS-017 can use the generated opening contracts for drafts, submission and decisions. Display the observation date separately from the effective posting date. An approval with a null posting ID and no movements can still establish verified zero stock. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12)
 
 1. Add the reviewed DTOs and operation bindings. Decide the server and frontend capability requirements together.

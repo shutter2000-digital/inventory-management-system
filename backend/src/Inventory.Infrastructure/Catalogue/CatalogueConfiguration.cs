@@ -9,6 +9,7 @@ internal sealed class CatalogueConfiguration :
     IEntityTypeConfiguration<MaterialCategory>,
     IEntityTypeConfiguration<UnitOfMeasure>,
     IEntityTypeConfiguration<Material>,
+    IEntityTypeConfiguration<Supplier>,
     IEntityTypeConfiguration<StockPosition>
 {
     private const string MaximumQuantity = "999999999999.999999";
@@ -55,6 +56,16 @@ internal sealed class CatalogueConfiguration :
         map.HasIndex(row => new { row.BaseUnitId, row.IsActive }).HasDatabaseName("ix_materials_unit_active");
     }
 
+    public void Configure(EntityTypeBuilder<Supplier> map)
+    {
+        Entry(map, "suppliers", codeColumn: "reference", codeLength: Supplier.ReferenceLength);
+        map.Property(row => row.ContactName).HasColumnName("contact_name").HasMaxLength(CatalogueText.NameLength);
+        map.Property(row => row.Phone).HasColumnName("phone").HasMaxLength(Supplier.PhoneLength);
+        map.Property(row => row.Email).HasColumnName("email").HasMaxLength(Supplier.EmailLength);
+        map.Property(row => row.Notes).HasColumnName("notes").HasMaxLength(CatalogueText.NotesLength);
+        map.HasIndex(row => new { row.IsActive, row.Name, row.Id }).HasDatabaseName("ix_suppliers_active_name");
+    }
+
     public void Configure(EntityTypeBuilder<StockPosition> map)
     {
         map.ToTable("stock_positions", "ims", table =>
@@ -80,21 +91,24 @@ internal sealed class CatalogueConfiguration :
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_positions_materials");
     }
 
-    private static void Entry<T>(EntityTypeBuilder<T> map, string name, Action<TableBuilder<T>>? additionalChecks = null)
+    private static void Entry<T>(EntityTypeBuilder<T> map, string name, Action<TableBuilder<T>>? additionalChecks = null,
+        string codeColumn = "code", int codeLength = CatalogueText.CodeLength)
         where T : CatalogueEntry
     {
         // The CLR base shares metadata and behavior. Each catalogue is an independent relational entity.
+        var keyColumn = codeColumn + "_key";
         map.HasBaseType((Type?)null);
         map.ToTable(name, "ims", table =>
         {
-            table.HasCheckConstraint($"ck_{name}_label", "btrim(code) <> '' AND btrim(code_key) <> '' AND btrim(name) <> ''");
+            table.HasCheckConstraint($"ck_{name}_label",
+                $"btrim({codeColumn}) <> '' AND btrim({keyColumn}) <> '' AND btrim(name) <> ''");
             table.HasCheckConstraint($"ck_{name}_version", "version >= 0");
             additionalChecks?.Invoke(table);
         });
         map.HasKey(row => row.Id).HasName($"pk_{name}");
         map.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
-        map.Property(row => row.Code).HasColumnName("code").HasMaxLength(CatalogueText.CodeLength);
-        map.Property(row => row.CodeKey).HasColumnName("code_key").HasMaxLength(CatalogueText.CodeLength).UseCollation("C");
+        map.Property(row => row.Code).HasColumnName(codeColumn).HasMaxLength(codeLength);
+        map.Property(row => row.CodeKey).HasColumnName(keyColumn).HasMaxLength(codeLength).UseCollation("C");
         map.Property(row => row.Name).HasColumnName("name").HasMaxLength(CatalogueText.NameLength);
         map.Property(row => row.IsActive).HasColumnName("is_active");
         map.Property(row => row.Version).HasColumnName("version");
@@ -108,6 +122,6 @@ internal sealed class CatalogueConfiguration :
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName($"fk_{name}_updated_by");
         map.HasIndex(row => row.CreatedBy).HasDatabaseName($"ix_{name}_created_by");
         map.HasIndex(row => row.UpdatedBy).HasDatabaseName($"ix_{name}_updated_by");
-        map.HasIndex(row => row.CodeKey).IsUnique().HasDatabaseName($"ux_{name}_code_key");
+        map.HasIndex(row => row.CodeKey).IsUnique().HasDatabaseName($"ux_{name}_{keyColumn}");
     }
 }

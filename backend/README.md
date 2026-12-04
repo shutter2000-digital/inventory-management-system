@@ -152,6 +152,19 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --f
 
 For interactive API work, use a dedicated local database and a synthetic Factory Manager or Management Approver fixture. The bootstrap administrator starts with System Administrator permissions and cannot create catalogue records. Obtain a CSRF token, sign in, then renew the token. Create a category and a unit, then use their response IDs when creating a material. Supply a fresh UUID `Idempotency-Key` for each deliberate write, the current CSRF token, and the resource's string revision for updates and archives. Retry an uncertain result with the original key and unchanged payload. A material still requires approved opening before it can represent available stock. [Catalogue HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Catalogue transactions ADR](../docs/adr/014-catalogue-transactions.md)
 
+## Verify suppliers with synthetic data
+
+Run the supplier and migration tests from the repository root with Docker in Linux container mode. They create disposable PostgreSQL databases and synthetic staff accounts.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~Supplier|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For an interactive check, apply the migrations to a dedicated local database. Use a synthetic Factory Manager or Management Approver to create a supplier, update it with its current string revision, and archive it with a reason. Use separate operation keys for those actions. Read the result as Staff Viewer to verify the restricted fields. Recover an uncertain operation through `GET /api/v1/operations/{clientOperationId}` using the original actor or retry the unchanged request with the original key. Keep archived suppliers available in historical reads.
+
+IMS-016 can reuse `ISupplierCatalogue.LockSupplierAsync` after position, material, category and unit locks. Validate active state and delivery evidence under the lock, set `supplier_id` and `delivery_reference` on the posting header, and keep stock, header, movements, audit and receipt in the shared transaction. Run its receipt workflow tests against the active/archive race as part of that integration. [Supplier HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Supplier catalogue ADR](../docs/adr/017-supplier-catalogue-scope.md)
+
 ## Join the transaction kernel
 
 Register the feature's stable action with its permission, response scope and primary recovery reference. Normalize input to a typed payload before passing it to `IBusinessOperations.ExecuteAsync`. Preserve supplied decimal scale for validation. Keep dynamic defaults such as the effective date null until a newly claimed operation executes. Derive the actor and timestamps from the supplied `BusinessTransaction`.

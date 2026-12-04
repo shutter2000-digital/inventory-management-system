@@ -15,6 +15,7 @@ internal sealed class StockPosting
     public string Kind { get; init; } = string.Empty;
     public DateOnly EffectiveDate { get; init; }
     public DateTimeOffset RecordedAt { get; init; }
+    public Guid? SupplierId { get; init; }
     public string? DeliveryReference { get; init; }
     public string? Reason { get; init; }
     public Guid? OpeningBatchId { get; init; }
@@ -44,6 +45,8 @@ internal sealed class PhysicalLedgerConfiguration :
             table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening')");
             table.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
+            table.HasCheckConstraint("ck_stock_postings_supplier",
+                "supplier_id IS NULL OR (kind = 'receipt' AND coalesce(btrim(delivery_reference), '') <> '')");
             table.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR coalesce(btrim(reason), '') <> ''");
             table.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
         });
@@ -54,6 +57,7 @@ internal sealed class PhysicalLedgerConfiguration :
         map.Property(row => row.Kind).HasColumnName("kind").HasMaxLength(32);
         map.Property(row => row.EffectiveDate).HasColumnName("effective_date");
         map.Property(row => row.RecordedAt).HasColumnName("recorded_at");
+        map.Property(row => row.SupplierId).HasColumnName("supplier_id");
         map.Property(row => row.DeliveryReference).HasColumnName("delivery_reference").HasMaxLength(128);
         map.Property(row => row.Reason).HasColumnName("reason").HasMaxLength(1000);
         map.Property(row => row.OpeningBatchId).HasColumnName("opening_batch_id");
@@ -63,9 +67,12 @@ internal sealed class PhysicalLedgerConfiguration :
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_postings_receipt");
         map.HasOne<InventoryUser>().WithMany().HasForeignKey(row => row.ActorId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_stock_postings_actor");
+        map.HasOne<Supplier>().WithMany().HasForeignKey(row => row.SupplierId).OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_stock_postings_supplier");
         map.HasIndex(row => row.OperationReceiptId).IsUnique().HasDatabaseName("ux_stock_postings_receipt");
         map.HasIndex(row => new { row.EffectiveDate, row.Id }).HasDatabaseName("ix_stock_postings_effective_date");
         map.HasIndex(row => new { row.RecordedAt, row.Id }).HasDatabaseName("ix_stock_postings_recorded_at");
+        map.HasIndex(row => new { row.SupplierId, row.EffectiveDate }).HasDatabaseName("ix_stock_postings_supplier_date");
     }
 
     public void Configure(EntityTypeBuilder<StockMovement> map)

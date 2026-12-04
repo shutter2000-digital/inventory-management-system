@@ -318,6 +318,46 @@ export const zSessionDto = z.object({
     username: z.string()
 });
 
+export const zSupplierCreateRequest = z.object({
+    code: z.string().min(1).max(128),
+    contactName: z.string().min(0).max(200).nullish(),
+    email: z.string().min(0).max(254).nullish(),
+    name: z.string().min(1).max(200),
+    notes: z.string().min(0).max(1000).nullish(),
+    phone: z.string().min(0).max(64).nullish()
+});
+
+export const zSupplierDto = z.object({
+    active: z.boolean(),
+    code: z.string(),
+    contactName: z.string().nullable(),
+    createdAt: z.iso.datetime(),
+    email: z.string().nullable(),
+    id: z.uuid(),
+    name: z.string(),
+    notes: z.string().nullable(),
+    phone: z.string().nullable(),
+    updatedAt: z.iso.datetime(),
+    version: zRevisionString
+});
+
+export const zPageResponseOfSupplierDto = z.object({
+    items: z.array(zSupplierDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zSupplierUpdateRequest = z.object({
+    code: z.string().min(1).max(128),
+    contactName: z.string().min(0).max(200).nullish(),
+    email: z.string().min(0).max(254).nullish(),
+    expectedVersion: zRevisionString,
+    name: z.string().min(1).max(200),
+    notes: z.string().min(0).max(1000).nullish(),
+    phone: z.string().min(0).max(64).nullish()
+});
+
 export const zUnitCreateRequest = z.object({
     code: z.string().min(1).max(64),
     name: z.string().min(1).max(200),
@@ -703,6 +743,73 @@ export const zGetOperationStatusPath = z.object({
  * OK
  */
 export const zGetOperationStatusResponse = zOperationStatusResponse;
+
+export const zListSuppliersQuery = z.object({
+    page: z.int().gte(1).lte(100001).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(25),
+    search: z.string().max(128).optional(),
+    sort: z.enum(['name', 'code']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    active: z.boolean().optional()
+});
+
+/**
+ * OK
+ */
+export const zListSuppliersResponse = zPageResponseOfSupplierDto;
+
+export const zCreateSupplierBody = zSupplierCreateRequest;
+
+export const zCreateSupplierHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateSupplierResponse = zSupplierDto;
+
+export const zGetSupplierPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetSupplierResponse = zSupplierDto;
+
+export const zUpdateSupplierBody = zSupplierUpdateRequest;
+
+export const zUpdateSupplierHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zUpdateSupplierPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zUpdateSupplierResponse = zSupplierDto;
+
+export const zArchiveSupplierBody = zCatalogueArchiveRequest;
+
+export const zArchiveSupplierHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zArchiveSupplierPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zArchiveSupplierResponse = zSupplierDto;
 
 export const zListUnitsOfMeasureQuery = z.object({
     page: z.int().optional().default(1),

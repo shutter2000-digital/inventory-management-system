@@ -52,6 +52,7 @@ app.UseStaffAuthentication();
 var api = app.MapGroup("/api/v1");
 api.MapStaffAuthentication();
 api.MapCatalogue();
+api.MapSuppliers();
 api.MapOperationRecovery();
 api.MapOpening();
 

@@ -114,7 +114,7 @@ Use C# records or immutable types where equality is based on value. Do not use E
 | ActorId | Stable account identifier from authenticated context, never arbitrary client identity. |
 | MaterialCode | Trimmed nonempty display code with a consistently normalized uniqueness key. Proposed global uniqueness including archived items; confirm migration mappings. |
 | JobCardReference | Nonempty business reference; unique under agreed normalization, separate from JobId. |
-| SupplierReference | Stable internal business reference; normalization and optional fields to validate. |
+| SupplierReference | Internal business reference exposed as API code. Trim and normalize the display value to NFC, then use an invariant uppercase key. A stable supplier UUID identifies historical links. |
 | Quantity | Exact nonnegative decimal with explicit material/unit context; positive for movement or allocation; zero permitted for count/opening/balance. |
 | SignedQuantity | Nonzero signed decimal for physical ledger effects; derived from validated operation type. Not a user-editable balance delta. |
 | QuantityPrecision | Allowed decimal places for a material in its base unit; reject excessive scale and overflow, never silently round. |
@@ -143,7 +143,9 @@ Invariants:
 
 ### 6.2 MaterialCategory, UnitOfMeasure and Supplier
 
-Categories and units have stable IDs, normalized codes, lifecycle and revision metadata. Categories also have unique names. Units have a unique symbol, a name and a maximum precision from zero to six. Preserve the meaning of a used unit and keep archived options resolvable for historical material records. Avoid unapproved unit conversions. Supplier: ID, internal reference, name, approved optional contact information, active status; historical receipt links survive archiving. An archived supplier cannot be used for a new ordinary receipt unless reactivated under agreed rules; historical correction may still reference it. No purchase order or accounts payable entity is required for the MVP.
+Categories and units have stable IDs, normalized codes, lifecycle and revision metadata. Categories also have unique names. Units have a unique symbol, a name and a maximum precision from zero to six. Preserve the meaning of a used unit and keep archived options resolvable for historical material records. Avoid unapproved unit conversions.
+
+A supplier has a UUID, internal reference, name, optional contact name, phone, email and notes, and versioned active metadata. Archive freezes the supplier and reserves its reference. New routine receipts require an active supplier when linked. The posting header keeps the UUID and delivery reference, so archive and edits preserve committed receipt links. Contact visibility and any future address field remain subject to company review. [Supplier catalogue ADR](../adr/017-supplier-catalogue-scope.md)
 
 Trace: FR-MAT-01–04, FR-SUP-01, FR-ADM-01, BR-07/12/13, UC-09.
 
@@ -333,8 +335,7 @@ Suggested namespaces in the existing four-project structure:
 ```text
 backend/src/Inventory.Domain/
   Shared/                 # IDs, quantities, errors, time types
-  Catalogue/              # Material, UnitOfMeasure, MaterialCategory
-  Suppliers/               # Supplier
+  Catalogue/              # Material, UnitOfMeasure, MaterialCategory, Supplier
   Inventory/               # StockPosition, StockPosting, StockMovement, IssueDisposition
   Jobs/                    # Job, requirement, Reservation, ReservationEvent
   Reconciliation/          # StockCount, AdjustmentRequest, CorrectionRequest

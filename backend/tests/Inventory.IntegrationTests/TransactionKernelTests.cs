@@ -551,9 +551,12 @@ public sealed class TransactionKernelTests(AuthenticationDatabaseFixture databas
             configureServices: services =>
             {
                 services.AddSingleton(gates);
-                services.AddSingleton(new BusinessAction(SyntheticReceipt, PermissionKeys.StockReceiptPost, "stock_posting", true));
-                services.AddSingleton(new BusinessAction(SyntheticIssue, PermissionKeys.StockIssuePost, "stock_posting", true));
-                services.AddSingleton(new BusinessAction(SyntheticWaste, PermissionKeys.StockWastePost, "stock_posting", true));
+                services.AddSingleton(new BusinessAction(SyntheticReceipt, PermissionKeys.StockReceiptPost, "stock_posting",
+                    BusinessResponseScope.StandardMaterial));
+                services.AddSingleton(new BusinessAction(SyntheticIssue, PermissionKeys.StockIssuePost, "stock_posting",
+                    BusinessResponseScope.StandardMaterial));
+                services.AddSingleton(new BusinessAction(SyntheticWaste, PermissionKeys.StockWastePost, "stock_posting",
+                    BusinessResponseScope.StandardMaterial));
             });
     }
 

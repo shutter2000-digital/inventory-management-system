@@ -20,6 +20,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
     internal DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
     internal DbSet<StockPosition> StockPositions => Set<StockPosition>();
+    internal DbSet<Supplier> Suppliers => Set<Supplier>();
     internal DbSet<StockPosting> StockPostings => Set<StockPosting>();
     internal DbSet<StockMovement> StockMovements => Set<StockMovement>();
     internal DbSet<OpeningBatch> OpeningBatches => Set<OpeningBatch>();

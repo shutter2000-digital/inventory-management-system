@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Nodes;
 using Inventory.Api.Contracts;
 using Inventory.Application.Authorization;
@@ -22,19 +23,20 @@ internal static class CatalogueOpenApi
                     };
                 }
 
-                AddQuery(operation, "page", new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(1) },
-                    "Positive page number with an offset of at most 100,000.");
-                AddQuery(operation, "pageSize", new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(25) },
-                    "Page size from 1 to 100.");
-                AddQuery(operation, "search", new OpenApiSchema { Type = JsonSchemaType.String, MaxLength = 128 }, "Literal case-insensitive search.");
-                AddQuery(operation, "sort", Choices("name", "code"), "Defaults to name. Restricted unit options accept name only.");
-                AddQuery(operation, "direction", Choices("asc", "desc"), "Defaults to ascending.");
-                AddQuery(operation, "active", new OpenApiSchema { Type = JsonSchemaType.Boolean }, "Full scope only. Filter active or archived records.");
+                DescribeListParameters(operation, suppliers: false);
                 if (scope == CatalogueListScope.Materials)
                 {
                     AddQuery(operation, "categoryId", new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" }, "Full scope only.");
                     AddQuery(operation, "openingStatus", Choices("pending", "established"), "Full scope only.");
                 }
+            });
+
+    internal static RouteHandlerBuilder DescribeSupplierList(this RouteHandlerBuilder endpoint) =>
+        endpoint.Produces<PageResponse<SupplierDto>>().ProducesApiProblems(400, 401, 403)
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                DescribeListParameters(operation, suppliers: true);
+                return Task.CompletedTask;
             });
 
     internal static RouteHandlerBuilder DescribeCatalogueDetail<T>(this RouteHandlerBuilder endpoint) =>
@@ -90,6 +92,27 @@ internal static class CatalogueOpenApi
         Type = JsonSchemaType.String,
         Enum = options.Select(value => (JsonNode)JsonValue.Create(value)).ToList()
     };
+
+    private static void DescribeListParameters(OpenApiOperation operation, bool suppliers)
+    {
+        var page = new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(1) };
+        var pageSize = new OpenApiSchema { Type = JsonSchemaType.Integer, Default = JsonValue.Create(ListQuery.DefaultPageSize) };
+        if (suppliers)
+        {
+            page.Minimum = pageSize.Minimum = "1";
+            page.Maximum = (ListQuery.MaximumOffset + 1).ToString(CultureInfo.InvariantCulture);
+            pageSize.Maximum = ListQuery.MaximumPageSize.ToString(CultureInfo.InvariantCulture);
+        }
+        AddQuery(operation, "page", page, "Positive page number with an offset of at most 100,000.");
+        AddQuery(operation, "pageSize", pageSize, "Page size from 1 to 100.");
+        AddQuery(operation, "search", new OpenApiSchema { Type = JsonSchemaType.String, MaxLength = 128 },
+            suppliers ? "Literal case-insensitive supplier name or code search." : "Literal case-insensitive search.");
+        AddQuery(operation, "sort", Choices("name", "code"),
+            suppliers ? "Defaults to name." : "Defaults to name. Restricted unit options accept name only.");
+        AddQuery(operation, "direction", Choices("asc", "desc"), "Defaults to ascending.");
+        AddQuery(operation, "active", new OpenApiSchema { Type = JsonSchemaType.Boolean },
+            suppliers ? "Filter active or archived suppliers." : "Full scope only. Filter active or archived records.");
+    }
 
     private static void AddQuery(OpenApiOperation operation, string name, OpenApiSchema schema, string description, bool required = false)
     {

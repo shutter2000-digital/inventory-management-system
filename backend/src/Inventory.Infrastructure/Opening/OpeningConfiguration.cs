@@ -28,11 +28,12 @@ internal sealed class OpeningConfiguration : IEntityTypeConfiguration<OpeningBat
             table.HasCheckConstraint("ck_opening_batches_date", "baseline_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
             table.HasCheckConstraint("ck_opening_batches_source",
                 "btrim(source_reference) <> '' AND (source_hash IS NULL OR source_hash ~ '^[0-9a-f]{64}$')");
+            // Keep the EF snapshot independent of checkout line endings.
             table.HasCheckConstraint("ck_opening_batches_submission", """
                 (status = 'draft' AND submitted_by IS NULL AND submitted_at IS NULL)
                 OR (status IN ('pending', 'posted', 'rejected') AND submitted_by IS NOT NULL
                     AND submitted_by = prepared_by AND submitted_at IS NOT NULL AND submitted_at >= prepared_at)
-                """);
+                """.ReplaceLineEndings("\n"));
             table.HasCheckConstraint("ck_opening_batches_decision", """
                 (status IN ('draft', 'pending') AND decided_by IS NULL AND decided_at IS NULL
                     AND decision_reason IS NULL AND decision_operation_id IS NULL AND sign_off_reference IS NULL)
@@ -41,7 +42,7 @@ internal sealed class OpeningConfiguration : IEntityTypeConfiguration<OpeningBat
                     AND coalesce(btrim(decision_reason), '') <> ''
                     AND ((status = 'posted' AND coalesce(btrim(sign_off_reference), '') <> '')
                         OR (status = 'rejected' AND sign_off_reference IS NULL)))
-                """);
+                """.ReplaceLineEndings("\n"));
         });
         map.HasKey(row => row.Id).HasName("pk_opening_batches");
         map.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();

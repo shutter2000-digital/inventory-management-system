@@ -284,7 +284,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
         return units;
     }
 
-    private static BusinessFailure? CheckEditable(CatalogueEntry? entry, long version) => entry switch
+    internal static BusinessFailure? CheckEditable(CatalogueEntry? entry, long version) => entry switch
     {
         null => BusinessFailure.NotFound,
         _ when entry.Version != version => BusinessFailure.StaleVersion,
