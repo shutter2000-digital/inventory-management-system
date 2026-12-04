@@ -48,11 +48,12 @@ public sealed class OpenApiContractTests
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
             "/api/v1/operations/{clientOperationId}",
+            "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(30, ids.Length);
+        Assert.Equal(35, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
@@ -112,9 +113,74 @@ public sealed class OpenApiContractTests
             recoveryFields.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal("committed", Assert.Single(recoveryFields.GetProperty("status").GetProperty("enum").EnumerateArray()).GetString());
         AssertOpening(root, paths);
+        AssertSuppliers(root, paths);
 
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    private static void AssertSuppliers(JsonElement root, JsonElement paths)
+    {
+        const string path = "/api/v1/suppliers";
+        var list = paths.GetProperty(path).GetProperty("get");
+        var detail = paths.GetProperty(path + "/{id}").GetProperty("get");
+        foreach (var read in new[] { list, detail })
+        {
+            AssertAccess(read, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+            Assert.Equal(new[] { PermissionKeys.SuppliersRead }, SupplierPermissionKeys(read));
+        }
+        Assert.Equal(new[] { "active", "direction", "page", "pageSize", "search", "sort" },
+            list.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()).Order());
+        var pageSize = Assert.Single(list.GetProperty("parameters").EnumerateArray(),
+            parameter => parameter.GetProperty("name").GetString() == "pageSize").GetProperty("schema");
+        Assert.Equal(1, pageSize.GetProperty("minimum").GetInt32());
+        Assert.Equal(ListQuery.MaximumPageSize, pageSize.GetProperty("maximum").GetInt32());
+        var page = ResponseSchema(root, list, "200", "application/json").GetProperty("properties");
+        Assert.Contains("totalCount", page.EnumerateObject().Select(property => property.Name));
+        var detailFields = ResponseSchema(root, detail, "200", "application/json").GetProperty("properties");
+        Assert.Equal("string", Resolve(root, detailFields.GetProperty("version")).GetProperty("type").GetString());
+        Assert.Equal("date-time", detailFields.GetProperty("updatedAt").GetProperty("format").GetString());
+        foreach (var field in new[] { "contactName", "phone", "email", "notes" })
+        {
+            Assert.Contains(detailFields.GetProperty(field).GetProperty("type").EnumerateArray(), value => value.GetString() == "null");
+        }
+        Assert.False(detailFields.TryGetProperty("referenceKey", out _));
+
+        foreach (var (route, method, success, required, permission) in new[]
+        {
+            (path, "post", "201", new[] { "code", "name" }, PermissionKeys.SuppliersCreate),
+            (path + "/{id}", "put", "200", new[] { "code", "expectedVersion", "name" }, PermissionKeys.SuppliersUpdate),
+            (path + "/{id}/archive", "post", "200", new[] { "expectedVersion", "reason" }, PermissionKeys.SuppliersArchive)
+        })
+        {
+            var operation = paths.GetProperty(route).GetProperty(method);
+            AssertAccess(operation, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+            Assert.Equal(new[] { permission, PermissionKeys.SuppliersRead, PermissionKeys.SuppliersUpdate }.Distinct().Order(),
+                SupplierPermissionKeys(operation));
+            Assert.Contains(operation.GetProperty("parameters").EnumerateArray(), parameter =>
+                parameter.GetProperty("name").GetString() == IdempotentOperationContract.KeyHeader
+                && parameter.GetProperty("required").GetBoolean());
+            var replies = operation.GetProperty("responses");
+            var headers = replies.GetProperty(success).GetProperty("headers");
+            Assert.True(headers.TryGetProperty(IdempotentOperationContract.ReplayHeader, out _));
+            Assert.Equal(success == "201", headers.TryGetProperty("Location", out _));
+            Assert.True(replies.GetProperty("409").GetProperty("content").TryGetProperty("application/problem+json", out _));
+            var request = Resolve(root, operation.GetProperty("requestBody").GetProperty("content")
+                .GetProperty("application/json").GetProperty("schema"));
+            Assert.False(request.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(required, request.GetProperty("required").EnumerateArray().Select(value => value.GetString()).Order());
+            var fields = request.GetProperty("properties");
+            Assert.False(fields.TryGetProperty("address", out _));
+            if (fields.TryGetProperty("expectedVersion", out var expected))
+                Assert.Equal(RevisionString.Pattern, Resolve(root, expected).GetProperty("pattern").GetString());
+        }
+    }
+
+    private static IEnumerable<string?> SupplierPermissionKeys(JsonElement operation)
+    {
+        var group = Assert.Single(operation.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
+        Assert.Equal("all", group.GetProperty("mode").GetString());
+        return group.GetProperty("keys").EnumerateArray().Select(value => value.GetString()).Order();
     }
 
     private static void AssertOpening(JsonElement root, JsonElement paths)

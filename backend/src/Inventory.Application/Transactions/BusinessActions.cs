@@ -3,14 +3,30 @@ using Inventory.Application.Catalogue;
 
 namespace Inventory.Application.Transactions;
 
-public sealed record BusinessAction(string Name, string Permission, string TargetType, bool RequiresStandardMaterialScope = false)
+public enum BusinessResponseScope
+{
+    PermissionOnly,
+    StandardMaterial,
+    SupplierDetails
+}
+
+public sealed record BusinessAction(string Name, string Permission, string TargetType,
+    BusinessResponseScope ResponseScope = BusinessResponseScope.PermissionOnly)
 {
     public AccessDecision Check(StaffActor? actor)
     {
         var decision = StaffAuthorization.Check(actor, [Permission]);
-        return decision == AccessDecision.Allowed && RequiresStandardMaterialScope &&
-            InventoryReadVisibility.Materials(actor) != InventoryReadScope.Standard
-            ? AccessDecision.Forbidden : decision;
+        if (decision != AccessDecision.Allowed)
+            return decision;
+
+        var canDisclose = ResponseScope switch
+        {
+            BusinessResponseScope.PermissionOnly => true,
+            BusinessResponseScope.StandardMaterial => InventoryReadVisibility.Materials(actor) == InventoryReadScope.Standard,
+            BusinessResponseScope.SupplierDetails => InventoryReadVisibility.SupplierDetails(actor),
+            _ => false
+        };
+        return canDisclose ? AccessDecision.Allowed : AccessDecision.Forbidden;
     }
 }
 
@@ -22,14 +38,17 @@ public sealed class BusinessActions(IEnumerable<BusinessAction> definitions)
 
     public static IReadOnlyList<BusinessAction> Catalogue { get; } =
     [
-        new(CatalogueCommands.CreateMaterial, PermissionKeys.MaterialsCreate, "material", true),
-        new(CatalogueCommands.UpdateMaterial, PermissionKeys.MaterialsUpdate, "material", true),
-        new(CatalogueCommands.ArchiveMaterial, PermissionKeys.MaterialsArchive, "material", true),
+        new(CatalogueCommands.CreateMaterial, PermissionKeys.MaterialsCreate, "material", BusinessResponseScope.StandardMaterial),
+        new(CatalogueCommands.UpdateMaterial, PermissionKeys.MaterialsUpdate, "material", BusinessResponseScope.StandardMaterial),
+        new(CatalogueCommands.ArchiveMaterial, PermissionKeys.MaterialsArchive, "material", BusinessResponseScope.StandardMaterial),
         new(CatalogueCommands.CreateCategory, PermissionKeys.CatalogueConfigure, "material_category"),
         new(CatalogueCommands.UpdateCategory, PermissionKeys.CatalogueConfigure, "material_category"),
         new(CatalogueCommands.ArchiveCategory, PermissionKeys.CatalogueConfigure, "material_category"),
         new(CatalogueCommands.CreateUnit, PermissionKeys.CatalogueConfigure, "unit_of_measure"),
         new(CatalogueCommands.UpdateUnit, PermissionKeys.CatalogueConfigure, "unit_of_measure"),
-        new(CatalogueCommands.ArchiveUnit, PermissionKeys.CatalogueConfigure, "unit_of_measure")
+        new(CatalogueCommands.ArchiveUnit, PermissionKeys.CatalogueConfigure, "unit_of_measure"),
+        new(SupplierCommands.Create, PermissionKeys.SuppliersCreate, SupplierCommands.Target, BusinessResponseScope.SupplierDetails),
+        new(SupplierCommands.Update, PermissionKeys.SuppliersUpdate, SupplierCommands.Target, BusinessResponseScope.SupplierDetails),
+        new(SupplierCommands.Archive, PermissionKeys.SuppliersArchive, SupplierCommands.Target, BusinessResponseScope.SupplierDetails)
     ];
 }

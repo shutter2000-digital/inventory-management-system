@@ -465,7 +465,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
     private Task<long> CountReceiptsAsync(Guid key) =>
         database.ReadScalarAsMigratorAsync<long>("SELECT count(*) FROM control.operation_receipts WHERE client_operation_id = $1", key);
 
-    private static async Task<JsonElement> GetAsync(SignedIn actor, string url)
+    internal static async Task<JsonElement> GetAsync(SignedIn actor, string url)
     {
         using var response = await actor.Client.GetAsync(url);
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -473,7 +473,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         return await ReadJsonAsync(response);
     }
 
-    private static async Task<JsonElement> WriteJsonAsync(SignedIn actor, HttpMethod method, string url,
+    internal static async Task<JsonElement> WriteJsonAsync(SignedIn actor, HttpMethod method, string url,
         object body, HttpStatusCode expected, Guid? key = null)
     {
         using var response = await WriteAsync(actor, method, url, body, key);
@@ -487,7 +487,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         return json;
     }
 
-    private static async Task AssertWriteProblemAsync(SignedIn actor, HttpMethod method, string url, object body,
+    internal static async Task AssertWriteProblemAsync(SignedIn actor, HttpMethod method, string url, object body,
         HttpStatusCode status, string code, Guid? key = null)
     {
         using var response = await WriteAsync(actor, method, url, body, key);

@@ -190,6 +190,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
     private static string? DuplicateField(string? constraint) => constraint switch
     {
         "ux_materials_code_key" or "ux_material_categories_code_key" or "ux_units_of_measure_code_key" => "code",
+        "ux_suppliers_reference_key" => "code",
         "ux_material_categories_name_key" => "name",
         "ux_units_of_measure_symbol_key" => "symbol",
         _ => null

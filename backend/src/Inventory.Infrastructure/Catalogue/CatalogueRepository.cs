@@ -10,7 +10,8 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Infrastructure.Catalogue;
 
-internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStockLocks locks) : ICatalogueReader, ICatalogueWriter
+internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStockLocks locks) :
+    ICatalogueReader, ICatalogueWriter, ISupplierCatalogue
 {
     private IQueryable<MaterialRow> MaterialRows =>
         from material in db.Materials.AsNoTracking()
@@ -32,6 +33,22 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
 
     private static readonly Expression<Func<UnitOfMeasure, UnitView>> UnitProjection =
         row => new UnitView(row.Id, row.Code, row.Name, row.Symbol, row.MaxDecimalPlaces, row.IsActive, row.Version, row.CreatedAt, row.UpdatedAt);
+
+    private static readonly Expression<Func<Supplier, SupplierView>> SupplierDetailsProjection =
+        row => new SupplierView(row.Id, row.Code, row.Name, row.ContactName, row.Phone, row.Email, row.Notes,
+            row.IsActive, row.Version, row.CreatedAt, row.UpdatedAt);
+
+    private static readonly Expression<Func<Supplier, SupplierView>> SupplierSummaryProjection =
+        row => new SupplierView(row.Id, row.Code, row.Name, null, null, null, null,
+            row.IsActive, row.Version, row.CreatedAt, row.UpdatedAt);
+
+    public Task<CataloguePage<SupplierView>> SuppliersAsync(CatalogueQuery query, bool includeDetails, CancellationToken ct) =>
+        PageAsync(FilterEntries(db.Suppliers.AsNoTracking(), query)
+            .Select(includeDetails ? SupplierDetailsProjection : SupplierSummaryProjection), query, ct);
+
+    public Task<SupplierView?> SupplierAsync(Guid id, bool includeDetails, CancellationToken ct) =>
+        db.Suppliers.AsNoTracking().Where(row => row.Id == id)
+            .Select(includeDetails ? SupplierDetailsProjection : SupplierSummaryProjection).SingleOrDefaultAsync(ct);
 
     public Task<CataloguePage<MaterialView>> MaterialsAsync(CatalogueQuery query, CancellationToken ct) =>
         PageAsync(FilterMaterials(MaterialRows, query).Select(MaterialViewProjection), query, ct);
@@ -134,6 +151,7 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
 
     public void Add(MaterialCategory category) => db.MaterialCategories.Add(category);
     public void Add(UnitOfMeasure unit) => db.UnitsOfMeasure.Add(unit);
+    public void Add(Supplier supplier) => db.Suppliers.Add(supplier);
 
     public async Task<StockPosition?> LockPositionAsync(Guid materialId, CancellationToken ct) =>
         (await locks.PositionsAsync([materialId], ct)).SingleOrDefault();
@@ -149,6 +167,11 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
     public Task<UnitOfMeasure?> LockUnitAsync(Guid id, CancellationToken ct) =>
         db.UnitsOfMeasure.FromSqlInterpolated($"""
             SELECT * FROM ims.units_of_measure WHERE id = {id} FOR NO KEY UPDATE
+            """).SingleOrDefaultAsync(ct);
+
+    public Task<Supplier?> LockSupplierAsync(Guid id, CancellationToken ct) =>
+        db.Suppliers.FromSqlInterpolated($"""
+            SELECT * FROM ims.suppliers WHERE id = {id} FOR NO KEY UPDATE
             """).SingleOrDefaultAsync(ct);
 
     public Task<bool> HasActiveCategoryReferencesAsync(Guid id, CancellationToken ct) =>
