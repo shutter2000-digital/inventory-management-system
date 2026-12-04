@@ -75,6 +75,7 @@ internal sealed class CatalogueConfiguration :
         map.Property(row => row.UpdatedAt).HasColumnName("updated_at");
         map.Ignore(row => row.Available);
         map.Ignore(row => row.HasRecordedUse);
+        map.Ignore(row => row.State);
         map.HasOne<Material>().WithOne().HasForeignKey<StockPosition>(row => row.MaterialId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_positions_materials");
     }

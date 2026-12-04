@@ -770,6 +770,30 @@ public sealed class AuthenticationDatabaseFixture : IAsyncLifetime
         return Assert.IsType<T>(await command.ExecuteScalarAsync(timeout.Token));
     }
 
+    // This fixture uses an isolated owner transaction to stand in for the future approved opening flow.
+    internal async Task SetSyntheticPositionAsync(Guid materialId, decimal onHand, decimal reserved = 0, long revision = 0)
+    {
+        await using var connection = new NpgsqlConnection(migration);
+        await connection.OpenAsync();
+        await using var transaction = await connection.BeginTransactionAsync();
+        await using var disable = new NpgsqlCommand(
+            "ALTER TABLE ims.stock_positions DISABLE TRIGGER require_physical_position_effect", connection, transaction);
+        await disable.ExecuteNonQueryAsync();
+        await using var command = new NpgsqlCommand("""
+            UPDATE ims.stock_positions SET opening_established = true, on_hand = $1, reserved = $2,
+                physical_version = $3, version = $3 WHERE material_id = $4
+            """, connection, transaction);
+        command.Parameters.Add(new NpgsqlParameter<decimal> { TypedValue = onHand });
+        command.Parameters.Add(new NpgsqlParameter<decimal> { TypedValue = reserved });
+        command.Parameters.Add(new NpgsqlParameter<long> { TypedValue = revision });
+        command.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = materialId });
+        await command.ExecuteNonQueryAsync();
+        await using var enable = new NpgsqlCommand(
+            "ALTER TABLE ims.stock_positions ENABLE TRIGGER require_physical_position_effect", connection, transaction);
+        await enable.ExecuteNonQueryAsync();
+        await transaction.CommitAsync();
+    }
+
     internal InventoryTestHost CreateHost(
         TimeProvider? clock = null, string environment = "Development", IReadOnlyDictionary<string, string?>? settings = null,
         bool mapProtectedProbe = false, Action<IEndpointRouteBuilder>? mapTestEndpoints = null,

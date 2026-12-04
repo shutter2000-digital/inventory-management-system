@@ -1,3 +1,5 @@
+using Inventory.Domain.Stock;
+
 namespace Inventory.Domain.Catalogue;
 
 public abstract class CatalogueEntry
@@ -140,4 +142,19 @@ public sealed class StockPosition
     public DateTimeOffset UpdatedAt { get; private set; }
     public decimal Available => OnHand - Reserved;
     public bool HasRecordedUse => OpeningEstablished || OnHand != 0 || Reserved != 0 || PhysicalVersion != 0 || Version != 0;
+    public StockState State => new(OnHand, Reserved, PhysicalVersion, Version, OpeningEstablished);
+
+    public void ApplyPhysical(StockTransition transition, DateTimeOffset recordedAt)
+    {
+        if (transition.Before != State || transition.After.Reserved != Reserved
+            || transition.After.PhysicalVersion != PhysicalVersion + 1)
+        {
+            throw new InvalidOperationException("The physical transition does not match the locked position.");
+        }
+
+        OnHand = transition.After.OnHand;
+        PhysicalVersion = transition.After.PhysicalVersion;
+        Version = transition.After.Version;
+        UpdatedAt = recordedAt;
+    }
 }

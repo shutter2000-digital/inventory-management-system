@@ -56,6 +56,19 @@ export const zMaterialCreateRequest = z.object({
     quantityPrecision: z.int().gte(0).lte(6)
 });
 
+export const zOperationReference = z.object({
+    id: z.uuid(),
+    type: z.string()
+});
+
+export const zOperationStatusResponse = z.object({
+    committedAt: z.iso.datetime(),
+    operation: z.string(),
+    operationId: z.uuid(),
+    resultReferences: z.array(zOperationReference),
+    status: z.enum(['committed'])
+});
+
 export const zOperationalMaterialLookup = z.object({
     code: z.string(),
     name: z.string(),
@@ -440,6 +453,15 @@ export const zArchiveMaterialPath = z.object({
  * OK
  */
 export const zArchiveMaterialResponse = zMaterialDto;
+
+export const zGetOperationStatusPath = z.object({
+    clientOperationId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetOperationStatusResponse = zOperationStatusResponse;
 
 export const zListUnitsOfMeasureQuery = z.object({
     page: z.int().optional().default(1),

@@ -1,5 +1,6 @@
 using Inventory.Domain.Catalogue;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Stock;
 using Inventory.Infrastructure.Transactions;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
@@ -17,6 +18,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<MaterialCategory> MaterialCategories => Set<MaterialCategory>();
     internal DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
     internal DbSet<StockPosition> StockPositions => Set<StockPosition>();
+    internal DbSet<StockPosting> StockPostings => Set<StockPosting>();
+    internal DbSet<StockMovement> StockMovements => Set<StockMovement>();
     internal DbSet<InventoryPermission> Permissions => Set<InventoryPermission>();
     internal DbSet<RolePermission> RolePermissions => Set<RolePermission>();
 

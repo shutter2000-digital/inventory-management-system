@@ -151,7 +151,7 @@ Trace: FR-MAT-01–04, FR-SUP-01, FR-ADM-01, BR-07/12/13, UC-09.
 
 ### 7.1 StockPosition
 
-A pre-created row/consistency participant per material, containing MaterialId, OnHand, Reserved, PhysicalVersion, OpeningEstablished and optional general concurrency revision. Available is derived. This is a derived transactional balance and must not expose a public setter or standalone update use case. PhysicalVersion advances on every physical posting affecting the item (including offsetting movements), not only changes in net H. Reservation-only events need not advance PhysicalVersion but must lock the same position; approval separately checks current reservations. Any additional revision for reservation/metadata state is separate.
+A pre-created row/consistency participant per material, containing MaterialId, OnHand, Reserved, PhysicalVersion, OpeningEstablished and a separate projection Version. Available is derived. The stock planner validates the complete set of exact effects against locked state. PhysicalVersion advances once per physical posting affecting the item, including offsetting movements. Reservation-only effects advance the projection Version and use the same position lock. Approval separately checks current reservations. [Transaction kernel ADR](../adr/015-stock-transaction-kernel.md)
 
 ### 7.2 StockPosting and StockMovement
 

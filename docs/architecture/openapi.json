@@ -421,6 +421,57 @@
         ],
         "type": "object"
       },
+      "OperationReference": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "type": "object"
+      },
+      "OperationStatusResponse": {
+        "properties": {
+          "committedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "resultReferences": {
+            "items": {
+              "$ref": "#/components/schemas/OperationReference"
+            },
+            "type": "array"
+          },
+          "status": {
+            "enum": [
+              "committed"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "operationId",
+          "operation",
+          "status",
+          "committedAt",
+          "resultReferences"
+        ],
+        "type": "object"
+      },
       "OperationalMaterialLookup": {
         "properties": {
           "code": {
@@ -2980,6 +3031,100 @@
         }
       }
     },
+    "/api/v1/operations/{clientOperationId}": {
+      "get": {
+        "description": "The response requires current permission and visibility for the original action. A 404 does not determine the outcome of an in-flight request.",
+        "operationId": "GetOperationStatus",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "clientOperationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OperationStatusResponse"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "summary": "Recover an operation committed by the current staff member.",
+        "tags": [
+          "Operations"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": []
+        }
+      }
+    },
     "/api/v1/units": {
       "get": {
         "operationId": "ListUnitsOfMeasure",
@@ -3882,6 +4027,9 @@
     },
     {
       "name": "Units of measure"
+    },
+    {
+      "name": "Operations"
     },
     {
       "name": "Health"

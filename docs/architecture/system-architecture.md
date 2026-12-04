@@ -207,7 +207,7 @@ sequenceDiagram
     Staff->>UI: Review and submit stock issue
     UI->>API: Command + operation ID
     API->>App: Validated identity and input
-    App->>DB: Begin transaction; claim operation ID
+    App->>DB: Begin, lock and revalidate the staff account, then claim operation ID
     App->>DB: Lock affected records in canonical order
     App->>DB: Re-read permissions, state and balances
     alt Valid and authorized
@@ -222,6 +222,8 @@ sequenceDiagram
 ```
 
 Default proposal: PostgreSQL READ COMMITTED with explicit row locks for write contention. Every writer of stock, jobs, requirement/disposition limits, and relevant approvals must use the same transaction and lock protocol. Use a pre-created balance row when each material is created (including zero balance). Lock job rows before affected material balance rows, both in sorted stable ID order; then lock dependent reservation, issue/disposition or approval records in a defined order. For operations spanning multiple jobs/materials, determine the complete affected set first. Revalidate it after locking; if changed, abort and retry the whole transaction rather than extending lock order ad hoc. Catalogue archive/unit changes and stock posting must coordinate on the same material lock. Count/approval and correction must use the same protocol. Job closure locks the job and all affected material rows before releasing reservations. All writes require fresh state read inside the transaction, not data from a previous UI query. The exact SQL and version columns belong in database design; verify deadlock behavior in integration tests.
+
+IMS-014 supplies the shared executor, authorized receipt recovery, the physical position planner, and the PostgreSQL position/material locks and ledger. The job lock and reservation persistence phases depend on their future job model and fail closed in the current kernel. [Transaction kernel ADR](../adr/015-stock-transaction-kernel.md)
 
 Enforce H >= R >= 0 at commit; use DB check/unique/foreign key constraints where local rows permit, and application/domain rules under locks for cross-row invariants. For reserved issue H and R decrease together; ordinary issue only H decreases. For a return, increase H once; for post-issue waste, record disposition without another physical deduction. Returns plus post-issue waste cannot exceed the effective original issue. Mixed lines commit all or none. Closing/cancelling a job releases remaining reservations atomically; no automatic returns. Corrections preserve history and must not invalidate dependent transactions. Never repair projection discrepancies by silently rewriting balances; investigate, reconcile/rebuild controlled projections from records, and use approved business correction for real discrepancies.
 

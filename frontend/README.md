@@ -36,6 +36,8 @@ Use synthetic fixtures isolated in tests for planned endpoints. Validate impleme
 
 ## Add a feature page
 
+For an uncertain business result, call GET `/api/v1/operations/{clientOperationId}` with the existing same-origin client and the generated `zGetOperationStatusResponse` schema. Use a protected query key scoped to the current staff identity and forward its abort signal. A 404 leaves the result unknown. Retain the original key and unchanged payload in the same identity scope for an authorized retry. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
+
 1. Add the reviewed DTOs and operation bindings. Decide the server and frontend capability requirements together.
 2. Register a lazy `/app/*` route under `ProtectedRoute` and wrap the feature route in `PermissionRoute`. Add the label, group, icon, permission and availability to `src/lib/navigation/registry.ts`.
 3. Compose with `PageHeader`, Cards, fields, table and status primitives from the design system. Keep feature-specific fields, state and queries under its feature directory.

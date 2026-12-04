@@ -110,6 +110,19 @@ export type MaterialUpdateRequest = {
     quantityPrecision: number;
 };
 
+export type OperationReference = {
+    id: string;
+    type: string;
+};
+
+export type OperationStatusResponse = {
+    committedAt: string;
+    operation: string;
+    operationId: string;
+    resultReferences: Array<OperationReference>;
+    status: 'committed';
+};
+
 export type OperationalMaterialLookup = {
     code: string;
     name: string;
@@ -1090,6 +1103,49 @@ export type ArchiveMaterialResponses = {
 };
 
 export type ArchiveMaterialResponse = ArchiveMaterialResponses[keyof ArchiveMaterialResponses];
+
+export type GetOperationStatusData = {
+    body?: never;
+    path: {
+        clientOperationId: string;
+    };
+    query?: never;
+    url: '/api/v1/operations/{clientOperationId}';
+};
+
+export type GetOperationStatusErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetOperationStatusError = GetOperationStatusErrors[keyof GetOperationStatusErrors];
+
+export type GetOperationStatusResponses = {
+    /**
+     * OK
+     */
+    200: OperationStatusResponse;
+};
+
+export type GetOperationStatusResponse = GetOperationStatusResponses[keyof GetOperationStatusResponses];
 
 export type ListUnitsOfMeasureData = {
     body?: never;

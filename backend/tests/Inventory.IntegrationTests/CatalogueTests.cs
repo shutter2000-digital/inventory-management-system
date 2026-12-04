@@ -47,7 +47,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         Assert.True(await database.ReadScalarAsMigratorAsync<bool>("""
             SELECT count(*) = 1 AND bool_and(on_hand = 0 AND reserved = 0 AND on_hand - reserved = 0
                 AND NOT opening_established AND physical_version = 0 AND version = 0)
-                AND to_regclass('ims.stock_movements') IS NULL
+                AND NOT EXISTS (SELECT 1 FROM ims.stock_movements WHERE material_id = $1)
             FROM ims.stock_positions WHERE material_id = $1
             """, id));
         Assert.Equal(1L, await database.ReadScalarAsMigratorAsync<long>("""
@@ -184,10 +184,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
             new { code = $"{next.Prefix}-unit", name = "Synthetic revised unit", symbol = next.Prefix, precision = 3, expectedVersion = "1" },
             HttpStatusCode.UnprocessableEntity, "quantity.precision");
 
-        await database.ExecuteAsMigratorAsync($"""
-            UPDATE ims.stock_positions SET opening_established = true, physical_version = 1, version = 1, on_hand = 2, reserved = 1
-            WHERE material_id = '{id}'
-            """);
+        await database.SetSyntheticPositionAsync(id, onHand: 2, reserved: 1, revision: 1);
         var established = await GetAsync(manager, $"{Materials}?categoryId={setup.Category}&openingStatus=established");
         Assert.Equal(id, Id(Assert.Single(Items(established))));
         await AssertWriteProblemAsync(manager, HttpMethod.Put, $"{Materials}/{id}", change with { BaseUnitId = setup.Unit, ExpectedVersion = "1" },
@@ -200,7 +197,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         await AssertWriteProblemAsync(manager, HttpMethod.Post, $"{Materials}/{id}/archive", ArchiveRequest("1"),
             HttpStatusCode.Conflict, "catalogue.archiveBlocked");
 
-        await database.ExecuteAsMigratorAsync($"UPDATE ims.stock_positions SET on_hand = 0, reserved = 0 WHERE material_id = '{id}'");
+        await database.SetSyntheticPositionAsync(id, onHand: 0, reserved: 0, revision: 1);
         await database.ExecuteAsMigratorAsync("CREATE TABLE ims.adjustment_requests (id uuid PRIMARY KEY)");
         try
         {
@@ -431,7 +428,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         Assert.Equal(PostgresErrorCodes.CheckViolation, rejected.SqlState);
     }
 
-    private static async Task<SignedIn> SignInAsync(InventoryTestHost host, string role, StaffFixture? staff = null)
+    internal static async Task<SignedIn> SignInAsync(InventoryTestHost host, string role, StaffFixture? staff = null)
     {
         staff ??= await CreateStaffAsync(host, role);
         var client = CreateClient(host);
@@ -447,7 +444,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         }
     }
 
-    private static async Task<Options> CreateOptionsAsync(SignedIn actor, int precision)
+    internal static async Task<Options> CreateOptionsAsync(SignedIn actor, int precision)
     {
         var prefix = $"s{Guid.NewGuid():N}"[..12];
         var category = await WriteJsonAsync(actor, HttpMethod.Post, Categories, new { code = $"{prefix}-cat", name = $"{prefix}-category" },
@@ -457,7 +454,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         return new Options(prefix, Id(category), Id(unit));
     }
 
-    private static Task<JsonElement> CreateMaterialAsync(SignedIn actor, MaterialWrite body, Guid? key = null) =>
+    internal static Task<JsonElement> CreateMaterialAsync(SignedIn actor, MaterialWrite body, Guid? key = null) =>
         WriteJsonAsync(actor, HttpMethod.Post, Materials, body, HttpStatusCode.Created, key);
 
     private static Task<JsonElement> ArchiveAsync(SignedIn actor, string resource, Guid id, string revision) =>
@@ -497,31 +494,31 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         await AssertProblemAsync(response, status, code);
     }
 
-    private static async Task<HttpResponseMessage> WriteAsync(SignedIn actor, HttpMethod method, string url,
-        object? body, Guid? key = null, bool useCsrf = true, bool omitKey = false)
+    internal static async Task<HttpResponseMessage> WriteAsync(SignedIn actor, HttpMethod method, string url,
+        object? body, Guid? key = null, bool useCsrf = true, bool omitKey = false, CancellationToken cancellationToken = default)
     {
         using var request = new HttpRequestMessage(method, url);
         if (body is not null) request.Content = JsonContent.Create(body);
         if (useCsrf) request.Headers.Add("X-CSRF-Token", actor.Csrf);
         if (!omitKey) request.Headers.Add(IdempotentOperationContract.KeyHeader, (key ?? Guid.NewGuid()).ToString());
-        return await actor.Client.SendAsync(request);
+        return await actor.Client.SendAsync(request, cancellationToken);
     }
 
     private static void AssertFields(JsonElement row, params string[] allowed) =>
         Assert.Equal(allowed.Order(StringComparer.Ordinal), row.EnumerateObject().Select(field => field.Name).Order(StringComparer.Ordinal));
 
-    private static Guid Id(JsonElement row) => row.GetProperty("id").GetGuid();
+    internal static Guid Id(JsonElement row) => row.GetProperty("id").GetGuid();
 
     private static JsonElement.ArrayEnumerator Items(JsonElement page) => page.GetProperty("items").EnumerateArray();
 
-    private sealed record Options(string Prefix, Guid Category, Guid Unit);
+    internal sealed record Options(string Prefix, Guid Category, Guid Unit);
 
-    private sealed record SignedIn(HttpClient Client, StaffFixture Staff, string Csrf, string Cookie) : IDisposable
+    internal sealed record SignedIn(HttpClient Client, StaffFixture Staff, string Csrf, string Cookie) : IDisposable
     {
         public void Dispose() => Client.Dispose();
     }
 
-    private sealed record MaterialWrite(string Code, string Name, Guid CategoryId, Guid BaseUnitId, int QuantityPrecision,
+    internal sealed record MaterialWrite(string Code, string Name, Guid CategoryId, Guid BaseUnitId, int QuantityPrecision,
         string? LowStockThreshold = null, string? Notes = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? ExpectedVersion = null);
 }

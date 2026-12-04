@@ -1,0 +1,51 @@
+using System.Collections.Immutable;
+using Inventory.Application.Transactions;
+using Inventory.Domain.Stock;
+
+namespace Inventory.Application.Stock;
+
+public sealed class StockLockPlan(IEnumerable<Guid> materialIds, IEnumerable<Guid>? jobIds = null)
+{
+    public ImmutableArray<Guid> MaterialIds { get; } = OrderedIds(materialIds);
+    public ImmutableArray<Guid> JobIds { get; } = OrderedIds(jobIds ?? []);
+
+    public bool Matches(StockLockPlan latest) =>
+        JobIds.SequenceEqual(latest.JobIds) && MaterialIds.SequenceEqual(latest.MaterialIds);
+
+    private static ImmutableArray<Guid> OrderedIds(IEnumerable<Guid> ids) => [.. ids.Distinct().Order()];
+}
+
+public sealed record LockedStockPosition(Guid MaterialId, Guid BaseUnitId, short Precision, bool Active, StockState State);
+public sealed record StockLockResult(IReadOnlyList<LockedStockPosition> Positions, BusinessFailure? Failure = null);
+
+public enum PhysicalPostingKind
+{
+    Receipt,
+    Issue,
+    InStockWaste
+}
+
+public sealed record PhysicalLine(Guid MaterialId, Guid BaseUnitId, decimal QuantityDelta, string? NonJobPurpose = null);
+
+public sealed record PhysicalPostingDraft(PhysicalPostingKind Kind, IReadOnlyList<PhysicalLine> Lines, DateOnly? EffectiveDate = null,
+    string? DeliveryReference = null, string? Reason = null);
+
+public sealed record PostedPosition(Guid MaterialId, StockState Before, StockState After);
+
+public sealed record StagedPosting(Guid PostingId, DateOnly EffectiveDate, IReadOnlyList<Guid> MovementIds,
+    IReadOnlyList<PostedPosition> Positions);
+
+public sealed record StockStageResult(StagedPosting? Posting = null, BusinessFailure? Failure = null, bool RecomputeResources = false);
+
+public interface IStockWriter
+{
+    Task<StockLockResult> LockAsync(StockLockPlan plan, CancellationToken ct);
+    StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft);
+}
+
+public static class StockBusinessDate
+{
+    private static readonly TimeZoneInfo Colombo = TimeZoneInfo.FindSystemTimeZoneById("Asia/Colombo");
+
+    public static DateOnly At(DateTimeOffset utc) => DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(utc, Colombo).Date);
+}
