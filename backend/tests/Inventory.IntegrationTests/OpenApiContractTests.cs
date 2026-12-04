@@ -45,11 +45,12 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
+            "/api/v1/operations/{clientOperationId}",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(22, ids.Length);
+        Assert.Equal(23, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
@@ -99,6 +100,15 @@ public sealed class OpenApiContractTests
             type => type.GetString() == "array");
 
         AssertCatalogue(root, paths);
+        var recovery = paths.GetProperty("/api/v1/operations/{clientOperationId}").GetProperty("get");
+        AssertAccess(recovery, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal("GetOperationStatus", recovery.GetProperty("operationId").GetString());
+        Assert.Equal("uuid", Assert.Single(recovery.GetProperty("parameters").EnumerateArray())
+            .GetProperty("schema").GetProperty("format").GetString());
+        var recoveryFields = ResponseSchema(root, recovery, "200", "application/json").GetProperty("properties");
+        Assert.Equal(new[] { "committedAt", "operation", "operationId", "resultReferences", "status" },
+            recoveryFields.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal("committed", Assert.Single(recoveryFields.GetProperty("status").GetProperty("enum").EnumerateArray()).GetString());
 
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);

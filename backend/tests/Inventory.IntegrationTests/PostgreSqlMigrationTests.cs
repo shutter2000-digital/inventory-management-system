@@ -8,6 +8,8 @@ using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Xunit;
+using static Inventory.IntegrationTests.AuthenticationTests;
+using static Inventory.IntegrationTests.CatalogueTests;
 
 namespace Inventory.IntegrationTests;
 
@@ -15,6 +17,7 @@ public sealed class PostgreSqlMigrationTests
 {
     private const string StaffAuthenticationMigration = "20261203081357_StaffAuthentication";
     private const string AuthorizationMigration = "20261203134521_AuthorizationFoundation";
+    private const string MaterialCatalogueMigration = "20261204090232_MaterialCatalogue";
 
     [Theory]
     [InlineData(null, 0)]
@@ -22,6 +25,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData("20261202153646_IdentityPersistence", 2)]
     [InlineData(StaffAuthenticationMigration, 3)]
     [InlineData(AuthorizationMigration, 4)]
+    [InlineData(MaterialCatalogueMigration, 5)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -78,8 +82,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(5, reader.GetInt64(2));
-            Assert.Equal(6, reader.GetInt64(3));
+            Assert.Equal(6, reader.GetInt64(2));
+            Assert.Equal(8, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -112,13 +116,16 @@ public sealed class PostgreSqlMigrationTests
             "DELETE FROM ims.material_categories",
             "DELETE FROM ims.units_of_measure",
             "DELETE FROM ims.stock_positions",
-            "UPDATE ims.stock_positions SET on_hand = 12",
             "UPDATE ims.stock_positions SET reserved = 1",
             "UPDATE ims.stock_positions SET opening_established = true",
-            "UPDATE ims.stock_positions SET physical_version = 1",
-            "UPDATE ims.stock_positions SET version = 1",
+            "UPDATE ims.stock_postings SET reason = 'changed'",
+            "DELETE FROM ims.stock_postings",
+            "UPDATE ims.stock_movements SET quantity_delta = 12",
+            "DELETE FROM ims.stock_movements",
+            "TRUNCATE TABLE ims.stock_movements",
             "DELETE FROM control.operation_receipts",
-            "UPDATE control.operation_receipts SET payload_hash = repeat('f', 64)"
+            "UPDATE control.operation_receipts SET payload_hash = repeat('f', 64)",
+            "INSERT INTO control.operation_receipts (result_metadata) VALUES ('{}')"
         })
         {
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
@@ -133,6 +140,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(null)]
     [InlineData(StaffAuthenticationMigration)]
     [InlineData(AuthorizationMigration)]
+    [InlineData(MaterialCatalogueMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -170,6 +178,56 @@ public sealed class PostgreSqlMigrationTests
             INSERT INTO identity.role_permissions (role_id, permission_key)
             SELECT id, 'absent.permission' FROM identity.roles WHERE code = 'SYSTEM_ADMIN'
             """);
+    }
+
+    [Fact]
+    public async Task UpgradePreservesLegacyCatalogueReceiptForReplayAndRecovery()
+    {
+        await using var database = PostgreSqlTestDatabase.Create();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, ct);
+        await using var context = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
+        await context.GetService<IMigrator>().MigrateAsync(MaterialCatalogueMigration, ct);
+
+        var key = Guid.NewGuid();
+        const string path = "/api/v1/categories";
+        var input = new { code = "synthetic-legacy-category", name = "Synthetic legacy category" };
+        await using var host = new InventoryTestHost("Development", runtime);
+        using var staff = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var original = await WriteAsync(staff, HttpMethod.Post, path, input, key);
+        Assert.Equal(HttpStatusCode.Created, original.StatusCode);
+        var body = await ReadJsonAsync(original);
+
+        // Restore the exact IMS-011 receipt envelope on the disposable pre-upgrade schema.
+        await using var owner = new NpgsqlConnection(migration);
+        await owner.OpenAsync(ct);
+        await PostgreSqlTestDatabase.ExecuteAsync(owner,
+            "ALTER TABLE control.operation_receipts DISABLE TRIGGER protect_committed_operation_receipt", ct);
+        try
+        {
+            await PostgreSqlTestDatabase.ExecuteAsync(owner,
+                $"UPDATE control.operation_receipts SET result_metadata = result_metadata - 'resultReferences' WHERE client_operation_id = '{key}'", ct);
+        }
+        finally
+        {
+            await PostgreSqlTestDatabase.ExecuteAsync(owner,
+                "ALTER TABLE control.operation_receipts ENABLE TRIGGER protect_committed_operation_receipt", ct);
+        }
+
+        await InventoryPersistence.ApplyMigrationsAsync(migration, ct);
+        using var retry = await WriteAsync(staff, HttpMethod.Post, path, input, key);
+        Assert.Equal(HttpStatusCode.Created, retry.StatusCode);
+        Assert.Equal("true", Assert.Single(retry.Headers.GetValues("Idempotency-Replayed")));
+        Assert.Equal(original.Headers.Location, retry.Headers.Location);
+        Assert.Equal(body.GetRawText(), (await ReadJsonAsync(retry)).GetRawText());
+
+        using var recovery = await staff.Client.GetAsync($"/api/v1/operations/{key}", ct);
+        Assert.Equal(HttpStatusCode.OK, recovery.StatusCode);
+        var reference = Assert.Single((await ReadJsonAsync(recovery)).GetProperty("resultReferences").EnumerateArray());
+        Assert.Equal("material_category", reference.GetProperty("type").GetString());
+        Assert.Equal(Id(body), reference.GetProperty("id").GetGuid());
     }
 
     private static async Task RequireConstraintAsync(NpgsqlConnection owner, CancellationToken ct, string sqlState, string sql)
