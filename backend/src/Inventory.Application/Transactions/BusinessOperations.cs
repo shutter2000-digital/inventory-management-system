@@ -15,6 +15,7 @@ public sealed record BusinessFailure(int Status, string Code, string Title, stri
     {
         AccessDecision.Unauthenticated => new(401, "auth.required", "Sign in to continue."),
         AccessDecision.PasswordChangeRequired => new(403, "auth.passwordChangeRequired", "Change your password to continue."),
+        AccessDecision.SelfApproval => new(403, "approval.selfApproval", "A different authorized staff member must decide this request."),
         AccessDecision.ResourceHidden => NotFound,
         _ => new(403, "auth.forbidden", "Access denied.")
     };
@@ -28,7 +29,7 @@ public sealed record BusinessAudit(string TargetType, Guid TargetId, object? Bef
 public sealed record BusinessOutcome<T>(int Status, string? Location, T Body, Guid TargetId);
 
 public sealed record BusinessResult<T>(BusinessOutcome<T>? Outcome, BusinessFailure? Failure, BusinessAudit? Audit,
-    bool Replayed = false, bool RecomputeResources = false)
+    bool Replayed = false, bool RecomputeResources = false, DateTimeOffset? CommittedAt = null)
 {
     public static BusinessResult<T> Reject(BusinessFailure error) => new(null, error, null);
 

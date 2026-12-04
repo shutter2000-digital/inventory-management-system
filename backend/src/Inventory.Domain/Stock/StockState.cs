@@ -8,6 +8,7 @@ public enum StockFailure
 {
     None,
     PendingOpening,
+    OpeningAlreadyEstablished,
     InvalidQuantity,
     InvalidPrecision,
     InvalidBalance,
@@ -18,6 +19,27 @@ public enum StockFailure
 public readonly record struct StockState(decimal OnHand, decimal Reserved, long PhysicalVersion, long Version, bool OpeningEstablished)
 {
     public decimal Available => OnHand - Reserved;
+    public bool CanEstablishOpening => this == default;
+
+    public StockFailure PlanOpening(decimal quantity, int precision, out StockTransition? transition)
+    {
+        transition = null;
+        if (!CanEstablishOpening)
+        {
+            return OpeningEstablished ? StockFailure.OpeningAlreadyEstablished : StockFailure.InvalidBalance;
+        }
+        if (!QuantityLimits.ValidThreshold(quantity))
+        {
+            return StockFailure.InvalidQuantity;
+        }
+        if (!QuantityLimits.SupportsPrecision(precision) || !QuantityLimits.FitsPrecision(quantity, precision))
+        {
+            return StockFailure.InvalidPrecision;
+        }
+
+        transition = new StockTransition(this, new StockState(quantity, 0, quantity == 0 ? 0 : 1, 1, true));
+        return StockFailure.None;
+    }
 
     public StockFailure Plan(IReadOnlyList<StockEffect> effects, int precision, out StockTransition? transition)
     {

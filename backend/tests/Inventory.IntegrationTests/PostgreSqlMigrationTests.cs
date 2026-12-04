@@ -1,5 +1,6 @@
 using System.Net;
 using Inventory.Application.Authorization;
+using Inventory.Application.Transactions;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -18,6 +19,7 @@ public sealed class PostgreSqlMigrationTests
     private const string StaffAuthenticationMigration = "20261203081357_StaffAuthentication";
     private const string AuthorizationMigration = "20261203134521_AuthorizationFoundation";
     private const string MaterialCatalogueMigration = "20261204090232_MaterialCatalogue";
+    private const string StockKernelMigration = "20261204114132_StockTransactionKernel";
 
     [Theory]
     [InlineData(null, 0)]
@@ -26,6 +28,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StaffAuthenticationMigration, 3)]
     [InlineData(AuthorizationMigration, 4)]
     [InlineData(MaterialCatalogueMigration, 5)]
+    [InlineData(StockKernelMigration, 6)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -82,8 +85,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(6, reader.GetInt64(2));
-            Assert.Equal(8, reader.GetInt64(3));
+            Assert.Equal(7, reader.GetInt64(2));
+            Assert.Equal(11, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -117,7 +120,10 @@ public sealed class PostgreSqlMigrationTests
             "DELETE FROM ims.units_of_measure",
             "DELETE FROM ims.stock_positions",
             "UPDATE ims.stock_positions SET reserved = 1",
-            "UPDATE ims.stock_positions SET opening_established = true",
+            "UPDATE ims.opening_batches SET prepared_by = gen_random_uuid()",
+            "DELETE FROM ims.opening_batches",
+            "UPDATE ims.opening_establishments SET established_at = now()",
+            "DELETE FROM ims.opening_establishments",
             "UPDATE ims.stock_postings SET reason = 'changed'",
             "DELETE FROM ims.stock_postings",
             "UPDATE ims.stock_movements SET quantity_delta = 12",
@@ -141,6 +147,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StaffAuthenticationMigration)]
     [InlineData(AuthorizationMigration)]
     [InlineData(MaterialCatalogueMigration)]
+    [InlineData(StockKernelMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -228,6 +235,80 @@ public sealed class PostgreSqlMigrationTests
         var reference = Assert.Single((await ReadJsonAsync(recovery)).GetProperty("resultReferences").EnumerateArray());
         Assert.Equal("material_category", reference.GetProperty("type").GetString());
         Assert.Equal(Id(body), reference.GetProperty("id").GetGuid());
+    }
+
+    [Fact]
+    public async Task UpgradeKeepsExistingStockKernelHistoryAndReceipt()
+    {
+        await using var database = PostgreSqlTestDatabase.Create();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, ct);
+        await using var context = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
+        await context.GetService<IMigrator>().MigrateAsync(StockKernelMigration, ct);
+        await using var host = new InventoryTestHost("Development", runtime, configureServices: services =>
+            services.AddSingleton(new BusinessAction("LegacySyntheticStock", PermissionKeys.StockReceiptPost, "stock_posting", true)));
+        using var staff = await SignInAsync(host, StaffRoles.FactoryManager);
+        var item = await OpeningTestSupport.CreateItemAsync(staff);
+        var key = Guid.NewGuid();
+        await using var owner = new NpgsqlConnection(migration);
+        await owner.OpenAsync(ct);
+
+        // Only the disposable IMS-014 fixture has an initialized position without an opening-establishment row.
+        await using (var seed = new NpgsqlCommand("""
+            UPDATE ims.stock_positions SET opening_established = true WHERE material_id = $1
+            """, owner))
+        {
+            seed.Parameters.AddWithValue(item.Material);
+            Assert.Equal(1, await seed.ExecuteNonQueryAsync(ct));
+        }
+        await using (var transaction = await owner.BeginTransactionAsync(ct))
+        {
+            await using var seed = new NpgsqlCommand("""
+                INSERT INTO control.operation_receipts (id, actor_id, client_operation_id, action, payload_hash, hash_version, created_at)
+                VALUES (@key, @actor, @key, 'LegacySyntheticStock', repeat('a', 64), 1, transaction_timestamp());
+                INSERT INTO ims.stock_postings (id, operation_receipt_id, actor_id, kind, effective_date, recorded_at, reason)
+                VALUES (@key, @key, @actor, 'receipt', (transaction_timestamp() AT TIME ZONE 'Asia/Colombo')::date,
+                    transaction_timestamp(), 'Synthetic prior history');
+                INSERT INTO ims.stock_movements (id, posting_id, line_no, material_id, base_unit_id, quantity_delta,
+                    kind, position_physical_version)
+                VALUES (@key, @key, 1, @material, @unit, 2.125, 'receipt', 1);
+                UPDATE ims.stock_positions SET on_hand = 2.125, physical_version = 1, version = 1, updated_at = transaction_timestamp()
+                WHERE material_id = @material;
+                INSERT INTO control.audit_events (id, actor_id, operation_receipt_id, scope, action, target_type, target_id, recorded_at)
+                VALUES (gen_random_uuid(), @actor, @key, 'business', 'LegacySyntheticStock', 'stock_posting',
+                    CAST(@key AS text), transaction_timestamp());
+                UPDATE control.operation_receipts
+                SET result_metadata = jsonb_build_object('status', 200, 'body', '{}'::jsonb, 'targetId', CAST(@key AS text)),
+                    committed_at = transaction_timestamp()
+                WHERE id = @key;
+                """, owner, transaction);
+            seed.Parameters.AddWithValue("key", key);
+            seed.Parameters.AddWithValue("actor", staff.Staff.Id);
+            seed.Parameters.AddWithValue("material", item.Material);
+            seed.Parameters.AddWithValue("unit", item.Unit);
+            Assert.Equal(6, await seed.ExecuteNonQueryAsync(ct));
+            await transaction.CommitAsync(ct);
+        }
+
+        await InventoryPersistence.ApplyMigrationsAsync(migration, ct);
+        await using var check = new NpgsqlCommand("""
+            SELECT movement.quantity_delta FROM ims.stock_movements AS movement
+            JOIN ims.stock_postings AS posting ON posting.id = movement.posting_id
+            JOIN ims.stock_positions AS position ON position.material_id = movement.material_id
+            JOIN control.operation_receipts AS receipt ON receipt.id = posting.operation_receipt_id
+            WHERE movement.id = $1 AND movement.opening_line_id IS NULL AND posting.opening_batch_id IS NULL
+                AND position.on_hand = movement.quantity_delta AND position.physical_version = 1 AND position.version = 1
+                AND receipt.committed_at IS NOT NULL AND position.opening_established
+                AND NOT EXISTS (SELECT 1 FROM ims.opening_establishments WHERE material_id = position.material_id)
+            """, owner);
+        check.Parameters.AddWithValue(key);
+        Assert.Equal(2.125m, Assert.IsType<decimal>(await check.ExecuteScalarAsync(ct)));
+        using var recovered = await staff.Client.GetAsync($"/api/v1/operations/{key}", ct);
+        var response = await OpeningTestSupport.RequireJsonAsync(recovered, HttpStatusCode.OK);
+        var reference = Assert.Single(response.GetProperty("resultReferences").EnumerateArray());
+        Assert.Equal(key, reference.GetProperty("id").GetGuid());
     }
 
     private static async Task RequireConstraintAsync(NpgsqlConnection owner, CancellationToken ct, string sqlState, string sql)

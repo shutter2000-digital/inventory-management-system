@@ -225,6 +225,8 @@ Default proposal: PostgreSQL READ COMMITTED with explicit row locks for write co
 
 IMS-014 supplies the shared executor, authorized receipt recovery, the physical position planner, and the PostgreSQL position/material locks and ledger. The job lock and reservation persistence phases depend on their future job model and fail closed in the current kernel. [Transaction kernel ADR](../adr/015-stock-transaction-kernel.md)
 
+IMS-015 uses the same executor for manual opening drafts, submission and independent decision. It locks positions, materials and units before opening batch records. Approval commits establishment evidence, applicable physical movements, projection revisions, audit and receipt in one transaction. [Manual opening ADR](../adr/016-manual-opening-establishment.md)
+
 Enforce H >= R >= 0 at commit; use DB check/unique/foreign key constraints where local rows permit, and application/domain rules under locks for cross-row invariants. For reserved issue H and R decrease together; ordinary issue only H decreases. For a return, increase H once; for post-issue waste, record disposition without another physical deduction. Returns plus post-issue waste cannot exceed the effective original issue. Mixed lines commit all or none. Closing/cancelling a job releases remaining reservations atomically; no automatic returns. Corrections preserve history and must not invalidate dependent transactions. Never repair projection discrepancies by silently rewriting balances; investigate, reconcile/rebuild controlled projections from records, and use approved business correction for real discrepancies.
 
 ### 7.3 Idempotency and failure semantics

@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Inventory.Application.Transactions;
+using Inventory.Domain.Opening;
 using Inventory.Domain.Stock;
 
 namespace Inventory.Application.Stock;
@@ -37,10 +38,18 @@ public sealed record StagedPosting(Guid PostingId, DateOnly EffectiveDate, IRead
 
 public sealed record StockStageResult(StagedPosting? Posting = null, BusinessFailure? Failure = null, bool RecomputeResources = false);
 
+public sealed record OpeningMovement(Guid LineId, Guid MovementId);
+
+public sealed record StagedOpening(Guid? PostingId, DateOnly EffectiveDate, IReadOnlyList<OpeningMovement> Movements,
+    IReadOnlyList<PostedPosition> Positions);
+
+public sealed record OpeningStageResult(StagedOpening? Opening = null, BusinessFailure? Failure = null);
+
 public interface IStockWriter
 {
     Task<StockLockResult> LockAsync(StockLockPlan plan, CancellationToken ct);
     StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft);
+    OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines);
 }
 
 public static class StockBusinessDate

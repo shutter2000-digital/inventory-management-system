@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using Inventory.Application.Authorization;
 using Inventory.Application.Catalogue;
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Opening;
 using Inventory.Infrastructure.Persistence;
 using Inventory.Infrastructure.Stock;
 using Microsoft.EntityFrameworkCore;
@@ -159,15 +160,24 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
     public Task<bool> HasUnitPrecisionConflictAsync(Guid id, short precision, CancellationToken ct) =>
         db.Materials.AnyAsync(row => row.BaseUnitId == id && row.AllowedDecimalPlaces > precision, ct);
 
-    public Task<bool> HasRecordedUnitUseAsync(Guid id, CancellationToken ct) =>
-        MaterialRows.AnyAsync(row => row.Unit.Id == id && (row.Stock.OpeningEstablished ||
+    public async Task<bool> HasRecordedUnitUseAsync(Guid id, CancellationToken ct) =>
+        await db.OpeningLines.AnyAsync(line => line.BaseUnitId == id, ct) ||
+        await MaterialRows.AnyAsync(row => row.Unit.Id == id && (row.Stock.OpeningEstablished ||
             row.Stock.OnHand != 0 || row.Stock.Reserved != 0 || row.Stock.PhysicalVersion != 0 || row.Stock.Version != 0), ct);
+
+    public Task<bool> HasOpeningHistoryAsync(Guid id, CancellationToken ct) =>
+        db.OpeningLines.AnyAsync(line => line.MaterialId == id, ct);
+
+    public Task<bool> HasUnresolvedOpeningAsync(Guid id, CancellationToken ct) =>
+        (from line in db.OpeningLines
+         join batch in db.OpeningBatches on line.BatchId equals batch.Id
+         where line.MaterialId == id && (batch.Status == OpeningStatus.Draft || batch.Status == OpeningStatus.Pending)
+         select line.Id).AnyAsync(ct);
 
     public Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<bool>("""
             SELECT (to_regclass('ims.job_requirements') IS NOT NULL OR to_regclass('ims.reservations') IS NOT NULL
                 OR to_regclass('ims.reservation_events') IS NOT NULL OR to_regclass('ims.stock_counts') IS NOT NULL
-                OR to_regclass('ims.opening_batches') IS NOT NULL OR to_regclass('ims.opening_lines') IS NOT NULL
                 OR to_regclass('ims.adjustment_requests') IS NOT NULL OR to_regclass('ims.issue_dispositions') IS NOT NULL
                 OR to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
             """).SingleAsync(ct);

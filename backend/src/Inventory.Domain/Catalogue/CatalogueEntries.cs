@@ -157,4 +157,18 @@ public sealed class StockPosition
         Version = transition.After.Version;
         UpdatedAt = recordedAt;
     }
+
+    public void ApplyOpening(StockTransition transition, DateTimeOffset recordedAt)
+    {
+        if (!State.CanEstablishOpening || transition.Before != State || !transition.After.OpeningEstablished)
+        {
+            throw new InvalidOperationException("An opening transition requires an eligible locked position.");
+        }
+
+        OnHand = transition.After.OnHand;
+        PhysicalVersion = transition.After.PhysicalVersion;
+        Version = transition.After.Version;
+        OpeningEstablished = true;
+        UpdatedAt = recordedAt;
+    }
 }

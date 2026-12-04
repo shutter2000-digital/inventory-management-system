@@ -1,4 +1,5 @@
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Opening;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Transactions;
 using Microsoft.EntityFrameworkCore;
@@ -16,6 +17,7 @@ internal sealed class StockPosting
     public DateTimeOffset RecordedAt { get; init; }
     public string? DeliveryReference { get; init; }
     public string? Reason { get; init; }
+    public Guid? OpeningBatchId { get; init; }
 }
 
 internal sealed class StockMovement
@@ -29,6 +31,7 @@ internal sealed class StockMovement
     public decimal QuantityDelta { get; init; }
     public string? NonJobPurpose { get; init; }
     public long PositionPhysicalVersion { get; init; }
+    public Guid? OpeningLineId { get; init; }
 }
 
 internal sealed class PhysicalLedgerConfiguration :
@@ -38,7 +41,8 @@ internal sealed class PhysicalLedgerConfiguration :
     {
         map.ToTable("stock_postings", "ims", table =>
         {
-            table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste')");
+            table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening')");
+            table.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
             table.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR coalesce(btrim(reason), '') <> ''");
             table.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
@@ -52,6 +56,9 @@ internal sealed class PhysicalLedgerConfiguration :
         map.Property(row => row.RecordedAt).HasColumnName("recorded_at");
         map.Property(row => row.DeliveryReference).HasColumnName("delivery_reference").HasMaxLength(128);
         map.Property(row => row.Reason).HasColumnName("reason").HasMaxLength(1000);
+        map.Property(row => row.OpeningBatchId).HasColumnName("opening_batch_id");
+        map.HasOne<OpeningBatch>().WithOne().HasForeignKey<StockPosting>(row => row.OpeningBatchId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_postings_opening_batch");
         map.HasOne<OperationReceipt>().WithOne().HasForeignKey<StockPosting>(row => row.OperationReceiptId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_postings_receipt");
         map.HasOne<InventoryUser>().WithMany().HasForeignKey(row => row.ActorId).OnDelete(DeleteBehavior.Restrict)
@@ -68,7 +75,8 @@ internal sealed class PhysicalLedgerConfiguration :
             table.HasCheckConstraint("ck_stock_movements_revisions", "line_no > 0 AND position_physical_version > 0");
             table.HasCheckConstraint("ck_stock_movements_quantity",
                 "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND " +
-                "((kind = 'receipt' AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
+                "((kind IN ('receipt', 'opening') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
+            table.HasCheckConstraint("ck_stock_movements_opening", "(kind = 'opening') = (opening_line_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_movements_purpose",
                 "(kind = 'issue' AND coalesce(btrim(non_job_purpose), '') <> '') OR (kind <> 'issue' AND non_job_purpose IS NULL)");
         });
@@ -82,6 +90,9 @@ internal sealed class PhysicalLedgerConfiguration :
         map.Property(row => row.Kind).HasColumnName("kind").HasMaxLength(32);
         map.Property(row => row.NonJobPurpose).HasColumnName("non_job_purpose").HasMaxLength(1000);
         map.Property(row => row.PositionPhysicalVersion).HasColumnName("position_physical_version");
+        map.Property(row => row.OpeningLineId).HasColumnName("opening_line_id");
+        map.HasOne<OpeningLine>().WithOne().HasForeignKey<StockMovement>(row => row.OpeningLineId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_movements_opening_line");
         map.HasOne<StockPosting>().WithMany().HasForeignKey(row => row.PostingId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_stock_movements_posting");
         // The migration also adds the composite material/unit FK against the existing unique index.
