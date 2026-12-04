@@ -152,6 +152,41 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --f
 
 For interactive API work, use a dedicated local database and a synthetic Factory Manager or Management Approver fixture. The bootstrap administrator starts with System Administrator permissions and cannot create catalogue records. Obtain a CSRF token, sign in, then renew the token. Create a category and a unit, then use their response IDs when creating a material. Supply a fresh UUID `Idempotency-Key` for each deliberate write, the current CSRF token, and the resource's string revision for updates and archives. Retry an uncertain result with the original key and unchanged payload. A material still requires approved opening before it can represent available stock. [Catalogue HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Catalogue transactions ADR](../docs/adr/014-catalogue-transactions.md)
 
+## Join the transaction kernel
+
+Register the feature's stable action with its permission, response scope and primary recovery reference. Normalize input to a typed payload before passing it to `IBusinessOperations.ExecuteAsync`. Preserve supplied decimal scale for validation. Keep dynamic defaults such as the effective date null until a newly claimed operation executes. Derive the actor and timestamps from the supplied `BusinessTransaction`.
+
+Determine the complete affected set within each attempt. For physical stock, call `IStockWriter.LockAsync` once with the material set. Read dependent records in database-design order and validate the command again using the locked state. Command code may read before locking with a no-tracking projection. Return `BusinessResult<T>.ResourcesChanged()` if discovery changes the set. The whole attempt rolls back and the executor recomputes it with the original key.
+
+```csharp
+return await operations.ExecuteAsync(operation, validatedPayload, async (transaction, ct) =>
+{
+    var lockPlan = new StockLockPlan(draft.Lines.Select(line => line.MaterialId));
+    var locked = await stock.LockAsync(lockPlan, ct);
+    if (locked.Failure is { } lockFailure)
+        return BusinessResult<StagedPosting>.Reject(lockFailure);
+
+    // Validate feature-specific rules and source records while holding the locks.
+    var stage = stock.StagePhysical(transaction, draft);
+    if (stage.RecomputeResources)
+        return BusinessResult<StagedPosting>.ResourcesChanged();
+    if (stage.Failure is { } rejected)
+        return BusinessResult<StagedPosting>.Reject(rejected);
+
+    var posting = stage.Posting!;
+    var audit = new BusinessAudit("stock_posting", posting.PostingId,
+        posting.Positions.Select(position => position.Before),
+        posting.Positions.Select(position => position.After));
+    return BusinessResult<StagedPosting>.Change(posting, audit);
+}, cancellationToken);
+```
+
+All participants stage changes through the shared context. The executor persists the audit and receipt, then commits. Keep captured mutable state local to the attempt and keep external side effects outside retryable work. A future administrative operation must integrate the security coordination and account locks before invoking business locks. Preserve the independent actor guard for approved operations.
+
+Project internal results into feature-specific HTTP DTOs. Use the existing decimal-string and revision-string types at the transport boundary.
+
+For IMS-015, lock the complete material set before opening batch/line rows and revalidate the approver and pending state. Persist opening evidence with the position, receipt and audit. A zero opening records approval without a zero movement. Extend the physical ledger and database guards together with the reviewed opening model. Job-backed features must add the job lock phase before positions, and durable reservation events before enabling reserved quantity writes. [Transaction kernel ADR](../docs/adr/015-stock-transaction-kernel.md) · [Database lock order](../docs/architecture/database-design.md#9-transaction-protocol-concurrency-and-idempotency)
+
 ## Author migrations
 
 ```sh
