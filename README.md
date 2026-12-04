@@ -22,7 +22,9 @@ Copy-Item .env.example .env
 
 Host mode serves Vite at <http://localhost:5173> and the API at <http://localhost:5080>. Docker mode uses <http://localhost:8080>. Both support Local and Neon databases. Ctrl+C ends a foreground host session. To stop a launcher session from another PowerShell terminal, run `.\scripts\stop-dev.ps1 -Mode Host` or `.\scripts\stop-dev.ps1 -Mode Docker`.
 
-Provision the first synthetic administrator separately. Open `/login` and sign in with that account. Follow the password-change screen, then sign in again with the new password. The workspace provides an account summary and sign-out menu. [Backend operator instructions](backend/README.md#provision-the-first-administrator) · [Staff authentication](backend/README.md#staff-authentication)
+For testing all five staff roles, run `.\scripts\seed-test-accounts.ps1` after migrating a dedicated Neon development branch or local database. The command prints the location of the private credentials sheet. [Test account setup](infra/README.md#seed-test-accounts)
+
+To test the initial administrator flow, use the explicit bootstrap command on a fresh database. Open `/login` with the temporary credentials, follow the password-change screen, then sign in again. The workspace provides an account summary and sign-out menu. [Backend operator instructions](backend/README.md#provision-the-first-administrator) · [Staff authentication](backend/README.md#staff-authentication)
 
 Use the catalogue's PostgreSQL integration fixtures to exercise materials, categories, units, pending-opening positions and suppliers with synthetic staff and data. IMS-013 owns the catalogue and supplier screens. [Catalogue testing](backend/README.md#verify-the-catalogue-with-synthetic-data) · [Supplier testing](backend/README.md#verify-suppliers-with-synthetic-data)
 

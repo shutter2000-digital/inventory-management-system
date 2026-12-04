@@ -85,6 +85,24 @@ The resolver accepts native Npgsql connection strings or `postgresql://` and `po
 
 A nonblank canonical value wins, including when invalid. A missing migration setting fails explicitly. Runtime credentials use the reviewed migration grant allowlist. Permission definitions and predefined bundles are read-only to runtime. Guarded account transitions can remove account memberships, revoke sessions and insert security audit records. Schema DDL and future business tables require separate grants and review. The browser and the web container have no database settings.
 
+## Seed test accounts
+
+After migrations, run the seed command from PowerShell 7. Neon is the default. Use the direct runtime connection for a dedicated Neon development branch and set `IMS_NEON_SEED_BRANCH_ID` to its `br-…` ID in the same ignored env file. The command verifies the branch ID on the connection used for the seed transaction. Use `-EnvFile` when the development settings live in a separate file.
+
+```powershell
+.\scripts\seed-test-accounts.ps1
+.\scripts\seed-test-accounts.ps1 -EnvFile .\private\dev\neon-development.env
+```
+
+For a migrated local PostgreSQL database, choose Local. It uses the local host port and runtime password from the launcher configuration. If the launcher is still running, use a second terminal.
+
+```powershell
+.\scripts\seed-test-accounts.ps1 -Database Local
+.\scripts\seed-test-accounts.ps1 -Database Local -EnvFile .\private\role-demo\compose.env
+```
+
+The script creates one active synthetic account per predefined role in an empty, migrated Identity database. Each account receives a different generated password. Open the credential sheet at the printed path under `private/dev/test-accounts/`. The accounts can sign in immediately for role testing. Reruns preserve the complete demo role set and its credentials. Use a dedicated empty test database if other staff accounts are present.
+
 ## Local variables
 
 Copy `.env.example` to `.env` and set three distinct local-only passwords. The file is ignored by Git.

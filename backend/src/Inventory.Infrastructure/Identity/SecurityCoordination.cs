@@ -3,9 +3,9 @@ using Microsoft.EntityFrameworkCore;
 
 namespace Inventory.Infrastructure.Identity;
 
-internal static class SecurityCoordination
+public static class SecurityCoordination
 {
-    internal static Task LockAsync(InventoryDbContext context, CancellationToken cancellationToken)
+    public static Task LockAsync(InventoryDbContext context, CancellationToken cancellationToken)
     {
         if (context.Database.CurrentTransaction is null)
         {
