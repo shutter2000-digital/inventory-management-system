@@ -20,6 +20,22 @@ export type ApiProblemDetails = {
     type: string;
 };
 
+export type CatalogueArchiveRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
+};
+
+export type CategoryCreateRequest = {
+    code: string;
+    name: string;
+};
+
+export type CategoryUpdateRequest = {
+    code: string;
+    expectedVersion: RevisionString;
+    name: string;
+};
+
 export type ChangePasswordRequest = {
     currentPassword: string;
     newPassword: string;
@@ -28,6 +44,11 @@ export type ChangePasswordRequest = {
 export type CsrfResponse = {
     requestToken: string;
 };
+
+/**
+ * Exact signed decimal with at most 12 integer and six fractional digits.
+ */
+export type DecimalString = string;
 
 export type HealthResponse = {
     status: string;
@@ -38,9 +59,92 @@ export type LoginRequest = {
     username: string;
 };
 
+export type MaterialCategoryDto = {
+    active: boolean;
+    code: string;
+    createdAt: string;
+    id: string;
+    name: string;
+    updatedAt: string;
+    version: RevisionString;
+};
+
+export type MaterialCreateRequest = {
+    baseUnitId: string;
+    categoryId: string;
+    code: string;
+    /**
+     * Exact signed decimal with at most 12 integer and six fractional digits.
+     */
+    lowStockThreshold?: string;
+    name: string;
+    notes?: null | string;
+    quantityPrecision: number;
+};
+
+export type MaterialDto = {
+    active: boolean;
+    baseUnitId: string;
+    categoryId: string;
+    code: string;
+    createdAt: string;
+    id: string;
+    lowStockThreshold: null | DecimalString;
+    name: string;
+    notes: null | string;
+    openingEstablished: boolean;
+    quantityPrecision: number;
+    unit: UnitSummaryDto;
+    updatedAt: string;
+    version: RevisionString;
+};
+
+export type MaterialUpdateRequest = {
+    baseUnitId: string;
+    categoryId: string;
+    code: string;
+    expectedVersion: RevisionString;
+    lowStockThreshold: null | DecimalString;
+    name: string;
+    notes: null | string;
+    quantityPrecision: number;
+};
+
+export type OperationalMaterialLookup = {
+    code: string;
+    name: string;
+    unit: string;
+};
+
+export type PageResponseOfMaterialCategoryDto = {
+    items: Array<MaterialCategoryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfMaterialDto = {
+    items: Array<MaterialDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfUnitOfMeasureDto = {
+    items: Array<UnitOfMeasureDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PasswordChangeResponse = {
     requiresSignIn: boolean;
 };
+
+/**
+ * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+ */
+export type RevisionString = string;
 
 export type SessionDto = {
     displayName: string;
@@ -49,6 +153,40 @@ export type SessionDto = {
     roles: Array<'MANAGEMENT_APPROVER' | 'FACTORY_MANAGER' | 'STAFF_VIEWER' | 'OPERATIONAL_VIEWER' | 'SYSTEM_ADMIN'>;
     userId: string;
     username: string;
+};
+
+export type UnitCreateRequest = {
+    code: string;
+    name: string;
+    precision: number;
+    symbol: string;
+};
+
+export type UnitOfMeasureDto = {
+    active: boolean;
+    code: string;
+    createdAt: string;
+    id: string;
+    name: string;
+    precision: number;
+    symbol: string;
+    updatedAt: string;
+    version: RevisionString;
+};
+
+export type UnitSummaryDto = {
+    id: string;
+    name: string;
+    precision: number;
+    symbol: string;
+};
+
+export type UnitUpdateRequest = {
+    code: string;
+    expectedVersion: RevisionString;
+    name: string;
+    precision: number;
+    symbol: string;
 };
 
 export type ChangeStaffPasswordData = {
@@ -237,6 +375,1051 @@ export type GetStaffSessionResponses = {
 };
 
 export type GetStaffSessionResponse = GetStaffSessionResponses[keyof GetStaffSessionResponses];
+
+export type ListMaterialCategoriesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive search.
+         */
+        search?: string;
+        /**
+         * Defaults to name. Restricted unit options accept name only.
+         */
+        sort?: 'name' | 'code';
+        /**
+         * Defaults to ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Full scope only. Filter active or archived records.
+         */
+        active?: boolean;
+    };
+    url: '/api/v1/categories';
+};
+
+export type ListMaterialCategoriesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListMaterialCategoriesError = ListMaterialCategoriesErrors[keyof ListMaterialCategoriesErrors];
+
+export type ListMaterialCategoriesResponses = {
+    /**
+     * The server selects the full or restricted page based on the current account scope.
+     */
+    200: PageResponseOfMaterialCategoryDto | {
+        items: Array<{
+            code: string;
+            name: string;
+        }>;
+        page: number;
+        pageSize: number;
+        totalCount: number;
+    };
+};
+
+export type ListMaterialCategoriesResponse = ListMaterialCategoriesResponses[keyof ListMaterialCategoriesResponses];
+
+export type CreateMaterialCategoryData = {
+    body: CategoryCreateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/categories';
+};
+
+export type CreateMaterialCategoryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateMaterialCategoryError = CreateMaterialCategoryErrors[keyof CreateMaterialCategoryErrors];
+
+export type CreateMaterialCategoryResponses = {
+    /**
+     * Created
+     */
+    201: MaterialCategoryDto;
+};
+
+export type CreateMaterialCategoryResponse = CreateMaterialCategoryResponses[keyof CreateMaterialCategoryResponses];
+
+export type GetMaterialCategoryData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/categories/{id}';
+};
+
+export type GetMaterialCategoryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetMaterialCategoryError = GetMaterialCategoryErrors[keyof GetMaterialCategoryErrors];
+
+export type GetMaterialCategoryResponses = {
+    /**
+     * OK
+     */
+    200: MaterialCategoryDto;
+};
+
+export type GetMaterialCategoryResponse = GetMaterialCategoryResponses[keyof GetMaterialCategoryResponses];
+
+export type UpdateMaterialCategoryData = {
+    body: CategoryUpdateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/categories/{id}';
+};
+
+export type UpdateMaterialCategoryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type UpdateMaterialCategoryError = UpdateMaterialCategoryErrors[keyof UpdateMaterialCategoryErrors];
+
+export type UpdateMaterialCategoryResponses = {
+    /**
+     * OK
+     */
+    200: MaterialCategoryDto;
+};
+
+export type UpdateMaterialCategoryResponse = UpdateMaterialCategoryResponses[keyof UpdateMaterialCategoryResponses];
+
+export type ArchiveMaterialCategoryData = {
+    body: CatalogueArchiveRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/categories/{id}/archive';
+};
+
+export type ArchiveMaterialCategoryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ArchiveMaterialCategoryError = ArchiveMaterialCategoryErrors[keyof ArchiveMaterialCategoryErrors];
+
+export type ArchiveMaterialCategoryResponses = {
+    /**
+     * OK
+     */
+    200: MaterialCategoryDto;
+};
+
+export type ArchiveMaterialCategoryResponse = ArchiveMaterialCategoryResponses[keyof ArchiveMaterialCategoryResponses];
+
+export type ListMaterialsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive search.
+         */
+        search?: string;
+        /**
+         * Defaults to name. Restricted unit options accept name only.
+         */
+        sort?: 'name' | 'code';
+        /**
+         * Defaults to ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Full scope only. Filter active or archived records.
+         */
+        active?: boolean;
+        /**
+         * Full scope only.
+         */
+        categoryId?: string;
+        /**
+         * Full scope only.
+         */
+        openingStatus?: 'pending' | 'established';
+    };
+    url: '/api/v1/materials';
+};
+
+export type ListMaterialsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListMaterialsError = ListMaterialsErrors[keyof ListMaterialsErrors];
+
+export type ListMaterialsResponses = {
+    /**
+     * The server selects the full or restricted page based on the current account scope.
+     */
+    200: PageResponseOfMaterialDto | {
+        items: Array<{
+            code: string;
+            name: string;
+            unit: string;
+        }>;
+        page: number;
+        pageSize: number;
+        totalCount: number;
+    };
+};
+
+export type ListMaterialsResponse = ListMaterialsResponses[keyof ListMaterialsResponses];
+
+export type CreateMaterialData = {
+    body: MaterialCreateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/materials';
+};
+
+export type CreateMaterialErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateMaterialError = CreateMaterialErrors[keyof CreateMaterialErrors];
+
+export type CreateMaterialResponses = {
+    /**
+     * Created
+     */
+    201: MaterialDto;
+};
+
+export type CreateMaterialResponse = CreateMaterialResponses[keyof CreateMaterialResponses];
+
+export type LookupMaterialByCodeData = {
+    body?: never;
+    path?: never;
+    query: {
+        /**
+         * Required material code. Percent-encode it as a query parameter.
+         */
+        code: string;
+    };
+    url: '/api/v1/materials/lookup';
+};
+
+export type LookupMaterialByCodeErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type LookupMaterialByCodeError = LookupMaterialByCodeErrors[keyof LookupMaterialByCodeErrors];
+
+export type LookupMaterialByCodeResponses = {
+    /**
+     * OK
+     */
+    200: OperationalMaterialLookup;
+};
+
+export type LookupMaterialByCodeResponse = LookupMaterialByCodeResponses[keyof LookupMaterialByCodeResponses];
+
+export type GetMaterialData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/materials/{id}';
+};
+
+export type GetMaterialErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetMaterialError = GetMaterialErrors[keyof GetMaterialErrors];
+
+export type GetMaterialResponses = {
+    /**
+     * OK
+     */
+    200: MaterialDto;
+};
+
+export type GetMaterialResponse = GetMaterialResponses[keyof GetMaterialResponses];
+
+export type UpdateMaterialData = {
+    body: MaterialUpdateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/materials/{id}';
+};
+
+export type UpdateMaterialErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type UpdateMaterialError = UpdateMaterialErrors[keyof UpdateMaterialErrors];
+
+export type UpdateMaterialResponses = {
+    /**
+     * OK
+     */
+    200: MaterialDto;
+};
+
+export type UpdateMaterialResponse = UpdateMaterialResponses[keyof UpdateMaterialResponses];
+
+export type ArchiveMaterialData = {
+    body: CatalogueArchiveRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/materials/{id}/archive';
+};
+
+export type ArchiveMaterialErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ArchiveMaterialError = ArchiveMaterialErrors[keyof ArchiveMaterialErrors];
+
+export type ArchiveMaterialResponses = {
+    /**
+     * OK
+     */
+    200: MaterialDto;
+};
+
+export type ArchiveMaterialResponse = ArchiveMaterialResponses[keyof ArchiveMaterialResponses];
+
+export type ListUnitsOfMeasureData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive search.
+         */
+        search?: string;
+        /**
+         * Defaults to name. Restricted unit options accept name only.
+         */
+        sort?: 'name' | 'code';
+        /**
+         * Defaults to ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Full scope only. Filter active or archived records.
+         */
+        active?: boolean;
+    };
+    url: '/api/v1/units';
+};
+
+export type ListUnitsOfMeasureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListUnitsOfMeasureError = ListUnitsOfMeasureErrors[keyof ListUnitsOfMeasureErrors];
+
+export type ListUnitsOfMeasureResponses = {
+    /**
+     * The server selects the full or restricted page based on the current account scope.
+     */
+    200: PageResponseOfUnitOfMeasureDto | {
+        items: Array<{
+            name: string;
+            symbol: string;
+        }>;
+        page: number;
+        pageSize: number;
+        totalCount: number;
+    };
+};
+
+export type ListUnitsOfMeasureResponse = ListUnitsOfMeasureResponses[keyof ListUnitsOfMeasureResponses];
+
+export type CreateUnitOfMeasureData = {
+    body: UnitCreateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/units';
+};
+
+export type CreateUnitOfMeasureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateUnitOfMeasureError = CreateUnitOfMeasureErrors[keyof CreateUnitOfMeasureErrors];
+
+export type CreateUnitOfMeasureResponses = {
+    /**
+     * Created
+     */
+    201: UnitOfMeasureDto;
+};
+
+export type CreateUnitOfMeasureResponse = CreateUnitOfMeasureResponses[keyof CreateUnitOfMeasureResponses];
+
+export type GetUnitOfMeasureData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type GetUnitOfMeasureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetUnitOfMeasureError = GetUnitOfMeasureErrors[keyof GetUnitOfMeasureErrors];
+
+export type GetUnitOfMeasureResponses = {
+    /**
+     * OK
+     */
+    200: UnitOfMeasureDto;
+};
+
+export type GetUnitOfMeasureResponse = GetUnitOfMeasureResponses[keyof GetUnitOfMeasureResponses];
+
+export type UpdateUnitOfMeasureData = {
+    body: UnitUpdateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}';
+};
+
+export type UpdateUnitOfMeasureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type UpdateUnitOfMeasureError = UpdateUnitOfMeasureErrors[keyof UpdateUnitOfMeasureErrors];
+
+export type UpdateUnitOfMeasureResponses = {
+    /**
+     * OK
+     */
+    200: UnitOfMeasureDto;
+};
+
+export type UpdateUnitOfMeasureResponse = UpdateUnitOfMeasureResponses[keyof UpdateUnitOfMeasureResponses];
+
+export type ArchiveUnitOfMeasureData = {
+    body: CatalogueArchiveRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/units/{id}/archive';
+};
+
+export type ArchiveUnitOfMeasureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ArchiveUnitOfMeasureError = ArchiveUnitOfMeasureErrors[keyof ArchiveUnitOfMeasureErrors];
+
+export type ArchiveUnitOfMeasureResponses = {
+    /**
+     * OK
+     */
+    200: UnitOfMeasureDto;
+};
+
+export type ArchiveUnitOfMeasureResponse = ArchiveUnitOfMeasureResponses[keyof ArchiveUnitOfMeasureResponses];
 
 export type GetLivenessData = {
     body?: never;

@@ -14,19 +14,3 @@ internal sealed class StaffSessionRecord
     public DateTimeOffset? RevokedAt { get; init; }
     public string? RevokedReason { get; init; }
 }
-
-internal sealed class AuthenticationAuditEvent
-{
-    public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid? ActorId { get; init; }
-    public string Scope { get; init; } = "security";
-    public string Action { get; init; } = string.Empty;
-    public string TargetType { get; init; } = string.Empty;
-    public string? TargetId { get; init; }
-    public DateTimeOffset RecordedAt { get; init; }
-    public string? Reason { get; init; }
-    public Guid? CorrelationId { get; init; }
-    public string? BeforeData { get; init; }
-    public string? AfterData { get; init; }
-    public string? RelatedRefs { get; init; }
-}

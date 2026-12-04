@@ -701,7 +701,7 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
         return Assert.Single(cookies, cookie => cookie.Name.Equals(name, StringComparison.Ordinal));
     }
 
-    private static string CookieHeader(HttpResponseMessage response)
+    internal static string CookieHeader(HttpResponseMessage response)
     {
         var cookie = GetCookie(response, SessionCookie);
         return $"{cookie.Name}={cookie.Value}";
@@ -758,6 +758,16 @@ public sealed class AuthenticationDatabaseFixture : IAsyncLifetime
         await using var connection = new NpgsqlConnection(migration);
         await connection.OpenAsync(timeout.Token);
         await PostgreSqlTestDatabase.ExecuteAsync(connection, sql, timeout.Token);
+    }
+
+    internal async Task<T> ReadScalarAsMigratorAsync<T>(string sql, Guid id)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var connection = new NpgsqlConnection(migration);
+        await connection.OpenAsync(timeout.Token);
+        await using var command = new NpgsqlCommand(sql, connection);
+        command.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = id });
+        return Assert.IsType<T>(await command.ExecuteScalarAsync(timeout.Token));
     }
 
     internal InventoryTestHost CreateHost(

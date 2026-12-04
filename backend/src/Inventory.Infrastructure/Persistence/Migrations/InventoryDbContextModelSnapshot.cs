@@ -23,6 +23,330 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Inventory.Domain.Catalogue.Material", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<short>("AllowedDecimalPlaces")
+                        .HasColumnType("smallint")
+                        .HasColumnName("allowed_decimal_places");
+
+                    b.Property<Guid>("BaseUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_unit_id");
+
+                    b.Property<Guid>("CategoryId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("category_id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_key")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<decimal?>("LowStockThreshold")
+                        .HasColumnType("numeric")
+                        .HasColumnName("low_stock_threshold");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_materials");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_materials_code_key");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_materials_created_by");
+
+                    b.HasIndex("UpdatedBy")
+                        .HasDatabaseName("ix_materials_updated_by");
+
+                    b.HasIndex("BaseUnitId", "IsActive")
+                        .HasDatabaseName("ix_materials_unit_active");
+
+                    b.HasIndex("Id", "BaseUnitId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_materials_id_base_unit");
+
+                    b.HasIndex("CategoryId", "IsActive", "Name")
+                        .HasDatabaseName("ix_materials_category_active_name");
+
+                    b.ToTable("materials", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_materials_label", "btrim(code) <> '' AND btrim(code_key) <> '' AND btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_materials_low_stock_threshold", "low_stock_threshold BETWEEN 0 AND 999999999999.999999 AND scale(low_stock_threshold) <= allowed_decimal_places");
+
+                            t.HasCheckConstraint("ck_materials_precision", "allowed_decimal_places BETWEEN 0 AND 6");
+
+                            t.HasCheckConstraint("ck_materials_version", "version >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalogue.MaterialCategory", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_key")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("NameKey")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name_key")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_material_categories");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_material_categories_code_key");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_material_categories_created_by");
+
+                    b.HasIndex("NameKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_material_categories_name_key");
+
+                    b.HasIndex("UpdatedBy")
+                        .HasDatabaseName("ix_material_categories_updated_by");
+
+                    b.ToTable("material_categories", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_material_categories_label", "btrim(code) <> '' AND btrim(code_key) <> '' AND btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_material_categories_version", "version >= 0");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalogue.StockPosition", b =>
+                {
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<decimal>("OnHand")
+                        .HasColumnType("numeric")
+                        .HasColumnName("on_hand");
+
+                    b.Property<bool>("OpeningEstablished")
+                        .HasColumnType("boolean")
+                        .HasColumnName("opening_established");
+
+                    b.Property<long>("PhysicalVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("physical_version");
+
+                    b.Property<decimal>("Reserved")
+                        .HasColumnType("numeric")
+                        .HasColumnName("reserved");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("MaterialId")
+                        .HasName("pk_stock_positions");
+
+                    b.ToTable("stock_positions", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_positions_pending", "opening_established OR (on_hand = 0 AND reserved = 0 AND physical_version = 0)");
+
+                            t.HasCheckConstraint("ck_stock_positions_quantities", "on_hand BETWEEN 0 AND 999999999999.999999 AND reserved BETWEEN 0 AND 999999999999.999999 AND on_hand >= reserved AND scale(on_hand) <= 6 AND scale(reserved) <= 6");
+
+                            t.HasCheckConstraint("ck_stock_positions_revisions", "physical_version >= 0 AND version >= physical_version");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalogue.UnitOfMeasure", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Code")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("CodeKey")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("code_key")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean")
+                        .HasColumnName("is_active");
+
+                    b.Property<short>("MaxDecimalPlaces")
+                        .HasColumnType("smallint")
+                        .HasColumnName("max_decimal_places");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("name");
+
+                    b.Property<string>("Symbol")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("symbol");
+
+                    b.Property<string>("SymbolKey")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("symbol_key")
+                        .UseCollation("C");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_units_of_measure");
+
+                    b.HasIndex("CodeKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_units_of_measure_code_key");
+
+                    b.HasIndex("CreatedBy")
+                        .HasDatabaseName("ix_units_of_measure_created_by");
+
+                    b.HasIndex("SymbolKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_units_of_measure_symbol_key");
+
+                    b.HasIndex("UpdatedBy")
+                        .HasDatabaseName("ix_units_of_measure_updated_by");
+
+                    b.ToTable("units_of_measure", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_units_of_measure_label", "btrim(code) <> '' AND btrim(code_key) <> '' AND btrim(name) <> ''");
+
+                            t.HasCheckConstraint("ck_units_of_measure_precision", "max_decimal_places BETWEEN 0 AND 6");
+
+                            t.HasCheckConstraint("ck_units_of_measure_symbol", "btrim(symbol) <> '' AND btrim(symbol_key) <> ''");
+
+                            t.HasCheckConstraint("ck_units_of_measure_version", "version >= 0");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Identity.AdminBootstrapRecord", b =>
                 {
                     b.Property<short>("Id")
@@ -45,78 +369,6 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("admin_bootstrap", "identity", t =>
                         {
                             t.HasCheckConstraint("ck_identity_admin_bootstrap_singleton", "id = 1");
-                        });
-                });
-
-            modelBuilder.Entity("Inventory.Infrastructure.Identity.AuthenticationAuditEvent", b =>
-                {
-                    b.Property<Guid>("Id")
-                        .HasColumnType("uuid")
-                        .HasColumnName("id");
-
-                    b.Property<string>("Action")
-                        .IsRequired()
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("action");
-
-                    b.Property<Guid?>("ActorId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("actor_id");
-
-                    b.Property<string>("AfterData")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("after_data");
-
-                    b.Property<string>("BeforeData")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("before_data");
-
-                    b.Property<Guid?>("CorrelationId")
-                        .HasColumnType("uuid")
-                        .HasColumnName("correlation_id");
-
-                    b.Property<string>("Reason")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
-                        .HasColumnName("reason");
-
-                    b.Property<DateTimeOffset>("RecordedAt")
-                        .HasColumnType("timestamp with time zone")
-                        .HasColumnName("recorded_at");
-
-                    b.Property<string>("RelatedRefs")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("related_refs");
-
-                    b.Property<string>("Scope")
-                        .IsRequired()
-                        .HasMaxLength(16)
-                        .HasColumnType("character varying(16)")
-                        .HasColumnName("scope");
-
-                    b.Property<string>("TargetId")
-                        .HasMaxLength(128)
-                        .HasColumnType("character varying(128)")
-                        .HasColumnName("target_id");
-
-                    b.Property<string>("TargetType")
-                        .IsRequired()
-                        .HasMaxLength(64)
-                        .HasColumnType("character varying(64)")
-                        .HasColumnName("target_type");
-
-                    b.HasKey("Id")
-                        .HasName("pk_control_audit_events");
-
-                    b.HasIndex("ActorId");
-
-                    b.HasIndex("RecordedAt")
-                        .HasDatabaseName("ix_control_audit_events_recorded");
-
-                    b.ToTable("audit_events", "control", t =>
-                        {
-                            t.HasCheckConstraint("ck_control_audit_events_scope", "scope = 'security' OR (scope = 'business' AND actor_id IS NOT NULL)");
                         });
                 });
 
@@ -1047,6 +1299,145 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Infrastructure.Transactions.AuditEvent", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("AfterData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_data");
+
+                    b.Property<string>("BeforeData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_data");
+
+                    b.Property<Guid?>("CorrelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<Guid?>("OperationReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_receipt_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RelatedRefs")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("related_refs");
+
+                    b.Property<string>("Scope")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("scope");
+
+                    b.Property<string>("TargetId")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("target_type");
+
+                    b.HasKey("Id")
+                        .HasName("pk_control_audit_events");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("OperationReceiptId")
+                        .HasDatabaseName("ix_control_audit_events_receipt");
+
+                    b.HasIndex("RecordedAt")
+                        .HasDatabaseName("ix_control_audit_events_recorded");
+
+                    b.ToTable("audit_events", "control", t =>
+                        {
+                            t.HasCheckConstraint("ck_control_audit_events_scope", "scope = 'security' OR (scope = 'business' AND actor_id IS NOT NULL AND operation_receipt_id IS NOT NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Transactions.OperationReceipt", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("action");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<Guid>("ClientOperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("client_operation_id");
+
+                    b.Property<DateTimeOffset?>("CommittedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("committed_at");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<short>("HashVersion")
+                        .HasColumnType("smallint")
+                        .HasColumnName("hash_version");
+
+                    b.Property<string>("PayloadHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("payload_hash");
+
+                    b.Property<string>("ResultMetadata")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("result_metadata");
+
+                    b.HasKey("Id")
+                        .HasName("pk_operation_receipts");
+
+                    b.HasIndex("ActorId", "ClientOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_operation_receipts_actor_key");
+
+                    b.HasIndex("CreatedAt", "Id")
+                        .HasDatabaseName("ix_operation_receipts_created");
+
+                    b.ToTable("operation_receipts", "control", t =>
+                        {
+                            t.HasCheckConstraint("ck_operation_receipts_hash", "payload_hash ~ '^[0-9a-f]{64}$' AND hash_version > 0");
+
+                            t.HasCheckConstraint("ck_operation_receipts_outcome", "(result_metadata IS NULL AND committed_at IS NULL) OR (result_metadata IS NOT NULL AND jsonb_typeof(result_metadata) = 'object' AND committed_at >= created_at AND committed_at IS NOT NULL)");
+                        });
+                });
+
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>
                 {
                     b.Property<int>("Id")
@@ -1172,6 +1563,81 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("user_tokens", "identity");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Catalogue.Material", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalogue.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("BaseUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_materials_units_of_measure");
+
+                    b.HasOne("Inventory.Domain.Catalogue.MaterialCategory", null)
+                        .WithMany()
+                        .HasForeignKey("CategoryId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_materials_material_categories");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_materials_created_by");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_materials_updated_by");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalogue.MaterialCategory", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_categories_created_by");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_material_categories_updated_by");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalogue.StockPosition", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalogue.Material", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Domain.Catalogue.StockPosition", "MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_positions_materials");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Catalogue.UnitOfMeasure", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_units_of_measure_created_by");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_units_of_measure_updated_by");
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Identity.AdminBootstrapRecord", b =>
                 {
                     b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
@@ -1179,15 +1645,6 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasForeignKey("Inventory.Infrastructure.Identity.AdminBootstrapRecord", "UserId")
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired();
-                });
-
-            modelBuilder.Entity("Inventory.Infrastructure.Identity.AuthenticationAuditEvent", b =>
-                {
-                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
-                        .WithMany()
-                        .HasForeignKey("ActorId")
-                        .OnDelete(DeleteBehavior.Restrict)
-                        .HasConstraintName("fk_control_audit_events_actor");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Identity.RolePermission", b =>
@@ -1217,6 +1674,31 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_identity_sessions_users");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Transactions.AuditEvent", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_control_audit_events_actor");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("OperationReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_control_audit_events_receipt");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Transactions.OperationReceipt", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_operation_receipts_actor");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

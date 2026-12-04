@@ -129,7 +129,8 @@ public static class ApiOpenApi
 
     private static Task DescribeSchema(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken ct)
     {
-        var type = context.JsonTypeInfo.Type;
+        // Nullable converter-backed properties still need the scalar schema inside the framework's null wrapper.
+        var type = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
         if (type == typeof(DecimalString))
         {
             schema.Type = JsonSchemaType.String;

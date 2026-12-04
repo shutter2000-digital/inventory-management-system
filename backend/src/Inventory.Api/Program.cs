@@ -1,8 +1,10 @@
 using Inventory.Api;
 using Inventory.Api.Auth;
+using Inventory.Api.Catalogue;
 using Inventory.Api.Contracts;
 using Inventory.Api.Health;
 using Inventory.Api.OpenApi;
+using Inventory.Infrastructure.Catalogue;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
@@ -30,6 +32,7 @@ builder.Services.AddInventoryOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddInventoryIdentity();
+builder.Services.AddInventoryCatalogue();
 builder.AddStaffAuthentication();
 builder.Services.AddScoped<AccountSecurityChanges>();
 builder.Services.AddScoped<SchemaReadiness>();
@@ -40,7 +43,9 @@ var app = builder.Build();
 
 app.UseInventoryProblemDetails();
 app.UseStaffAuthentication();
-app.MapGroup("/api/v1").MapStaffAuthentication();
+var api = app.MapGroup("/api/v1");
+api.MapStaffAuthentication();
+api.MapCatalogue();
 
 if (app.Environment.IsDevelopment())
 {

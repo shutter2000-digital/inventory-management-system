@@ -42,11 +42,15 @@ public sealed class OpenApiContractTests
         Assert.Equal(new[]
         {
             "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
-            "/api/v1/auth/logout", "/api/v1/auth/me", "/health/live"
+            "/api/v1/auth/logout", "/api/v1/auth/me",
+            "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
+            "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
+            "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(6, ids.Distinct().Count());
+        Assert.Equal(22, ids.Length);
+        Assert.Equal(ids.Length, ids.Distinct().Count());
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
         Assert.Equal("cookie", cookie.GetProperty("in").GetString());
@@ -94,8 +98,62 @@ public sealed class OpenApiContractTests
         Assert.Contains(problem.GetProperty("properties").GetProperty("errors").GetProperty("type").EnumerateArray(),
             type => type.GetString() == "array");
 
+        AssertCatalogue(root, paths);
+
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    private static void AssertCatalogue(JsonElement root, JsonElement paths)
+    {
+        foreach (var catalogue in new[] { "/api/v1/materials", "/api/v1/categories", "/api/v1/units" })
+        {
+            var get = paths.GetProperty(catalogue).GetProperty("get");
+            AssertAccess(get, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+            Assert.Contains(get.GetProperty("parameters").EnumerateArray(), parameter =>
+                parameter.GetProperty("name").GetString() == "pageSize");
+            var alternatives = ResponseSchema(root, get, "200", "application/json").GetProperty("anyOf").EnumerateArray();
+            Assert.Equal(2, alternatives.Count());
+            foreach (var alternative in alternatives)
+            {
+                Assert.True(Resolve(root, alternative).GetProperty("properties").TryGetProperty("items", out _));
+            }
+
+            foreach (var (path, method, success) in new[]
+            {
+                (catalogue, "post", "201"),
+                (catalogue + "/{id}", "put", "200"),
+                (catalogue + "/{id}/archive", "post", "200")
+            })
+            {
+                var mutation = paths.GetProperty(path).GetProperty(method);
+                AssertAccess(mutation, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+                Assert.Contains(mutation.GetProperty("parameters").EnumerateArray(), parameter =>
+                    parameter.GetProperty("name").GetString() == IdempotentOperationContract.KeyHeader
+                    && parameter.GetProperty("required").GetBoolean());
+                var headers = mutation.GetProperty("responses").GetProperty(success).GetProperty("headers");
+                Assert.True(headers.TryGetProperty(IdempotentOperationContract.ReplayHeader, out _));
+                Assert.Equal(success == "201", headers.TryGetProperty("Location", out _));
+                Assert.True(mutation.GetProperty("responses").TryGetProperty("409", out _));
+                Assert.True(mutation.GetProperty("responses").TryGetProperty("422", out _));
+            }
+        }
+
+        var detail = paths.GetProperty("/api/v1/materials/{id}").GetProperty("get");
+        var material = ResponseSchema(root, detail, "200", "application/json");
+        var properties = material.GetProperty("properties");
+        var version = Resolve(root, properties.GetProperty("version"));
+        Assert.Equal(RevisionString.Pattern, version.GetProperty("pattern").GetString());
+        var threshold = Resolve(root, properties.GetProperty("lowStockThreshold")).GetProperty("oneOf")
+            .EnumerateArray().Select(schema => Resolve(root, schema)).ToArray();
+        Assert.Equal(new[] { "null", "string" }, threshold.Select(schema => schema.GetProperty("type").GetString()).Order());
+        Assert.Equal(DecimalString.Pattern, threshold.Single(schema => schema.GetProperty("type").GetString() == "string")
+            .GetProperty("pattern").GetString());
+        var lookup = paths.GetProperty("/api/v1/materials/lookup").GetProperty("get");
+        AssertAccess(lookup, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal(new[] { "code", "name", "unit" },
+            ResponseSchema(root, lookup, "200", "application/json").GetProperty("properties").EnumerateObject()
+                .Select(property => property.Name).Order(StringComparer.Ordinal));
     }
 
     [Fact]

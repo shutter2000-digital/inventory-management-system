@@ -24,6 +24,8 @@ Host mode serves Vite at <http://localhost:5173> and the API at <http://localhos
 
 Provision the first synthetic administrator separately. Open `/login` and sign in with that account. Follow the password-change screen, then sign in again with the new password. The workspace provides an account summary and sign-out menu. [Backend operator instructions](backend/README.md#provision-the-first-administrator) · [Staff authentication](backend/README.md#staff-authentication)
 
+Use the catalogue's PostgreSQL integration fixtures to exercise materials, categories, units and pending-opening positions with synthetic staff and data. IMS-013 owns the catalogue screens. [Catalogue testing](backend/README.md#verify-the-catalogue-with-synthetic-data)
+
 ## Checks
 
 ```sh

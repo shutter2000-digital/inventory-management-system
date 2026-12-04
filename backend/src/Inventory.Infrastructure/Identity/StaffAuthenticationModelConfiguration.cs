@@ -1,3 +1,4 @@
+using Inventory.Infrastructure.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
 
@@ -5,7 +6,7 @@ namespace Inventory.Infrastructure.Identity;
 
 internal sealed class StaffAuthenticationModelConfiguration :
     IEntityTypeConfiguration<StaffSessionRecord>,
-    IEntityTypeConfiguration<AuthenticationAuditEvent>
+    IEntityTypeConfiguration<AuditEvent>
 {
     public void Configure(EntityTypeBuilder<StaffSessionRecord> builder)
     {
@@ -37,14 +38,15 @@ internal sealed class StaffAuthenticationModelConfiguration :
         builder.HasIndex(session => session.AbsoluteExpiresAt).HasDatabaseName("ix_identity_sessions_absolute_expiry");
     }
 
-    public void Configure(EntityTypeBuilder<AuthenticationAuditEvent> builder)
+    public void Configure(EntityTypeBuilder<AuditEvent> builder)
     {
         builder.ToTable("audit_events", "control", table =>
             table.HasCheckConstraint("ck_control_audit_events_scope",
-                "scope = 'security' OR (scope = 'business' AND actor_id IS NOT NULL)"));
+                "scope = 'security' OR (scope = 'business' AND actor_id IS NOT NULL AND operation_receipt_id IS NOT NULL)"));
         builder.HasKey(entry => entry.Id).HasName("pk_control_audit_events");
         builder.Property(entry => entry.Id).HasColumnName("id").ValueGeneratedNever();
         builder.Property(entry => entry.ActorId).HasColumnName("actor_id");
+        builder.Property(entry => entry.OperationReceiptId).HasColumnName("operation_receipt_id");
         builder.Property(entry => entry.Scope).HasColumnName("scope").HasMaxLength(16).IsRequired();
         builder.Property(entry => entry.Action).HasColumnName("action").HasMaxLength(128).IsRequired();
         builder.Property(entry => entry.TargetType).HasColumnName("target_type").HasMaxLength(64).IsRequired();
@@ -57,6 +59,9 @@ internal sealed class StaffAuthenticationModelConfiguration :
         builder.Property(entry => entry.RelatedRefs).HasColumnName("related_refs").HasColumnType("jsonb");
         builder.HasOne<InventoryUser>().WithMany().HasForeignKey(entry => entry.ActorId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_control_audit_events_actor");
+        builder.HasOne<OperationReceipt>().WithMany().HasForeignKey(entry => entry.OperationReceiptId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_control_audit_events_receipt");
+        builder.HasIndex(entry => entry.OperationReceiptId).HasDatabaseName("ix_control_audit_events_receipt");
         builder.HasIndex(entry => entry.RecordedAt).HasDatabaseName("ix_control_audit_events_recorded");
     }
 }
