@@ -44,7 +44,7 @@ Remove-Item Env:ConnectionStrings__InventoryMigrations
 dotnet run --project backend/src/Inventory.Api
 ```
 
-The API launch profile uses <http://localhost:5080>. `/health/live` reports process health and `/health/ready` checks applied migrations and required runtime privileges for identity, sessions and permissions. Use `/openapi/v1.json` in Development. Migrations and administrator provisioning are explicit operator commands.
+The API launch profile uses <http://localhost:5080>. `/health/live` reports process health. `/health/ready` checks applied migrations and required runtime privileges for identity, catalogue and transaction receipts. Use `/openapi/v1.json` in Development. Migrations and administrator provisioning are explicit operator commands.
 
 For either database, use `ConnectionStrings__InventoryRuntime` or `DATABASE_URL` for the runtime role. Use `ConnectionStrings__InventoryMigrations` or `DATABASE_MIGRATION_URL` for the migrator. A populated canonical setting takes precedence over the matching alias. Blank settings are absent, and an invalid canonical value fails with a sanitized diagnostic. EF design-time tools read these settings from the environment. The migration command requires its own connection. See the [connection and TLS rules](../infra/README.md#connection-settings).
 
@@ -116,10 +116,10 @@ On Windows, `.\scripts\generate-api.ps1` and `.\scripts\generate-api.ps1 -Check`
 
 Declare every business route's permission requirements. The default and fallback policies deny a matched endpoint without a permission declaration. Use `RequirePermissions` for AND, `RequireAnyPermission` for explicit alternatives or `PermissionPolicies.For` for a named policy. Unsafe requests to registered endpoints require the antiforgery header after authorization and before body binding.
 
-A future material lookup route can use the same permission constant as its application query.
+A material lookup route uses the same permission constant as its application query.
 
 ```csharp
-materials.MapGet("/{code}", ReadMaterialAsync)
+materials.MapGet("/lookup", LookupMaterialAsync)
     .RequirePermissions(PermissionKeys.MaterialsRead);
 ```
 
@@ -135,11 +135,22 @@ var scope = InventoryReadVisibility.Materials(authorization.Actor);
 return await ReadMaterialProjectionAsync(code, scope, cancellationToken);
 ```
 
-For a future material update, start the READ COMMITTED transaction before calling `authorization.RevalidateForMutationAsync`. Check `StaffAuthorization.Check(actor, [PermissionKeys.MaterialsUpdate])` on the returned actor before locking the material. Then check resource scope, idempotency and domain invariants inside the transaction. Use `IndependentApproval.Check` with the persisted requester or preparer for approval workflows. Use `IAuthorizationDenialAudit` for meaningful application denials after rolling back the mutation. An undisclosed resource maps to `resource.notFound`. Business-state conflicts use the documented operation-specific 409 or 422.
+Catalogue writes use `IBusinessOperations` to start the READ COMMITTED transaction, revalidate the actor and response scope, and claim the operation key. Commands lock the affected rows and validate domain invariants before committing the outcome, audit and write together. Use `IndependentApproval.Check` with the persisted requester or preparer when adding approval workflows. Use `IAuthorizationDenialAudit` for meaningful application denials after rolling back the mutation. An undisclosed resource maps to `resource.notFound`.
 
 `AccountSecurityChanges.ApplyAsync` provides the transaction for changes to roles and active status. It coordinates with bootstrap, locks actor and target in UUID order, revalidates authority, checks self-change and last-admin rules, increments authorization version and revokes sessions with the security audit record. IMS-032 owns the administrative API, optimistic version and operation receipt contracts, and the trusted `IBusinessRoleGrantApprovalSource`. An evidence reference from a request only identifies a record for that provider to verify. Until a trusted provider is configured, business-role grants fail closed.
 
 See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for concurrency and operating decisions and the [canonical permission matrix](../docs/requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) for the proposed grants.
+
+## Verify the catalogue with synthetic data
+
+Run the catalogue integration tests from the repository root with Docker in Linux container mode. The fixture creates disposable PostgreSQL, synthetic staff, categories, units and materials for each scenario. It exercises the HTTP API with the runtime role and checks persisted effects using the disposable migrator.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~CatalogueTests|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For interactive API work, use a dedicated local database and a synthetic Factory Manager or Management Approver fixture. The bootstrap administrator starts with System Administrator permissions and cannot create catalogue records. Obtain a CSRF token, sign in, then renew the token. Create a category and a unit, then use their response IDs when creating a material. Supply a fresh UUID `Idempotency-Key` for each deliberate write, the current CSRF token, and the resource's string revision for updates and archives. Retry an uncertain result with the original key and unchanged payload. A material still requires approved opening before it can represent available stock. [Catalogue HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Catalogue transactions ADR](../docs/adr/014-catalogue-transactions.md)
 
 ## Author migrations
 
@@ -147,6 +158,7 @@ See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for con
 dotnet tool restore
 dotnet ef migrations add MigrationName --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api --output-dir Persistence/Migrations
 dotnet ef migrations script --idempotent --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api
+dotnet ef migrations has-pending-model-changes --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api
 ```
 
 Use the migrator connection and review the generated files and SQL before applying a change. IMS-008 adds the permission catalogue and role mappings, and extends the security audit table with correlation and account-change evidence. Runtime can read the two authorization tables, and can remove account memberships through the guarded transition. Bundle changes use reviewed migrations. See [ADR-005](../docs/adr/005-same-origin-and-local-persistence.md) for database ownership and the pending business schema decisions.

@@ -72,6 +72,8 @@ All non-credential business mutations and account administration writes use `Ide
 
 Identical replay returns original status/body and Location, with `Idempotency-Replayed: true`, after checking current authorization and allowed response scope. Reuse with changed operation or payload yields 409 `operation.keyConflict`. A response stored for replay may contain historical committed quantities, not the current balances. If current access no longer permits original outcome, deny replay; never leak saved details. Only committed successful commands create durable success receipts; a rolled-back attempt can retry. Claim receipt and write business effects in the same transaction, handle unique races without continuing failed PostgreSQL transaction. Retain keys for the associated record lifetime or explicitly approved replay horizon; never silently recycle a key.
 
+IMS-011 implements committed receipts and same-key replay for the catalogue. IMS-014 owns operation-status lookup and the broader stock transaction kernel. [Catalogue transaction ADR](../adr/014-catalogue-transactions.md)
+
 GET `/operations/{clientOperationId}` — authenticated actor only, and current permission and visibility for original operation; 200 `{ operationId, operation, status: "committed", committedAt, resultReferences }`. 404 is intentionally indistinguishable between absent and not visible, and **does not prove** an in-flight attempt has failed. Never expose another actor's operation or raw fingerprint. Client retains key and unchanged payload for retry during uncertain outcome; session-scoped recovery metadata may retain ID/action but no sensitive data in browser persistent storage. If payload lost, review operation/history and reconcile with staff before posting again. Do not generate fresh ID on timeout, 503 or interrupted connection. New ID only for a deliberate new or revised operation after resolving previous outcome.
 
 ```mermaid
@@ -82,12 +84,12 @@ sequenceDiagram
     participant DB as PostgreSQL
     UI->>API: POST + CSRF + Idempotency-Key
     API->>App: Authenticated actor + validated DTO
-    App->>DB: Begin; claim actor/key; lock jobs and materials
+    App->>DB: Begin; lock and revalidate actor; claim key
     alt Identical authorized committed replay
         DB-->>App: Stored committed outcome
         App-->>UI: Original response (replayed)
     else Valid new operation
-        App->>DB: Validate latest state; append records and update projections
+        App->>DB: Lock jobs and affected positions; validate and write
         App->>DB: Save audit and receipt; commit
         App-->>UI: Committed result
     else Invalid or conflicting
@@ -104,13 +106,16 @@ Use the database lock protocol (job IDs then material positions in canonical ord
 
 | Method and path | Permission | Body / purpose |
 |---|---|---|
-| GET `/materials`, `/materials/{id}` | `materials.read` | Search by name/code, categoryId, active, opening status; restricted OV representation |
-| POST `/materials` | `materials.create` | MaterialWriteDto; create zero uninitialized position atomically |
+| GET `/materials` | `materials.read` | Search by name/code. Full callers may filter by `categoryId`, `active` and `openingStatus`. Restricted callers see active lookup rows only. |
+| GET `/materials/{id}` | `materials.read` | Full-scope read by UUID. Returns 404 for restricted callers. |
+| GET `/materials/lookup?code={code}` | `materials.read` | Active material by normalized code. Returns the restricted projection to all callers. |
+| POST `/materials` | `materials.create` | MaterialWriteDto. Creates one pending position atomically. |
 | PUT `/materials/{id}` | `materials.update` | MaterialWriteDto + expectedVersion; guard unit/precision history |
 | POST `/materials/{id}/archive` | `materials.archive` | `{ reason, expectedVersion }`; no nonzero stock/reservations/unresolved transactions |
 | GET `/categories`, `/units` | `materials.read` OR `catalogue.configure` | Approved options; restricted fields for OV |
+| GET `/categories/{id}`, `/units/{id}` | `materials.read` OR `catalogue.configure` | Full-scope read by UUID. Returns 404 for restricted callers. |
 | POST `/categories`, `/units` | `catalogue.configure` | `{ code, name }` or `{ code, name, symbol, precision }` |
-| PUT `/categories/{id}`, `/units/{id}` | `catalogue.configure` | Editable metadata + expectedVersion if versioned; used unit meaning immutable |
+| PUT `/categories/{id}`, `/units/{id}` | `catalogue.configure` | Editable metadata with required `expectedVersion`. Used unit meaning is immutable. |
 | POST `/categories/{id}/archive`, `/units/{id}/archive` | `catalogue.configure` | `{ reason, expectedVersion }`; block incompatible active references |
 | GET `/suppliers`, `/suppliers/{id}` | `suppliers.read` | Search, active filter |
 | POST `/suppliers` | `suppliers.create` | SupplierWriteDto |
@@ -121,9 +126,15 @@ Use the database lock protocol (job IDs then material positions in canonical ord
 | GET `/stock/postings/{id}` | `stock.movements.read` | Posting header and authorized lines |
 | GET `/stock/issues/{movementId}/dispositions` | `stock.movements.read` | Effective return/waste history and remaining disposition capacity |
 
-`MaterialWriteDto`: `{ code, name, categoryId, baseUnitId, quantityPrecision, lowStockThreshold: DecimalString|null, notes: string|null }`; material response adds id, active, version, openingEstablished, unit summary. `SupplierWriteDto`: `{ code, name, contactName?, phone?, email?, address?, notes? }` limited to approved fields. Check exact lengths/nullable fields against database design; UI uses lookup IDs, no automatic unit conversion. Archive is not delete; retain historical references and exclude archived items from new routine operations. Category/unit revision handling may require explicit revision columns if not already mapped; resolve before migration. No reactivation route until agreed.
+`MaterialWriteDto` has `code`, `name`, `categoryId`, `baseUnitId`, `quantityPrecision`, `lowStockThreshold` (decimal string or null) and `notes` (string or null). Create defaults absent threshold and notes to null. Update requires both fields and a string `expectedVersion`. Material responses add `id`, `active`, `version`, `openingEstablished`, `unit` (id, symbol, name, maximum precision), `createdAt` and `updatedAt`. Category and unit responses add the same identity, lifecycle, revision and timestamp fields to their metadata. Revisions start at `"0"`. Archive requires a reason and revision, and returns the archived record with its new revision. Hard deletion and reactivation are outside the contract. `SupplierWriteDto` keeps the separately planned fields `{ code, name, contactName?, phone?, email?, address?, notes? }`.
 
-`StockBalanceDto`: `{ materialId, code, name, categoryName, unit: { symbol, precision }, openingEstablished, active, onHand, reserved, available, lowStockThreshold, lowStockStatus: "low"|"normal"|"unconfigured"|"uninitialized", physicalVersion, version, asOf }`. Quantity fields are strings. `asOf` records when the response observed the balance. For the provisional Operational Viewer scope, use an active-material projection with `{ code, name, unit }` and add `available: DecimalString|null` for stock lookup. Null availability indicates a pending baseline. Use a code-based lookup for the restricted route contract, subject to API-D04. The later catalogue and stock issues implement the actual endpoints and confirm the contract. Low stock applies when A <= threshold for active initialized material. Totals never sum unlike units. Full movement DTO includes `{ id, postingId, materialId, unit, kind, quantityDelta, effectiveDate, recordedAt, actor, supplierId?, jobId?, requirementId?, originalMovementId?, reference?, reason? }`. Historical references remain visible within permitted scope.
+Catalogue list responses follow the bounded page contract. Defaults are page 1, page size 25, ascending name sort and all lifecycle states for full scope. Full-scope filters include `active=true|false` and materials add `categoryId` and `openingStatus=pending|established`. Use `sort=name|code` and `direction=asc|desc`. Sort ties use UUID after the selected field. Search is literal and case-insensitive. Restricted unit options search name and symbol and sort by name. The server rejects filters outside the caller's scope.
+
+Operational Viewer material rows contain exactly `{ code, name, unit }` where `unit` is the symbol. Code lookup accepts one URL-encoded `code` query parameter and uses the same projection. The restricted category and unit lists include only active options referenced by an active material. Category options contain `{ code, name }` and unit options contain `{ symbol, name }`. Metadata and IDs are present on full projections. A user with a role granting full visibility receives the full projection on the list or UUID detail routes. API-D04 still gates use of the provisional restricted scope outside synthetic development.
+
+Writes require a current session, CSRF token and actor-scoped `Idempotency-Key`. Responses use `Cache-Control: no-store`. Create returns 201 with a relative `Location`, and update/archive return 200. Conflicts include `catalogue.duplicateCode` (the field error identifies code, category name or unit symbol), `resource.staleVersion`, `catalogue.archiveBlocked`, `catalogue.historyProtected` and `catalogue.inactive`. Invalid request shape returns 400. Invalid references, threshold range and incompatible precision return 422 with field errors. Quantity strings use up to six supplied decimal places and must also fit the material's precision.
+
+`StockBalanceDto`: `{ materialId, code, name, categoryName, unit: { symbol, precision }, openingEstablished, active, onHand, reserved, available, lowStockThreshold, lowStockStatus: "low"|"normal"|"unconfigured"|"uninitialized", physicalVersion, version, asOf }`. Quantity fields are strings. `asOf` records when the response observed the balance. The planned restricted stock lookup is code-based, subject to API-D04, and extends the active-material projection with `available: DecimalString|null`. Null availability indicates a pending baseline. Low stock applies when A <= threshold for active initialized material. Totals never sum unlike units. Full movement DTO includes `{ id, postingId, materialId, unit, kind, quantityDelta, effectiveDate, recordedAt, actor, supplierId?, jobId?, requirementId?, originalMovementId?, reference?, reason? }`. Historical references remain visible within permitted scope.
 
 ## 6. Physical stock commands (UC-01, UC-03, UC-04)
 

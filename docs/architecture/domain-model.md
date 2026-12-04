@@ -143,7 +143,7 @@ Invariants:
 
 ### 6.2 MaterialCategory, UnitOfMeasure and Supplier
 
-Category: stable ID, name, active status. UnitOfMeasure: stable ID, symbol/name, meaning and permitted precision policy. Used units cannot be deleted or silently redefined. Avoid unapproved unit conversions. Supplier: ID, internal reference, name, approved optional contact information, active status; historical receipt links survive archiving. An archived supplier cannot be used for a new ordinary receipt unless reactivated under agreed rules; historical correction may still reference it. No purchase order or accounts payable entity is required for the MVP.
+Categories and units have stable IDs, normalized codes, lifecycle and revision metadata. Categories also have unique names. Units have a unique symbol, a name and a maximum precision from zero to six. Preserve the meaning of a used unit and keep archived options resolvable for historical material records. Avoid unapproved unit conversions. Supplier: ID, internal reference, name, approved optional contact information, active status; historical receipt links survive archiving. An archived supplier cannot be used for a new ordinary receipt unless reactivated under agreed rules; historical correction may still reference it. No purchase order or accounts payable entity is required for the MVP.
 
 Trace: FR-MAT-01–04, FR-SUP-01, FR-ADM-01, BR-07/12/13, UC-09.
 
