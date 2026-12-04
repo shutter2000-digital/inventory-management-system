@@ -185,7 +185,18 @@ All participants stage changes through the shared context. The executor persists
 
 Project internal results into feature-specific HTTP DTOs. Use the existing decimal-string and revision-string types at the transport boundary.
 
-For IMS-015, lock the complete material set before opening batch/line rows and revalidate the approver and pending state. Persist opening evidence with the position, receipt and audit. A zero opening records approval without a zero movement. Extend the physical ledger and database guards together with the reviewed opening model. Job-backed features must add the job lock phase before positions, and durable reservation events before enabling reserved quantity writes. [Transaction kernel ADR](../docs/adr/015-stock-transaction-kernel.md) · [Database lock order](../docs/architecture/database-design.md#9-transaction-protocol-concurrency-and-idempotency)
+Manual opening uses the shared locks and a separate opening transition in the stock planner. IMS-016 can use ordinary posting on established balances, starting with the recorded physical and projection revisions. Job-backed features must add the job lock phase before positions, and durable reservation events before enabling reserved quantity writes. [Transaction kernel ADR](../docs/adr/015-stock-transaction-kernel.md) · [Database lock order](../docs/architecture/database-design.md#9-transaction-protocol-concurrency-and-idempotency)
+
+## Verify manual opening with synthetic stock
+
+Run from the repository root with Docker in Linux container mode. These tests create disposable PostgreSQL databases and separate preparer and approver accounts.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~Opening|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For manual API verification, use a synthetic Factory Manager to create and submit the batch and a distinct Management Approver to decide it. Send the current batch revision and a deliberate operation UUID with each write. Approve with the reason and sign-off reference. A positive opening creates a linked movement. An approved zero creates establishment evidence with no movement. Recover an uncertain result with the original key through the operation status route or an unchanged authorized retry. IMS-017 owns the opening screens. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12) · [Manual opening ADR](../docs/adr/016-manual-opening-establishment.md)
 
 ## Author migrations
 

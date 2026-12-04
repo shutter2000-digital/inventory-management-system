@@ -277,6 +277,8 @@ OpeningBatch: BatchId, approved baseline date, source reference/hash where appro
 
 The physical schema must specify how new items created after migration establish a verified zero/initial baseline without weakening the same control. Confirm the cutover workflow under Q-07.
 
+The initial opening transition advances projection revision to 1 for every approved line. Its physical revision is 1 for positive stock and remains 0 for an approved zero. Both transitions preserve reserved quantity at zero. Persisted establishment evidence distinguishes a verified zero from a pending position. [Manual opening ADR](../adr/016-manual-opening-establishment.md)
+
 Trace: FR-REC-01–04, FR-IMP-01/02, BR-09/10/11, UC-05/12/13, WF-04/05/08.
 
 ## 11. Identity, audit and operation receipts
