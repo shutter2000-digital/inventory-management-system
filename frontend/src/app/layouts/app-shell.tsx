@@ -1,4 +1,5 @@
-import { Link, matchPath, NavLink, Outlet, useLocation } from "react-router"
+import { Link, matchPath, NavLink, Outlet, useLocation, useMatches } from "react-router"
+import { OperationStatusPanel } from "@/components/inventory/operation-status"
 import { Brand } from "@/components/shared/brand"
 import { PageContainer } from "@/components/shared/page-layout"
 import { LoadingState } from "@/components/shared/states"
@@ -36,9 +37,9 @@ function WorkspaceSidebar({ account }: { account: SessionDto }) {
                 <SidebarMenu>
                   {entries.map(({ id, route, label, icon: Icon }) => (
                     <SidebarMenuItem key={id}>
-                      <SidebarMenuButton asChild isActive={!!matchPath({ path: route, end: true }, pathname)}
+                      <SidebarMenuButton asChild isActive={!!matchPath({ path: route, end: route === "/app" }, pathname)}
                         tooltip={label} className="md:text-sm">
-                        <NavLink to={route} end aria-label={label} onClick={() => {
+                        <NavLink to={route} end={route === "/app"} aria-label={label} onClick={() => {
                           auth.clearDenial()
                           if (isMobile) setOpenMobile(false)
                         }}>
@@ -61,13 +62,16 @@ function WorkspaceSidebar({ account }: { account: SessionDto }) {
 export function AppShell() {
   const { auth, session } = useAuthSession()
   const { pathname } = useLocation()
+  const matches = useMatches()
   const logout = useCredentialAction("sign-out")
   if (session.status !== "authenticated") return null
 
   const { account } = session
   const entry = visibleNavigation(account).flatMap((group) => group.entries)
-    .find((item) => matchPath({ path: item.route, end: true }, pathname))
-  const page = session.denied || isDeniedDestination(account, pathname) ? "Access denied" : entry?.label ?? "Page unavailable"
+    .find((item) => matchPath({ path: item.route, end: item.route === "/app" }, pathname))
+  const detail = matches.at(-1)?.handle
+  const denied = session.denied || isDeniedDestination(account, pathname)
+  const page = denied ? "Access denied" : typeof detail === "string" ? detail : entry?.label ?? "Page unavailable"
   const isWorkspace = entry?.route === "/app" && !session.denied
 
   return (
@@ -91,6 +95,14 @@ export function AppShell() {
                   <BreadcrumbSeparator className="hidden sm:block" />
                 </>
               )}
+              {entry && typeof detail === "string" && !denied && (
+                <>
+                  <BreadcrumbItem className="hidden sm:inline-flex">
+                    <BreadcrumbLink asChild><Link to={entry.route}>{entry.label}</Link></BreadcrumbLink>
+                  </BreadcrumbItem>
+                  <BreadcrumbSeparator className="hidden sm:block" />
+                </>
+              )}
               <BreadcrumbItem className="min-w-0"><BreadcrumbPage className="truncate">{page}</BreadcrumbPage></BreadcrumbItem>
             </BreadcrumbList>
           </Breadcrumb>
@@ -101,6 +113,7 @@ export function AppShell() {
           <PageContainer>
             <SessionNotice />
             <CredentialFeedback action={logout} />
+            {!session.pending && !session.denied && <OperationStatusPanel />}
             {session.pending ? <LoadingState label={session.pending === "sign-out" ? "Signing out…" : "Updating your session…"} />
               : session.denied ? <AccessDenied onReturn={auth.clearDenial} /> : <Outlet />}
           </PageContainer>

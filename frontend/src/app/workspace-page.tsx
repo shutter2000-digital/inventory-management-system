@@ -6,7 +6,7 @@ import { SectionHeader } from "@/components/shared/page-layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { hasOperationalLookupScope, roleLabels } from "@/lib/auth/permissions"
+import { hasAnyPermission, hasOperationalLookupScope, permissions, roleLabels } from "@/lib/auth/permissions"
 import { useAuthSession } from "@/lib/auth/use-session"
 
 export function WorkspacePage() {
@@ -14,6 +14,7 @@ export function WorkspacePage() {
   if (session.status !== "authenticated") return null
   const { account } = session
   const limitedLookup = hasOperationalLookupScope(account)
+  const hasCatalogue = hasAnyPermission(account, [permissions.materialsRead, permissions.catalogueConfigure, permissions.suppliersRead])
 
   return (
     <>
@@ -36,14 +37,16 @@ export function WorkspacePage() {
         <Card>
           <CardHeader>
             <Boxes aria-hidden="true" className="mb-2 size-5 text-muted-foreground" />
-            <SectionHeader title={limitedLookup ? "Stock lookup" : "Inventory modules"} />
+            <SectionHeader title={limitedLookup ? "Material lookup" : "Inventory modules"} />
           </CardHeader>
-          <CardContent>
+          <CardContent className="space-y-4">
             <p className="text-sm leading-relaxed text-muted-foreground">
               {limitedLookup
-                ? "This account is scoped to active material names, codes, units and availability. Stock lookup pages are still in development."
-                : "Business modules are still in development. Use your account page to review your current role or change your password."}
+                ? "Browse active material names, codes and base units."
+                : hasCatalogue ? "Open the catalogue pages available to your account from the sidebar."
+                  : "Your account currently has no catalogue access."}
             </p>
+            {limitedLookup && <Button asChild variant="outline"><Link to="/app/materials">Open materials</Link></Button>}
           </CardContent>
         </Card>
       </section>

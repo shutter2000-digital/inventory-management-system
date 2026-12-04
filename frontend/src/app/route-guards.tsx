@@ -4,7 +4,7 @@ import { Brand } from "@/components/shared/brand"
 import { ErrorState, LoadingState } from "@/components/shared/states"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
-import { meetsRequirement, type PermissionRequirement } from "@/lib/auth/permissions"
+import { hasStandardMaterialScope, meetsRequirement, type PermissionRequirement } from "@/lib/auth/permissions"
 import { useAuthSession } from "@/lib/auth/use-session"
 import { isDeniedDestination, safeDestination } from "@/lib/navigation/registry"
 import { AccessDenied, PageUnavailable } from "./route-states"
@@ -74,6 +74,11 @@ export function PermissionGate({ requirement, fallback = null, children }: {
 
 export function PermissionRoute({ requirement }: { requirement: PermissionRequirement }) {
   return <PermissionGate requirement={requirement} fallback={<AccessDenied />}><Outlet /></PermissionGate>
+}
+
+export function StandardMaterialRoute() {
+  const { session } = useAuthSession()
+  return session.status === "authenticated" && hasStandardMaterialScope(session.account) ? <Outlet /> : <AccessDenied />
 }
 
 export function AppRouteFallback() {
