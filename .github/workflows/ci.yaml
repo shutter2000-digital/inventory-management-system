@@ -133,14 +133,15 @@ jobs:
         run: |
           export Identity__Bootstrap__Username=ims-e2e-admin
           export Identity__Bootstrap__DisplayName='Synthetic Contract Administrator'
-          export Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          export Identity__Bootstrap__Password
           printf '::add-mask::%s\n' "$Identity__Bootstrap__Password"
           docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T \
             -e Identity__Bootstrap__Username -e Identity__Bootstrap__DisplayName -e Identity__Bootstrap__Password \
             api dotnet Inventory.Api.dll --bootstrap-admin
           IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
             pnpm --dir tests/e2e test:auth-contract
-      - name: Exercise real staff authentication and navigation
+      - name: Exercise real staff authentication, navigation and catalogue
         run: |
           ims_compose() {
             docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app "$@"
@@ -152,7 +153,8 @@ jobs:
           ims_compose exec -T web wget -qO- -T 5 http://api:8080/health/ready
           export Identity__Bootstrap__Username=ims-e2e-admin
           export Identity__Bootstrap__DisplayName='Synthetic UI Administrator'
-          export Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          export Identity__Bootstrap__Password
           printf '::add-mask::%s\n' "$Identity__Bootstrap__Password"
           ims_compose exec -T -e Identity__Bootstrap__Username -e Identity__Bootstrap__DisplayName -e Identity__Bootstrap__Password \
             api dotnet Inventory.Api.dll --bootstrap-admin
@@ -165,6 +167,14 @@ jobs:
         with:
           name: ims-010-visual-review
           path: tests/e2e/test-results/ims-010-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload IMS-013 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-013-visual-review
+          path: tests/e2e/test-results/ims-013-visual/
           if-no-files-found: ignore
           retention-days: 14
       - name: Retain failed browser evidence

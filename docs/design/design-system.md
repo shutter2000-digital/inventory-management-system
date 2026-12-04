@@ -50,4 +50,6 @@ Use the same page structure for inventory balances, supplier listings and jobs. 
 
 Use supplier name/code filters for suppliers and authorized status filters for jobs. Reuse the layout, status and feedback components across features while keeping feature-specific fields and access rules in their modules.
 
+The Materials, Categories and units, and Suppliers pages show the Lyra components in use. Server-paged lists use Table, Input, Select and Pagination. Category and unit pickers combine Popover with labelled search and paged results. Forms use Field, Input, Textarea and Alert. Categories and Units use Tabs. Archive uses AlertDialog with a required reason and Escape returns focus to the triggering button. An uncertain write uses an inline Alert with the operation ID and available recovery actions. [Catalogue route and component guide](../../frontend/README.md#materials-categories-units-and-suppliers)
+
 Open authenticated `/app/design-system` under Vite for live synthetic examples of typography, fields, buttons, cards, alerts, status, tables, pagination, loading, empty states and confirmation. Production route registration omits the example surface. The Playwright workflow retains representative auth screens under the `ims-010-visual-review` artifact.

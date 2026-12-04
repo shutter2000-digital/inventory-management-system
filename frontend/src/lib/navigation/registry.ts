@@ -5,7 +5,7 @@ import {
 } from "lucide-react"
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
-import { meetsRequirement, permissions as p, type PermissionRequirement } from "@/lib/auth/permissions"
+import { hasStandardMaterialScope, meetsRequirement, permissions as p, type PermissionRequirement } from "@/lib/auth/permissions"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
 type Group = typeof groups[number]
@@ -24,9 +24,9 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "workspace", label: "Workspace", icon: House, route: "/app", group: "Overview", access: "staff", availability: "implemented" },
   { id: "account", label: "My account", icon: UserRound, route: "/app/account", group: "Overview", access: "staff", availability: "implemented" },
   { id: "dashboard", label: "Dashboard", icon: Gauge, route: "/app/dashboard", group: "Overview", access: { all: [p.reportsRead] }, availability: "planned" },
-  { id: "materials", label: "Materials", icon: Box, route: "/app/materials", group: "Operations", access: { all: [p.materialsRead] }, availability: "planned" },
-  { id: "catalogue", label: "Categories and units", icon: LayoutList, route: "/app/catalogue", group: "Operations", access: { all: [p.catalogueConfigure] }, availability: "planned" },
-  { id: "suppliers", label: "Suppliers", icon: Truck, route: "/app/suppliers", group: "Operations", access: { all: [p.suppliersRead] }, availability: "planned" },
+  { id: "materials", label: "Materials", icon: Box, route: "/app/materials", group: "Operations", access: { all: [p.materialsRead] }, availability: "implemented" },
+  { id: "catalogue", label: "Categories and units", icon: LayoutList, route: "/app/catalogue", group: "Operations", access: { all: [p.catalogueConfigure] }, availability: "implemented" },
+  { id: "suppliers", label: "Suppliers", icon: Truck, route: "/app/suppliers", group: "Operations", access: { all: [p.suppliersRead] }, availability: "implemented" },
   { id: "balances", label: "Stock balances", icon: PackageCheck, route: "/app/inventory/balances", group: "Operations", access: { all: [p.stockBalanceRead, p.materialsRead] }, availability: "planned" },
   { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: { all: [p.stockMovementsRead] }, availability: "planned" },
   { id: "jobs", label: "Jobs", icon: Wrench, route: "/app/jobs", group: "Operations", access: { all: [p.jobsRead] }, availability: "planned" },
@@ -57,12 +57,22 @@ export function visibleNavigation(account: SessionDto) {
 }
 
 export function isDeniedDestination(account: SessionDto, path: string) {
-  const planned = navigation.find((entry) => entry.availability === "planned" && matchPath({ path: entry.route, end: false }, path))
-  return !!planned && !canVisit(account, planned)
+  const entry = navigation.find((item) => matchPath({ path: item.route, end: item.route === "/app" }, path))
+  return !!entry && !canVisit(account, entry)
 }
 
 export function safeDestination(value: unknown, account: SessionDto) {
   if (account.mustChangePassword) return "/app/change-password"
   const entry = navigation.find((item) => item.route === value && item.availability !== "planned")
-  return entry && canVisit(account, entry) ? entry.route : "/app"
+  if (entry && canVisit(account, entry)) return entry.route
+  if (typeof value !== "string") return "/app"
+  const newOrRecord = "(?:new|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:/edit)?)"
+  const catalogue = new RegExp(`^/app/(materials|suppliers|catalogue)/(?:categories/|units/)?${newOrRecord}$`, "i").exec(value)
+  if (!catalogue) return "/app"
+  const group = catalogue[1].toLowerCase()
+  const parent = navigation.find((item) => item.id === group)
+  if (!parent || !canVisit(account, parent) || (group === "materials" && !hasStandardMaterialScope(account))) return "/app"
+  const nested = value.slice(parent.route.length + 1)
+  const option = nested.startsWith("categories/") || nested.startsWith("units/")
+  return option === (group === "catalogue") ? value : "/app"
 }

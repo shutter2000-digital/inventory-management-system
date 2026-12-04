@@ -7,8 +7,14 @@ type Role = SessionDto["roles"][number]
 export const permissions = {
   reportsRead: "reports.read",
   materialsRead: "materials.read",
+  materialsCreate: "materials.create",
+  materialsUpdate: "materials.update",
+  materialsArchive: "materials.archive",
   catalogueConfigure: "catalogue.configure",
   suppliersRead: "suppliers.read",
+  suppliersCreate: "suppliers.create",
+  suppliersUpdate: "suppliers.update",
+  suppliersArchive: "suppliers.archive",
   stockBalanceRead: "stock.balance.read",
   stockMovementsRead: "stock.movements.read",
   jobsRead: "jobs.read",
@@ -53,8 +59,14 @@ export function meetsRequirement(account: SessionDto, requirement: PermissionReq
 }
 
 export function hasOperationalLookupScope(account: SessionDto) {
-  // The server still chooses the permitted DTO. These checks select only introductory copy.
   return hasPermission(account, permissions.materialsRead)
     && account.roles.includes("OPERATIONAL_VIEWER")
-    && !account.roles.some((role) => role === "MANAGEMENT_APPROVER" || role === "FACTORY_MANAGER" || role === "STAFF_VIEWER")
+    && !hasStandardMaterialScope(account)
 }
+
+export function hasStandardMaterialScope(account: SessionDto) {
+  return hasPermission(account, permissions.materialsRead)
+    && account.roles.some((role) => role === "MANAGEMENT_APPROVER" || role === "FACTORY_MANAGER" || role === "STAFF_VIEWER")
+}
+
+export const supplierDetails = [permissions.suppliersRead, permissions.suppliersUpdate] as const

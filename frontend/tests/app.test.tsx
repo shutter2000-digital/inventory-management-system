@@ -223,8 +223,9 @@ describe("staff authentication and protected navigation", () => {
   it("uses restricted lookup copy and hides unavailable operational and reporting links", async () => {
     mockApi(operationalViewer)
     renderApp("/app")
-    expect(await screen.findByRole("heading", { name: "Stock lookup" })).toBeVisible()
-    expect(screen.getByText(/scoped to active material names, codes, units and availability/)).toBeVisible()
+    expect(await screen.findByRole("heading", { name: "Material lookup" })).toBeVisible()
+    expect(screen.getByText(/active material names, codes and base units/)).toBeVisible()
+    expect(screen.getByRole("link", { name: "Materials" })).toBeVisible()
     expect(screen.queryByRole("link", { name: "Suppliers" })).not.toBeInTheDocument()
     expect(screen.queryByRole("link", { name: "Stock balances" })).not.toBeInTheDocument()
   })

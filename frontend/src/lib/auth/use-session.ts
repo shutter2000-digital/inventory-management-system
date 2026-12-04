@@ -9,3 +9,9 @@ export function useAuthSession() {
   const session = useSyncExternalStore(auth.subscribe, auth.getSnapshot)
   return { auth, session }
 }
+
+export function useVerifiedStaff() {
+  const { session } = useAuthSession()
+  if (session.status !== "authenticated") throw new Error("This feature requires a verified staff session.")
+  return session
+}

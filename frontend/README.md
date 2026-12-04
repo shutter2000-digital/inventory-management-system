@@ -20,9 +20,12 @@ The [PowerShell launcher](../infra/README.md#launcher-modes) can run both host p
 | `src/app/` | Application router, providers and shell |
 | `src/components/ui/` | Committed shadcn/ui components |
 | `src/components/shared/` | Shared page and state components |
+| `src/components/inventory/` | Server-paged tables, filters, labelled fields, record pickers and operation feedback |
 | `src/lib/api/` | Shared same-origin fetch client and generated contracts |
 | `src/lib/auth/`, `src/lib/navigation/` | Session coordinator, permission predicates and route catalogue |
 | `src/features/auth/` | Staff sign-in, mandatory and voluntary password changes, and account summary |
+| `src/features/catalogue/` | Category and unit management, catalogue queries and shared record workflows |
+| `src/features/materials/`, `src/features/suppliers/` | Lists, detail views and forms |
 
 Use the `@/` alias for imports from `src/`. Use the committed Radix Lyra components and Mist tokens from preset `b7C9wSgHS`. The package manifest pins direct dependencies and the lockfile records the complete install. [Design-system guide](../docs/design/design-system.md) · [ADR-013](../docs/adr/013-staff-frontend.md)
 
@@ -30,17 +33,29 @@ Use the `@/` alias for imports from `src/`. Use the committed Radix Lyra compone
 
 `src/lib/api/generated/` contains the generated TypeScript types and Zod validators. The application provider owns one auth client and its CSRF lifecycle. Use `useAuthSession()` for session-aware UI and the shared API client for feature requests. Pass TanStack Query's `signal` to reads. The session coordinator checks the server after an uncertain credential outcome. [Contract workflow](../backend/README.md#maintain-the-http-contract)
 
-`ApiError` carries the HTTP status, stable code, structured problem and Retry-After information. Cancellation preserves the abort reason. Queries and mutations have retries disabled. Use the identity scope for protected operation cache entries. For future supported business mutations, retain the same operation key and payload for explicit recovery. Durable replay belongs to IMS-014.
+`ApiError` carries the HTTP status, stable code, structured problem and Retry-After information. Cancellation preserves the abort reason. Queries and mutations have automatic retries disabled. Catalogue views layer an RFC 3339 offset validator over the generated timestamp fields where the existing API emits offsets. The generated files and HTTP contract retain their existing definitions.
 
 Use synthetic fixtures isolated in tests for planned endpoints. Validate implemented fixtures with the generated schemas and replace provisional fixtures when the actual endpoint is generated.
 
+## Materials, categories, units and suppliers
+
+| Route | Access and actions |
+| --- | --- |
+| `/app/materials` | `materials.read`. Staff Viewer, Factory Manager or Management Approver receives the standard list when granted. Operational Viewer alone receives the active code, name and unit lookup. |
+| `/app/materials/:id`, `/app/materials/new`, `/app/materials/:id/edit` | Standard material access. Create, edit and archive require their respective `materials.*` action grants. |
+| `/app/catalogue`, `/app/catalogue/{categories,units}/{new,:id,:id/edit}` | `catalogue.configure`. The catalogue page has Categories and Units tabs. The same grant controls configuration writes. |
+| `/app/suppliers`, `/app/suppliers/:id` | `suppliers.read` for summaries. The contact and notes section also requires `suppliers.update`. |
+| `/app/suppliers/new`, `/app/suppliers/:id/edit` | `suppliers.read` and `suppliers.update`. Create and archive also require their respective action grants. |
+
+Use the route guards for direct links and action checks for controls. Effective grants govern combined roles. The default System Administrator receives only its configured grants. Record identity is the opaque UUID; stable codes remain available for search. Keep nullable contact fields and notes within the authorized projection. [Catalogue and supplier API](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
+
+`InventoryTable` renders controlled server paging and sorting, and `useListFilters` handles a 300 ms search debounce and safe list URL parameters. The visible search string stays in memory. Use React Hook Form, Zod, labelled shadcn fields and the generated input types. Report server field errors inline and retain the draft on a stale revision until the user reviews and reloads current values. Archive uses a reasoned confirmation and the expected record version. Historical units remain visible when editing and respect the established-opening restriction. Material quantities and thresholds use exact strings with the selected unit and material precision. Blank threshold means `null`, and zero is a deliberate configured value. Opening status comes from the API.
+
+### Business mutations and recovery
+
+Use `BusinessCommand` with the existing same-origin API client. Each deliberate action binds one UUID operation key to its serialized request. Keep that request in memory, bound to the verified identity and grants. The tab stores only the operation ID, action and actor ID as a recovery reminder. When a reply is uncertain, check the authorized GET `/api/v1/operations/{clientOperationId}`. A 404 leaves the result unknown. An explicit retry uses the exact request and key if the verified scope and original request are still available. After a reload, status lookup and manual review are available from the reminder. A confirmed commit refreshes affected queries and opens a current authorized record when possible. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
+
 ## Add a feature page
-
-For an uncertain business result, call GET `/api/v1/operations/{clientOperationId}` with the existing same-origin client and the generated `zGetOperationStatusResponse` schema. Use a protected query key scoped to the current staff identity and forward its abort signal. A 404 leaves the result unknown. Retain the original key and unchanged payload in the same identity scope for an authorized retry. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
-
-IMS-013 can use the generated supplier list, detail and mutation contracts. Treat contact fields and notes as nullable and render the server-authorized projection. Use the opaque supplier UUID for selection and history, the display code for search and the string revision for updates and archive. [Supplier API](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
-
-IMS-017 can use the generated opening contracts for drafts, submission and decisions. Display the observation date separately from the effective posting date. An approval with a null posting ID and no movements can still establish verified zero stock. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12)
 
 1. Add the reviewed DTOs and operation bindings. Decide the server and frontend capability requirements together.
 2. Register a lazy `/app/*` route under `ProtectedRoute` and wrap the feature route in `PermissionRoute`. Add the label, group, icon, permission and availability to `src/lib/navigation/registry.ts`.
@@ -49,6 +64,8 @@ IMS-017 can use the generated opening contracts for drafts, submission and decis
 5. Test direct navigation, empty and unavailable states, effective permission loss, keyboard access and reflow. Use server-approved DTO projections for restricted viewers.
 
 The entry point `/` resolves the session. `/login` is public, `/app/change-password` supports restricted and ordinary sessions, and `/app` and `/app/account` require a fully verified session. Vite development also provides authenticated `/app/system-status` and `/app/design-system`. The coordinator checks the session on entry, after sign-in, on focus at most once every 30 seconds, on cross-tab invalidation and on explicit refresh. [Session lifecycle](../docs/adr/013-staff-frontend.md)
+
+For IMS-017, reuse the server-paged tables, field state and exact quantity pattern. Connect opening and receipt mutations to the business operation store with their own action names, permitted result references and query invalidation. Display the observation date separately from the effective posting date. An approval with a null posting ID and no movements can still establish verified zero stock. Supplier addresses, wider contact disclosure and stock visibility follow the outstanding company decisions. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12) · [Company decisions](../docs/planning/development-backlog.md)
 
 ## Verification
 
@@ -59,4 +76,4 @@ pnpm --dir frontend test
 pnpm --dir frontend build
 ```
 
-Vitest covers credential forms, route guards, identity-scoped caches and API error handling. If session verification is unavailable, check that Vite can reach the API on the configured proxy target. If PowerShell blocks the pnpm script shim, run `pnpm.cmd`. [Playwright and screenshot instructions](../.github/workflows/README.md)
+Vitest covers credentials, route guards, identity-scoped caches, catalogue projections, exact quantities, and mutation recovery. The disposable same-origin Playwright run exercises the real API and database with synthetic accounts and records. Open `tests/e2e/test-results/ims-013-visual/` locally or download the `ims-013-visual-review` artifact from the browser CI job. If session verification is unavailable, check that Vite can reach the API on the configured proxy target. If PowerShell blocks the pnpm script shim, run `pnpm.cmd`. [Playwright and screenshot instructions](../.github/workflows/README.md)
