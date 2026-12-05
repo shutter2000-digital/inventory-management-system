@@ -26,7 +26,7 @@ export function SystemStatusPage() {
         title="Inventory Management System"
         description="Check the API connection for this development environment."
       />
-      <Card className="max-w-2xl">
+      <Card>
         <CardHeader>
           <CardTitle>
             <h2>API connection</h2>

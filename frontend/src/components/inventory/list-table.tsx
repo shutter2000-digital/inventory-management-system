@@ -43,21 +43,28 @@ export function LifecycleFilter({ filters }: { filters: ListFilters }) {
 }
 
 export function InventoryTable<Row extends RowData>({ caption, columns, result, loading, refreshing, error,
-  filters, additionalFilters, filtered, clearFilters, refresh, rowKey, emptyDescription, minimumWidth = "min-w-120" }: {
+  filters, additionalFilters, filtered, clearFilters, refresh, rowKey, emptyDescription, minimumWidth = "min-w-120",
+  search = { label: `Search ${caption.toLowerCase()}`, placeholder: "Name or code" }, sortable = ["name", "code"], alignEnd = [],
+}: {
   caption: string
   columns: InventoryColumn<Row>[]
   result?: Page<Row>
   loading: boolean
   refreshing: boolean
   error: unknown
-  filters: ListFilters
+  filters: Pick<ListFilters, "input" | "waiting" | "filtered" | "updateInput" | "clear" | "setPage" | "setSort"> & {
+    query: { page: number; pageSize: number; sort: string; direction: "asc" | "desc" }
+  }
   additionalFilters?: ReactNode
   filtered?: boolean
   clearFilters?: () => void
-  refresh: () => void
+  refresh?: () => void
   rowKey: (row: Row) => string
   emptyDescription: string
   minimumWidth?: string
+  search?: false | { label: string; placeholder?: string }
+  sortable?: readonly string[]
+  alignEnd?: readonly string[]
 }) {
   const searchId = useId()
   const { page, pageSize, sort, direction } = filters.query
@@ -89,18 +96,18 @@ export function InventoryTable<Row extends RowData>({ caption, columns, result, 
   return (
     <Card className="min-w-0 gap-0 py-0">
       <div className="flex flex-wrap items-end gap-3 border-b px-4 py-4">
-        <Field className="min-w-40 flex-1 basis-full sm:basis-44">
-          <FieldLabel htmlFor={searchId}>Search {caption.toLowerCase()}</FieldLabel>
+        {search && <Field className="min-w-40 flex-1 basis-full sm:basis-44">
+          <FieldLabel htmlFor={searchId}>{search.label}</FieldLabel>
           <div className="relative">
             <Search className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
-            <Input id={searchId} type="search" placeholder="Name or code" maxLength={128} value={filters.input}
+            <Input id={searchId} type="search" placeholder={search.placeholder} maxLength={128} value={filters.input}
               onChange={(event) => filters.updateInput(event.target.value)} className="h-9 pl-8 text-sm" />
           </div>
-        </Field>
+        </Field>}
         {additionalFilters}
         <div className="ml-auto flex flex-wrap gap-2">
           {hasFilters && <Button variant="ghost" className="h-9" onClick={clear}>Clear filters</Button>}
-          <Button variant="outline" className="h-9" onClick={refresh} disabled={refreshing || pending}>
+          <Button variant="outline" className="h-9" onClick={refresh} disabled={!refresh || refreshing || pending}>
             <RefreshCw className={refreshing ? "motion-safe:animate-spin" : undefined} aria-hidden="true" />
             Refresh
           </Button>
@@ -132,11 +139,11 @@ export function InventoryTable<Row extends RowData>({ caption, columns, result, 
               {table.getHeaderGroups().map((group) => <TableRow key={group.id}>
                 {group.headers.map((column) => {
                   const id = column.column.id
-                  const sortable = id === "code" || id === "name"
+                  const canSort = sortable.includes(id)
                   const Icon = id === sort ? direction === "asc" ? ArrowUp : ArrowDown : ArrowUpDown
-                  return <TableHead key={column.id} scope="col" aria-sort={id === sort ?
+                  return <TableHead key={column.id} scope="col" className={alignEnd.includes(id) ? "text-right" : undefined} aria-sort={id === sort ?
                     direction === "asc" ? "ascending" : "descending" : undefined}>
-                    {sortable ? <Button variant="ghost" size="sm" className="h-8 px-0 text-xs hover:bg-transparent"
+                    {canSort ? <Button variant="ghost" size="sm" className="h-8 px-0 text-xs hover:bg-transparent"
                       onClick={() => filters.setSort(id)} aria-label={`Sort by ${id}`}>
                       <table.FlexRender header={column} /><Icon aria-hidden="true" />
                     </Button> : <table.FlexRender header={column} />}
@@ -146,7 +153,9 @@ export function InventoryTable<Row extends RowData>({ caption, columns, result, 
             </TableHeader>
             <TableBody>
               {table.getRowModel().rows.map((row) => <TableRow key={row.id}>
-                {row.getAllCells().map((cell) => <TableCell key={cell.id}><table.FlexRender cell={cell} /></TableCell>)}
+                {row.getAllCells().map((cell) => <TableCell key={cell.id} className={alignEnd.includes(cell.column.id) ? "text-right" : undefined}>
+                  <table.FlexRender cell={cell} />
+                </TableCell>)}
               </TableRow>)}
             </TableBody>
           </Table>

@@ -227,7 +227,9 @@ describe("staff authentication and protected navigation", () => {
     expect(screen.getByText(/active material names, codes and base units/)).toBeVisible()
     expect(screen.getByRole("link", { name: "Materials" })).toBeVisible()
     expect(screen.queryByRole("link", { name: "Suppliers" })).not.toBeInTheDocument()
-    expect(screen.queryByRole("link", { name: "Stock balances" })).not.toBeInTheDocument()
+    expect(screen.getByRole("link", { name: "Stock balances" })).toBeVisible()
+    expect(screen.getByRole("link", { name: "Check stock availability" })).toBeVisible()
+    expect(screen.queryByRole("link", { name: "Stock movements" })).not.toBeInTheDocument()
   })
 
   it("only claims logout after a confirmed response or absent server session", async () => {

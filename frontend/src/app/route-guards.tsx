@@ -4,6 +4,7 @@ import { Brand } from "@/components/shared/brand"
 import { ErrorState, LoadingState } from "@/components/shared/states"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import type { SessionDto } from "@/lib/api/generated/types.gen"
 import { hasStandardMaterialScope, meetsRequirement, type PermissionRequirement } from "@/lib/auth/permissions"
 import { useAuthSession } from "@/lib/auth/use-session"
 import { isDeniedDestination, safeDestination } from "@/lib/navigation/registry"
@@ -64,16 +65,19 @@ export function ProtectedRoute({ passwordChange = false }: { passwordChange?: bo
   return <Outlet key={session.scope.generation} />
 }
 
-export function PermissionGate({ requirement, fallback = null, children }: {
-  requirement: PermissionRequirement; fallback?: ReactNode; children: ReactNode
+export function PermissionGate({ requirement, scope, fallback = null, children }: {
+  requirement: PermissionRequirement; scope?: (account: SessionDto) => boolean; fallback?: ReactNode; children: ReactNode
 }) {
   const { session } = useAuthSession()
-  return session.status === "authenticated" && !session.pending && !session.denied && meetsRequirement(session.account, requirement)
+  return session.status === "authenticated" && !session.pending && !session.denied
+    && meetsRequirement(session.account, requirement) && (!scope || scope(session.account))
     ? children : fallback
 }
 
-export function PermissionRoute({ requirement }: { requirement: PermissionRequirement }) {
-  return <PermissionGate requirement={requirement} fallback={<AccessDenied />}><Outlet /></PermissionGate>
+export function PermissionRoute({ requirement, scope }: {
+  requirement: PermissionRequirement; scope?: (account: SessionDto) => boolean
+}) {
+  return <PermissionGate requirement={requirement} scope={scope} fallback={<AccessDenied />}><Outlet /></PermissionGate>
 }
 
 export function StandardMaterialRoute() {

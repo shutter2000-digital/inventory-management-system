@@ -15,21 +15,17 @@ export function useDebouncedSearch(input: string) {
   return { search: search || undefined, waiting: search !== normalized }
 }
 
-export function useListFilters(restricted = false, materialOpeningFilter = false) {
+export function usePagedList<S extends string>(sortKeys: readonly [S, ...S[]], defaultDirection: "asc" | "desc" = "asc") {
   const [params, setParams] = useSearchParams()
   const [input, setInput] = useState("")
   const { search, waiting } = useDebouncedSearch(input)
   const pageValue = params.get("page") ?? ""
   const requestedPage = /^[1-9][0-9]*$/.test(pageValue) ? Math.min(Number(pageValue), maximumPage) : 1
-  const sort: SortKey = params.get("sort") === "code" ? "code" : "name"
-  const direction = params.get("direction") === "desc" ? "desc" as const : "asc" as const
-  const active = restricted ? undefined : params.get("active")
-  const opening = materialOpeningFilter ? params.get("opening") : undefined
-  const openingStatus: "pending" | "established" | undefined = opening === "pending" || opening === "established" ? opening : undefined
+  const sort = sortKeys.find((key) => key === params.get("sort")) ?? sortKeys[0]
+  const order = params.get("direction")
+  const direction = order === "asc" || order === "desc" ? order : defaultDirection
   const query = {
     page: waiting ? 1 : requestedPage, pageSize, search, sort, direction,
-    active: active === "true" ? true : active === "false" ? false : undefined,
-    openingStatus,
   }
 
   function write(patch: Record<string, string | undefined>, replace = false) {
@@ -42,7 +38,7 @@ export function useListFilters(restricted = false, materialOpeningFilter = false
   }
 
   return {
-    query, input, waiting, filtered: !!input.trim() || query.active !== undefined || !!query.openingStatus,
+    query, params, write, input, waiting, filtered: !!input.trim(),
     updateInput(value: string) {
       setInput(value)
       write({ page: undefined }, true)
@@ -50,14 +46,33 @@ export function useListFilters(restricted = false, materialOpeningFilter = false
     setPage: (page: number) => {
       if (Number.isInteger(page) && page > 0 && page <= maximumPage) write({ page: page === 1 ? undefined : String(page) })
     },
-    setSort: (key: SortKey) => write({ sort: key, direction: key === sort && direction === "asc" ? "desc" : undefined, page: undefined }),
-    setActive: (value: string) => write({ active: value === "all" ? undefined : value, page: undefined }),
-    setOpening: (value: string) => write({ opening: value === "all" ? undefined : value, page: undefined }),
-    resetPage: () => write({ page: undefined }, true),
-    clear: () => {
-      setInput("")
-      write({ active: undefined, opening: undefined, sort: undefined, direction: undefined, page: undefined })
+    setSort: (key: string) => {
+      if (!sortKeys.some((allowed) => allowed === key)) return
+      const next = key === sort ? direction === "asc" ? "desc" : "asc" : defaultDirection
+      write({ sort: key, direction: next === defaultDirection ? undefined : next, page: undefined })
     },
+    setFilter: (key: string, value: string) => write({ [key]: value === "all" ? undefined : value, page: undefined }),
+    resetPage: () => write({ page: undefined }, true),
+    clear: (extra: Record<string, undefined> = {}) => {
+      setInput("")
+      write({ ...extra, sort: undefined, direction: undefined, page: undefined })
+    },
+  }
+}
+
+export function useListFilters(restricted = false, materialOpeningFilter = false) {
+  const filters = usePagedList<SortKey>(["name", "code"])
+  const rawActive = restricted ? undefined : filters.params.get("active")
+  const active = rawActive === "true" ? true : rawActive === "false" ? false : undefined
+  const opening = materialOpeningFilter ? filters.params.get("opening") : undefined
+  const openingStatus: "pending" | "established" | undefined = opening === "pending" || opening === "established" ? opening : undefined
+  return {
+    ...filters,
+    query: { ...filters.query, active, openingStatus },
+    filtered: filters.filtered || active !== undefined || !!openingStatus,
+    setActive: (value: string) => filters.setFilter("active", value),
+    setOpening: (value: string) => filters.setFilter("opening", value),
+    clear: () => filters.clear({ active: undefined, opening: undefined }),
   }
 }
 

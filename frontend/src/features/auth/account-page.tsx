@@ -17,7 +17,7 @@ export function AccountPage() {
     <>
       <PageHeader title="My account" description="Your staff profile and current access."
         actions={<Button onClick={() => void auth.refresh()} variant="outline">Check session</Button>} />
-      <Card className="max-w-2xl">
+      <Card>
         <CardHeader><SectionHeader title="Staff profile" /></CardHeader>
         <CardContent>
           <dl className="grid grid-cols-1 gap-4 sm:grid-cols-2">

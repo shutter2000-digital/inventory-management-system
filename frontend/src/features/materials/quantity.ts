@@ -13,3 +13,15 @@ export function thresholdValue(text: string, precision: number) {
   }
   return { value, error: undefined }
 }
+
+export function isZeroQuantity(value: string) {
+  return /^0(?:\.0+)?$/.test(value)
+}
+
+export function requiredQuantity(text: string, precision: number, allowZero: boolean) {
+  const parsed = thresholdValue(text, precision)
+  if (parsed.error) return parsed
+  if (parsed.value === null) return { value: null, error: "Enter a quantity." }
+  if (!allowZero && isZeroQuantity(parsed.value)) return { value: null, error: "Enter a quantity greater than zero." }
+  return parsed
+}

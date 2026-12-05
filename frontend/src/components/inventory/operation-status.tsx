@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { useBusinessOperation } from "@/lib/api/use-business-operation"
 import { useAuthSession } from "@/lib/auth/use-session"
+import { receivePath } from "@/lib/navigation/inventory-paths"
 
 export function OperationStatusPanel() {
   const { state, check, retry, dismiss, clearReviewedReminder } = useBusinessOperation()
@@ -38,6 +39,7 @@ export function OperationStatusPanel() {
 
   if (state.phase === "idle") return null
   if (state.phase === "committed" || state.phase === "replayed" || state.phase === "recovered") {
+    if (state.action === "PostStockReceipt" && pathname === receivePath) return null
     const liveLink = link?.operation === state.id ? link.path : undefined
     if (state.phase === "committed" && liveLink !== pathname) return null
     const title = state.phase === "replayed" ? "Original change confirmed"
@@ -74,7 +76,7 @@ export function OperationStatusPanel() {
                 <AlertDialogHeader>
                   <AlertDialogTitle>Clear the operation reminder?</AlertDialogTitle>
                   <AlertDialogDescription>
-                    Review the current catalogue and confirm the result with authorized staff before attempting another change.
+                    Review the current records and confirm the result with authorized staff before attempting another change.
                     Clearing the reminder records no outcome.
                   </AlertDialogDescription>
                 </AlertDialogHeader>
