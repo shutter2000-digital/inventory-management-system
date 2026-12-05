@@ -123,8 +123,9 @@ Use the database lock protocol (job IDs then material positions in canonical ord
 | POST `/suppliers` | `suppliers.create` + supplier detail scope | SupplierWriteDto |
 | PUT `/suppliers/{id}` | Supplier detail scope, including `suppliers.update` | SupplierWriteDto + string `expectedVersion` |
 | POST `/suppliers/{id}/archive` | `suppliers.archive` + supplier detail scope | `{ reason, expectedVersion }` |
-| GET `/stock/balances`, `/stock/balances/{materialId}` | `stock.balance.read` + `materials.read` | Current stock by material; lowStock, categoryId, active, search, opening status |
-| GET `/stock/movements`, `/stock/movements/{id}` | `stock.movements.read` | Physical ledger history; materialId, jobId, supplierId, type, date filters |
+| GET `/stock/balances`, `/stock/balances/{materialId}` | `stock.balance.read` + `materials.read`, standard scope | Current stock by material |
+| GET `/stock/lookup?code=…` | `stock.balance.read` + `materials.read` | Active-material availability by exact code |
+| GET `/stock/movements`, `/stock/movements/{id}` | `stock.movements.read`, standard scope | Physical ledger history, including archived sources |
 | GET `/stock/postings/{id}` | `stock.movements.read` | Posting header and authorized lines |
 | GET `/stock/issues/{movementId}/dispositions` | `stock.movements.read` | Effective return/waste history and remaining disposition capacity |
 
@@ -140,7 +141,15 @@ Operational Viewer material rows contain exactly `{ code, name, unit }` where `u
 
 Writes require a current session, CSRF token and actor-scoped `Idempotency-Key`. Responses use `Cache-Control: no-store`. Create returns 201 with a relative `Location`, and update/archive return 200. Conflicts include `catalogue.duplicateCode` (the field error identifies code, category name or unit symbol), `resource.staleVersion`, `catalogue.archiveBlocked`, `catalogue.historyProtected` and `catalogue.inactive`. Invalid request shape returns 400. Invalid references, threshold range and incompatible precision return 422 with field errors. Quantity strings use up to six supplied decimal places and must also fit the material's precision.
 
-`StockBalanceDto`: `{ materialId, code, name, categoryName, unit: { symbol, precision }, openingEstablished, active, onHand, reserved, available, lowStockThreshold, lowStockStatus: "low"|"normal"|"unconfigured"|"uninitialized", physicalVersion, version, asOf }`. Quantity fields are strings. `asOf` records when the response observed the balance. The planned restricted stock lookup is code-based, subject to API-D04, and extends the active-material projection with `available: DecimalString|null`. Null availability indicates a pending baseline. Low stock applies when A <= threshold for active initialized material. Totals never sum unlike units. Full movement DTO includes `{ id, postingId, materialId, unit, kind, quantityDelta, effectiveDate, recordedAt, actor, supplierId?, jobId?, requirementId?, originalMovementId?, reference?, reason? }`. Historical references remain visible within permitted scope.
+`StockBalanceDto` contains `{ materialId, code, name, categoryName, unit: { symbol, precision }, openingEstablished, active, onHand, reserved, available, lowStockThreshold, lowStockStatus, physicalVersion, version, asOf }`. Quantities and revisions are strings, and a missing threshold is null. `asOf` is the UTC observation time for the returned projection. The page uses one database snapshot for its count and rows. Search matches name or code literally and case-insensitively. Filters are `categoryId`, `active=true|false`, `openingStatus=pending|established` and `lowStock=low|normal|unconfigured|uninitialized`. Use `sort=name|code|available`, `direction=asc|desc`, and the catalogue paging bounds. Sort defaults to name ascending with a UUID tie-breaker.
+
+Pending opening is `uninitialized`. Established stock with no threshold is `unconfigured`. Active established stock at or below its configured threshold is `low`, including an exact zero balance at a zero threshold. Other established stock with a configured threshold is `normal`, including archived materials, which retain `active: false`. Quantities are never aggregated across materials.
+
+`GET /stock/lookup` accepts one URL-encoded `code` and returns exactly `{ code, name, unit, available }`. `available` is a decimal string or null for pending opening. Archived or unknown codes return 404. Operational Viewer receives this projection and the existing catalogue lookup. The full balance list returns 403 for that scope and UUID detail returns 404. API-D04 remains open for company validation.
+
+Movement pages accept `materialId`, `supplierId`, `type=opening|receipt|issue|in_stock_waste`, inclusive `from` and `to` effective dates in `YYYY-MM-DD`, literal delivery-reference `search` and bounded pagination. `sort=effectiveDate` defaults to descending by effective date, recorded time and posting UUID. Line numbers always ascend within each posting. Supplier filtering and reference search require `suppliers.read`. Unsupported filters, including `jobId` until the job integration, return 400.
+
+`StockMovementDto` includes movement and posting IDs, line number, current material code and name, historical base unit ID and symbol, kind, signed decimal-string delta, physical revision, effective date, recorded UTC time and actor `{ id, displayName }`. Supplier ID, delivery reference, reason and opening links are nullable. Job, requirement and original movement links remain null for the implemented data. `StockPostingDto` provides the header and its lines in recorded order. Material and actor labels come from current authorized rows. Historic IDs, quantities and document references are preserved through archive. Receipt supplier IDs, references and notes are redacted without `suppliers.read`. Supplier contact data is excluded in every scope. All-zero opening remains visible through the opening batch API. [Receipt and visibility ADR](../adr/018-stock-receipt-evidence-and-visibility.md)
 
 ## 6. Physical stock commands (UC-01, UC-03, UC-04)
 
@@ -148,13 +157,23 @@ Use explicit multi-line command schemas. All routes in this section require idem
 
 | POST path | Permission | Request / rules |
 |---|---|---|
-| `/stock/receipts` | `stock.receipt.post` | `{ supplierId?, deliveryReference, effectiveDate?, notes?, lines: [{ materialId, quantity }] }`; supplier required when applicable; verified receipt only |
+| `/stock/receipts` | `stock.receipt.post` + standard balance and movement scope | `{ supplierId?, deliveryReference, effectiveDate?, notes?, lines: [{ materialId, quantity }] }`. Linked receipts also require `suppliers.read`. |
 | `/stock/issues` | `stock.issue.post` | `{ effectiveDate?, reference?, lines: [IssueLineDto] }`; active job or approved non-job purpose |
 | `/stock/returns` | `stock.return.post` | `{ effectiveDate?, lines: [{ issueMovementId, quantity, reason }] }`; material/job derived from original issue |
 | `/stock/in-stock-waste` | `stock.waste.post` | `{ effectiveDate?, lines: [{ materialId, quantity, reason }] }`; available usable stock only |
 | `/stock/post-issue-waste` | `stock.waste.post` | `{ effectiveDate?, lines: [{ issueMovementId, quantity, reason }] }`; disposition only, no physical deduction |
 
-`IssueLineDto` discriminated union:
+### Verified receipts
+
+Post only physically received, staff-verified items. Supply a single-line delivery reference of up to 128 characters and 1–100 lines in submission order. The JSON body is limited to 128 KiB. Include the active supplier UUID when applicable. If omitted or null, provide a nonblank exception explanation in `notes` of up to 1000 characters. Notes are optional for linked receipts. Each line takes a positive decimal string in the current material’s base unit and must fit its approved precision. Client-supplied actor, unit, stock or ledger metadata is outside the request shape.
+
+The command requires approved opening for every active material and rejects the whole receipt if any line fails. Duplicate material lines preserve their individual quantities and order and increment each affected material’s revisions once. Reserved stays unchanged and available equals on-hand minus reserved. Effective date defaults to the current Colombo date. A supplied date for a new receipt must equal that date. The actual recording time is UTC and server-generated.
+
+The response is 201 `OperationResultDto` with `Location` pointing to the committed posting. Reservation, disposition and job arrays are empty. Receipt and recovery references use `stock_posting` and `stock_movement`. Replay returns the original committed quantities and timestamps with `Idempotency-Replayed: true`. To display current balances, refetch after a confirmed commit. A 404 from operation status leaves the result unresolved and the client should retain its original key and payload.
+
+Malformed bodies and keys return 400. Semantic validation errors return 422, with `lines[i].quantity` for disallowed precision or sign and `notes` for missing exception evidence. Unknown material or supplier returns 404. Archived materials or suppliers and missing opening evidence return 409. A different payload or action with the same actor and key returns `operation.keyConflict`. [Receipt and visibility ADR](../adr/018-stock-receipt-evidence-and-visibility.md)
+
+### Issue lines
 
 - `{ kind: "reserved", requirementId, quantity, allocations: [{ reservationId, quantity }] }`: allocations must sum exactly to quantity, belong to same requirement/job, each <= remaining. Material and job derived from requirement; active job only.
 - `{ kind: "unreservedJob", requirementId, quantity }`: consumes available stock and outstanding requirement; above demand requires documented approved change/exception (section 7).
