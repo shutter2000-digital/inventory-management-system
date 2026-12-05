@@ -209,9 +209,14 @@ public sealed class StockReceiptTests(AuthenticationDatabaseFixture database) : 
         Assert.Equal("normal", all[archived.Material].GetProperty("lowStockStatus").GetString());
         Assert.False(all[archived.Material].GetProperty("active").GetBoolean());
         Assert.Equal(all[zero.Material].GetProperty("asOf").GetString(), all[above.Material].GetProperty("asOf").GetString());
-        var low = await GetAsync(viewer, $"{query}&active=true&openingStatus=established&lowStock=low&sort=name&pageSize=1&page=2");
-        Assert.Equal(2, low.GetProperty("totalCount").GetInt32());
-        Assert.Equal(below.Material, Assert.Single(Items(low)).GetProperty("materialId").GetGuid());
+        var low = $"{query}&active=true&openingStatus=established&lowStock=low&sort=name&pageSize=1";
+        var sortedLow = new[] { zero.Material, below.Material }.Order().ToArray();
+        for (var i = 0; i < sortedLow.Length; i++)
+        {
+            var page = await GetAsync(viewer, $"{low}&page={i + 1}");
+            Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
+            Assert.Equal(sortedLow[i], Assert.Single(Items(page)).GetProperty("materialId").GetGuid());
+        }
         Assert.Equal(pending.Material, Assert.Single(Items(await GetAsync(viewer, $"{query}&openingStatus=pending&search={Uri.EscapeDataString("/%?")}")))
             .GetProperty("materialId").GetGuid());
         Assert.Equal(archived.Material, Assert.Single(Items(await GetAsync(viewer, $"{query}&active=false"))).GetProperty("materialId").GetGuid());
