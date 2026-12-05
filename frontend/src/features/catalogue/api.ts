@@ -10,8 +10,11 @@ import {
   zListMaterialsResponse, zPageResponseOfSupplierDto, zPageResponseOfUnitOfMeasureDto,
   zSupplierDto, zUnitOfMeasureDto,
 } from "@/lib/api/generated/zod.gen"
-import { hasPermission, hasStandardMaterialScope, permissions as p } from "@/lib/auth/permissions"
+import {
+  canReadStockHistory, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
+} from "@/lib/auth/permissions"
 import { protectedQueryKey, type IdentityScope, type SessionState } from "@/lib/auth/session"
+import { batchPath, movementPath, postingPath } from "@/lib/navigation/inventory-paths"
 
 type CatalogueRecords = {
   materials: MaterialDto
@@ -119,11 +122,26 @@ export function catalogueReference(reference: OperationReference) {
 
 export function referencePath(reference: OperationReference, session: SessionState) {
   if (session.status !== "authenticated") return null
+  if (reference.type === "opening_batch") return meetsRequirement(session.account, openingAccess) ? batchPath(reference.id) : null
+  if (reference.type === "stock_posting") return canReadStockHistory(session.account) ? postingPath(reference.id) : null
+  if (reference.type === "stock_movement") return canReadStockHistory(session.account) ? movementPath(reference.id) : null
   const kind = catalogueReference(reference)
   if (!kind) return null
   const allowed = kind === "materials" ? hasStandardMaterialScope(session.account)
     : hasPermission(session.account, kind === "suppliers" ? p.suppliersRead : p.catalogueConfigure)
   return allowed ? recordPath(kind, reference.id) : null
+}
+
+const supplierSummary = zSupplierDto.pick({ id: true, name: true, code: true, active: true })
+
+export function supplierSummaryQuery(scope: IdentityScope, id: string) {
+  return queryOptions({
+    queryKey: protectedQueryKey(scope, "catalogue", "suppliers", "summary", id),
+    queryFn: ({ signal }) => apiRequest(`/api/v1/suppliers/${pathSegment(id)}`, supplierSummary, {
+      signal: AbortSignal.any([scope.signal, signal]),
+    }),
+    staleTime: 30_000,
+  })
 }
 
 export function refreshCatalogue(queries: QueryClient, session: SessionState, references: readonly OperationReference[]) {

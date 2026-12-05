@@ -99,7 +99,7 @@ export function RecordForm({ children, onSubmit, dirty, leaving, disabled, submi
   return (
     <>
       <LeaveGuard dirty={dirty} leaving={leaving} />
-      <form method="post" onSubmit={onSubmit} noValidate autoComplete="off" aria-busy={submitting} className="w-full max-w-3xl">
+      <form method="post" onSubmit={onSubmit} noValidate autoComplete="off" aria-busy={submitting} className="w-full">
         <Card>
           <CardContent className="space-y-5">{children}</CardContent>
           <CardFooter className="flex flex-wrap justify-end gap-2 border-t pt-4">

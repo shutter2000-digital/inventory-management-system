@@ -15,7 +15,7 @@ import { CredentialFeedback, SessionNotice } from "@/features/auth/credential-fe
 import { useCredentialAction } from "@/features/auth/use-credential-action"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import { useAuthSession } from "@/lib/auth/use-session"
-import { isDeniedDestination, visibleNavigation } from "@/lib/navigation/registry"
+import { canVisit, isDeniedDestination, navigation, visibleNavigation } from "@/lib/navigation/registry"
 import { AccessDenied } from "../route-states"
 import { AccountMenu } from "./account-menu"
 
@@ -67,8 +67,8 @@ export function AppShell() {
   if (session.status !== "authenticated") return null
 
   const { account } = session
-  const entry = visibleNavigation(account).flatMap((group) => group.entries)
-    .find((item) => matchPath({ path: item.route, end: item.route === "/app" }, pathname))
+  const entry = navigation.find((item) => item.availability !== "planned" && canVisit(account, item)
+    && matchPath({ path: item.route, end: item.route === "/app" }, pathname))
   const detail = matches.at(-1)?.handle
   const denied = session.denied || isDeniedDestination(account, pathname)
   const page = denied ? "Access denied" : typeof detail === "string" ? detail : entry?.label ?? "Page unavailable"

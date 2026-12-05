@@ -6,8 +6,9 @@ import { SectionHeader } from "@/components/shared/page-layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { hasAnyPermission, hasOperationalLookupScope, permissions, roleLabels } from "@/lib/auth/permissions"
+import { canReadStock, hasAnyPermission, hasOperationalLookupScope, meetsRequirement, openingAccess, permissions, roleLabels } from "@/lib/auth/permissions"
 import { useAuthSession } from "@/lib/auth/use-session"
+import { balancesPath, openingPath } from "@/lib/navigation/inventory-paths"
 
 export function WorkspacePage() {
   const { session } = useAuthSession()
@@ -46,7 +47,13 @@ export function WorkspacePage() {
                 : hasCatalogue ? "Open the catalogue pages available to your account from the sidebar."
                   : "Your account currently has no catalogue access."}
             </p>
-            {limitedLookup && <Button asChild variant="outline"><Link to="/app/materials">Open materials</Link></Button>}
+            <div className="flex flex-wrap gap-2">
+              {limitedLookup && <Button asChild variant="outline"><Link to="/app/materials">Open materials</Link></Button>}
+              {canReadStock(account) && <Button asChild variant="outline"><Link to={balancesPath}>
+                {limitedLookup ? "Check stock availability" : "View stock balances"}
+              </Link></Button>}
+              {meetsRequirement(account, openingAccess) && <Button asChild variant="outline"><Link to={openingPath}>Open opening stock</Link></Button>}
+            </div>
           </CardContent>
         </Card>
       </section>

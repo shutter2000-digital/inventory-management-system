@@ -25,7 +25,10 @@ CROSS JOIN (VALUES
     ('ims-e2e-operational', 'Synthetic Operational Viewer'),
     ('ims-e2e-combined', 'Synthetic Combined Viewer'),
     ('ims-e2e-manager', 'Synthetic Factory Manager'),
-    ('ims-e2e-viewer', 'Synthetic Staff Viewer')
+    ('ims-e2e-viewer', 'Synthetic Staff Viewer'),
+    ('ims-e2e-reviewer', 'Synthetic Management Approver'),
+    ('ims-e2e-dual', 'Synthetic Preparer and Approver'),
+    ('ims-e2e-inventory-admin', 'Synthetic Inventory Access Administrator')
 ) AS fixture(user_name, display_name)
 WHERE bootstrap.user_name = 'ims-e2e-admin';
 
@@ -36,7 +39,11 @@ FROM (VALUES
     ('ims-e2e-combined', 'OPERATIONAL_VIEWER'),
     ('ims-e2e-combined', 'STAFF_VIEWER'),
     ('ims-e2e-manager', 'FACTORY_MANAGER'),
-    ('ims-e2e-viewer', 'STAFF_VIEWER')
+    ('ims-e2e-viewer', 'STAFF_VIEWER'),
+    ('ims-e2e-reviewer', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-dual', 'FACTORY_MANAGER'),
+    ('ims-e2e-dual', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-inventory-admin', 'SYSTEM_ADMIN')
 ) AS fixture(user_name, role_code)
 JOIN identity.users AS staff ON staff.user_name = fixture.user_name
 JOIN identity.roles AS assigned_role ON assigned_role.code = fixture.role_code;

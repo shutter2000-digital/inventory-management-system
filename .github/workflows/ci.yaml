@@ -141,7 +141,7 @@ jobs:
             api dotnet Inventory.Api.dll --bootstrap-admin
           IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
             pnpm --dir tests/e2e test:auth-contract
-      - name: Exercise real staff authentication, navigation and catalogue
+      - name: Exercise real staff authentication, catalogue and inventory
         run: |
           ims_compose() {
             docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app "$@"
@@ -175,6 +175,14 @@ jobs:
         with:
           name: ims-013-visual-review
           path: tests/e2e/test-results/ims-013-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload IMS-017 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-017-visual-review
+          path: tests/e2e/test-results/ims-017-visual/
           if-no-files-found: ignore
           retention-days: 14
       - name: Retain failed browser evidence

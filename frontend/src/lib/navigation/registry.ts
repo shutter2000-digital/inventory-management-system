@@ -5,7 +5,10 @@ import {
 } from "lucide-react"
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
-import { hasStandardMaterialScope, meetsRequirement, permissions as p, type PermissionRequirement } from "@/lib/auth/permissions"
+import {
+  canPostReceipt, canReadStock, canReadStockDetail, canReadStockHistory, hasPermission, hasStandardMaterialScope,
+  meetsRequirement, openingAccess, permissions as p, receiptAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
+} from "@/lib/auth/permissions"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
 type Group = typeof groups[number]
@@ -18,6 +21,8 @@ export interface NavigationEntry {
   group: Group
   access: PermissionRequirement | "staff"
   availability: "implemented" | "development" | "planned"
+  scope?: (account: SessionDto) => boolean
+  contextual?: boolean
 }
 
 export const navigation: readonly NavigationEntry[] = [
@@ -27,13 +32,14 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "materials", label: "Materials", icon: Box, route: "/app/materials", group: "Operations", access: { all: [p.materialsRead] }, availability: "implemented" },
   { id: "catalogue", label: "Categories and units", icon: LayoutList, route: "/app/catalogue", group: "Operations", access: { all: [p.catalogueConfigure] }, availability: "implemented" },
   { id: "suppliers", label: "Suppliers", icon: Truck, route: "/app/suppliers", group: "Operations", access: { all: [p.suppliersRead] }, availability: "implemented" },
-  { id: "balances", label: "Stock balances", icon: PackageCheck, route: "/app/inventory/balances", group: "Operations", access: { all: [p.stockBalanceRead, p.materialsRead] }, availability: "planned" },
-  { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: { all: [p.stockMovementsRead] }, availability: "planned" },
+  { id: "balances", label: "Stock balances", icon: PackageCheck, route: "/app/inventory/balances", group: "Operations", access: stockBalanceAccess, scope: canReadStock, availability: "implemented" },
+  { id: "receive", label: "Receive stock", icon: PackageCheck, route: "/app/inventory/receive", group: "Operations", access: receiptAccess, scope: canPostReceipt, availability: "implemented", contextual: true },
+  { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: stockHistoryAccess, scope: canReadStockHistory, availability: "implemented" },
   { id: "jobs", label: "Jobs", icon: Wrench, route: "/app/jobs", group: "Operations", access: { all: [p.jobsRead] }, availability: "planned" },
   { id: "counts", label: "Counts", icon: ClipboardList, route: "/app/reconciliation/counts", group: "Control", access: { all: [p.countsRead] }, availability: "planned" },
   { id: "adjustments", label: "Adjustments", icon: ClipboardCheck, route: "/app/reconciliation/adjustments", group: "Control", access: { all: [p.adjustmentsRead] }, availability: "planned" },
   { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
-  { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: { any: [p.openingPrepare, p.openingApprove] }, availability: "planned" },
+  { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: openingAccess, availability: "implemented" },
   { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, availability: "planned" },
   { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "planned" },
   { id: "users", label: "Users and roles", icon: Users, route: "/app/admin/users", group: "Administration", access: { all: [p.usersRead] }, availability: "planned" },
@@ -46,10 +52,11 @@ export const navigation: readonly NavigationEntry[] = [
 
 export function canVisit(account: SessionDto, entry: NavigationEntry) {
   return !account.mustChangePassword && (entry.access === "staff" || meetsRequirement(account, entry.access))
+    && (!entry.scope || entry.scope(account))
 }
 
 export function visibleNavigation(account: SessionDto) {
-  const available = navigation.filter((entry) => entry.availability !== "planned" && canVisit(account, entry))
+  const available = navigation.filter((entry) => entry.availability !== "planned" && !entry.contextual && canVisit(account, entry))
   return groups.flatMap((group) => {
     const entries = available.filter((entry) => entry.group === group)
     return entries.length ? [{ group, entries }] : []
@@ -57,6 +64,8 @@ export function visibleNavigation(account: SessionDto) {
 }
 
 export function isDeniedDestination(account: SessionDto, path: string) {
+  const allowed = inventoryDetailAccess(account, path)
+  if (allowed !== undefined) return !allowed
   const entry = navigation.find((item) => matchPath({ path: item.route, end: item.route === "/app" }, path))
   return !!entry && !canVisit(account, entry)
 }
@@ -66,6 +75,8 @@ export function safeDestination(value: unknown, account: SessionDto) {
   const entry = navigation.find((item) => item.route === value && item.availability !== "planned")
   if (entry && canVisit(account, entry)) return entry.route
   if (typeof value !== "string") return "/app"
+  const inventory = inventoryDetailAccess(account, value)
+  if (inventory !== undefined) return inventory ? value : "/app"
   const newOrRecord = "(?:new|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:/edit)?)"
   const catalogue = new RegExp(`^/app/(materials|suppliers|catalogue)/(?:categories/|units/)?${newOrRecord}$`, "i").exec(value)
   if (!catalogue) return "/app"
@@ -75,4 +86,17 @@ export function safeDestination(value: unknown, account: SessionDto) {
   const nested = value.slice(parent.route.length + 1)
   const option = nested.startsWith("categories/") || nested.startsWith("units/")
   return option === (group === "catalogue") ? value : "/app"
+}
+
+const recordId = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
+const balanceDetail = new RegExp(`^/app/inventory/balances/${recordId}$`)
+const historyDetail = new RegExp(`^/app/inventory/movements/(?:postings/)?${recordId}$`)
+const openingDetail = new RegExp(`^/app/opening-stock/${recordId}$`)
+const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
+
+function inventoryDetailAccess(account: SessionDto, path: string) {
+  if (balanceDetail.test(path)) return canReadStockDetail(account)
+  if (historyDetail.test(path)) return canReadStockHistory(account)
+  if (openingEdit.test(path)) return hasPermission(account, p.openingPrepare)
+  if (openingDetail.test(path)) return meetsRequirement(account, openingAccess)
 }

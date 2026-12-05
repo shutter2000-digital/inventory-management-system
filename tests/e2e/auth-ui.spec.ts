@@ -185,7 +185,8 @@ test("Operational Viewer is limited to lookup capabilities and hidden modules", 
   await page.goto("/app/suppliers");
   await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await page.goto("/app/inventory/balances");
-  await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Stock availability" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Stock movements" })).toHaveCount(0);
 });
 
 test("combined roles reflect effective grants without exposing planned pages", async ({ page }) => {

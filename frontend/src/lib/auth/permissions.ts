@@ -17,6 +17,7 @@ export const permissions = {
   suppliersArchive: "suppliers.archive",
   stockBalanceRead: "stock.balance.read",
   stockMovementsRead: "stock.movements.read",
+  stockReceiptPost: "stock.receipt.post",
   jobsRead: "jobs.read",
   countsRead: "counts.read",
   adjustmentsRead: "adjustments.read",
@@ -65,8 +66,33 @@ export function hasOperationalLookupScope(account: SessionDto) {
 }
 
 export function hasStandardMaterialScope(account: SessionDto) {
-  return hasPermission(account, permissions.materialsRead)
-    && account.roles.some((role) => role === "MANAGEMENT_APPROVER" || role === "FACTORY_MANAGER" || role === "STAFF_VIEWER")
+  return hasPermission(account, permissions.materialsRead) && hasStandardInventoryRole(account)
+}
+
+function hasStandardInventoryRole(account: SessionDto) {
+  return account.roles.some((role) => role === "MANAGEMENT_APPROVER" || role === "FACTORY_MANAGER" || role === "STAFF_VIEWER")
+}
+
+export const stockBalanceAccess = { all: [permissions.stockBalanceRead, permissions.materialsRead] } as const
+export const stockHistoryAccess = { all: [permissions.stockMovementsRead] } as const
+export const receiptAccess = { all: [permissions.stockReceiptPost, ...stockBalanceAccess.all, permissions.stockMovementsRead] } as const
+export const openingAccess = { any: [permissions.openingPrepare, permissions.openingApprove] } as const
+
+export function canReadStock(account: SessionDto) {
+  return meetsRequirement(account, stockBalanceAccess)
+    && (hasStandardInventoryRole(account) || account.roles.includes("OPERATIONAL_VIEWER"))
+}
+
+export function canReadStockDetail(account: SessionDto) {
+  return meetsRequirement(account, stockBalanceAccess) && hasStandardInventoryRole(account)
+}
+
+export function canReadStockHistory(account: SessionDto) {
+  return meetsRequirement(account, stockHistoryAccess) && hasStandardInventoryRole(account)
+}
+
+export function canPostReceipt(account: SessionDto) {
+  return meetsRequirement(account, receiptAccess) && hasStandardInventoryRole(account)
 }
 
 export const supplierDetails = [permissions.suppliersRead, permissions.suppliersUpdate] as const

@@ -2,7 +2,7 @@ import { z } from "zod"
 import type { IdentityScope } from "@/lib/auth/session"
 import { apiRequest, apiRequestWithResponse, ApiError, pathSegment, type ApiPath } from "./client"
 import type { OperationReference } from "./generated/types.gen"
-import { zGetOperationStatusResponse } from "./generated/zod.gen"
+import { zGetOperationStatusResponse, zOperationReference } from "./generated/zod.gen"
 import { createOperationKey, wasIdempotencyReplayed } from "./operation-keys"
 
 const markerKey = "ims-pending-business-operation"
@@ -18,6 +18,7 @@ export interface BusinessCommand<T> {
   status: 200 | 201
   body: unknown
   response: z.ZodType<T>
+  retainResult?: boolean
 }
 
 type Envelope<T> = Omit<BusinessCommand<T>, "body"> & { wireBody: string; marker: Marker }
@@ -36,6 +37,7 @@ type OperationState = { phase: "idle" } | {
   retryAt?: number
   message?: string
   references?: OperationReference[]
+  result?: unknown
 }
 
 export interface BusinessServices {
@@ -156,12 +158,15 @@ export function createBusinessOperations(scope: IdentityScope) {
     if (scope.signal.aborted) return { status: "locked" }
     const status = wasIdempotencyReplayed(reply.headers) ? "replayed" : "committed"
     const reference = z.object({ id: z.uuid() }).safeParse(reply.data).data
-    const references = reference && operation.referenceType ? [{ type: operation.referenceType, id: reference.id }] : []
+      ?? z.object({ batch: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.batch
+    const references = z.object({ resultReferences: z.array(zOperationReference) }).safeParse(reply.data).data?.resultReferences
+      ?? (reference && operation.referenceType ? [{ type: operation.referenceType, id: reference.id }] : [])
     clearMarker(operationMarker.id)
     envelope = undefined
     marker = undefined
     retryAt = undefined
-    publish({ phase: status, id: operationMarker.id, action: operationMarker.action, canRetry: false, references })
+    publish({ phase: status, id: operationMarker.id, action: operationMarker.action, canRetry: false,
+      references, result: operation.retainResult ? reply.data : undefined })
     services.refresh(retry ? references : [])
     return { status, data: reply.data }
   }

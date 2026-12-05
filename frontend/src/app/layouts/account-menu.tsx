@@ -22,7 +22,7 @@ export function AccountMenu({ account, pending, signOut }: {
         <Button type="button" variant="ghost" className="h-10 max-w-60 gap-2 px-2"
           aria-label="Account menu" aria-busy={pending} disabled={pending}>
           <Avatar size="sm" aria-hidden="true"><AvatarFallback>{initials(account.displayName, account.username)}</AvatarFallback></Avatar>
-          <span className="hidden truncate text-sm sm:block">{account.displayName}</span>
+          <span className="hidden truncate text-sm lg:block">{account.displayName}</span>
           <ChevronDown className="size-3 text-muted-foreground" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
