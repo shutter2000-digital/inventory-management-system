@@ -5,10 +5,10 @@ import type { OperationReference } from "./generated/types.gen"
 import { zGetOperationStatusResponse, zOperationReference } from "./generated/zod.gen"
 import { createOperationKey, wasIdempotencyReplayed } from "./operation-keys"
 
-const markerKey = "ims-pending-business-operation"
+const legacyMarkerKey = "ims-pending-business-operation"
+const markerKey = (userId: string) => `${legacyMarkerKey}:${userId}`
 const markerSchema = z.object({ id: z.uuid(), userId: z.uuid(), action: z.string().min(1).max(100) })
 type Marker = z.infer<typeof markerSchema>
-const statusSchema = zGetOperationStatusResponse.extend({ committedAt: z.iso.datetime({ offset: true }) })
 
 export interface BusinessCommand<T> {
   path: ApiPath
@@ -48,9 +48,9 @@ export interface BusinessServices {
   refresh: (references: OperationReference[]) => void
 }
 
-function readMarker() {
+function readMarker(key: string) {
   try {
-    const value = sessionStorage.getItem(markerKey)
+    const value = sessionStorage.getItem(key)
     return value ? markerSchema.safeParse(JSON.parse(value)).data : undefined
   } catch {
     return undefined
@@ -58,12 +58,15 @@ function readMarker() {
 }
 
 function saveMarker(marker: Marker) {
-  try { sessionStorage.setItem(markerKey, JSON.stringify(marker)) } catch { /* Recovery still works in memory. */ }
+  try { sessionStorage.setItem(markerKey(marker.userId), JSON.stringify(marker)) } catch { /* Recovery still works in memory. */ }
 }
 
-function clearMarker(id: string) {
+function clearMarker(marker: Marker) {
   try {
-    if (readMarker()?.id === id) sessionStorage.removeItem(markerKey)
+    for (const key of [markerKey(marker.userId), legacyMarkerKey]) {
+      const saved = readMarker(key)
+      if (saved?.id === marker.id && saved.userId === marker.userId) sessionStorage.removeItem(key)
+    }
   } catch { /* Storage can be disabled. */ }
 }
 
@@ -103,12 +106,8 @@ export function createBusinessOperations(scope: IdentityScope) {
     if (activated || scope.signal.aborted) return
     activated = true
     scope.signal.addEventListener("abort", discard, { once: true })
-    const saved = readMarker()
-    if (!saved || marker) return
-    if (saved.userId !== scope.userId) {
-      clearMarker(saved.id)
-      return
-    }
+    const saved = readMarker(markerKey(scope.userId)) ?? readMarker(legacyMarkerKey)
+    if (!saved || saved.userId !== scope.userId || marker) return
     marker = saved
     publish({
       phase: "unknown", id: saved.id, action: saved.action, canRetry: false,
@@ -150,7 +149,7 @@ export function createBusinessOperations(scope: IdentityScope) {
         services.handleProtectedError(error)
         return { status: "unresolved", id: operationMarker.id }
       }
-      clearMarker(operationMarker.id)
+      clearMarker(operationMarker)
       discard()
       services.handleProtectedError(error)
       return { status: "rejected", error }
@@ -161,7 +160,7 @@ export function createBusinessOperations(scope: IdentityScope) {
       ?? z.object({ batch: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.batch
     const references = z.object({ resultReferences: z.array(zOperationReference) }).safeParse(reply.data).data?.resultReferences
       ?? (reference && operation.referenceType ? [{ type: operation.referenceType, id: reference.id }] : [])
-    clearMarker(operationMarker.id)
+    clearMarker(operationMarker)
     envelope = undefined
     marker = undefined
     retryAt = undefined
@@ -201,7 +200,7 @@ export function createBusinessOperations(scope: IdentityScope) {
       const operation = marker
       publish({ phase: "checking", id: operation.id, action: operation.action, canRetry: false })
       try {
-        const status = await apiRequest(`/api/v1/operations/${pathSegment(operation.id)}`, statusSchema, {
+        const status = await apiRequest(`/api/v1/operations/${pathSegment(operation.id)}`, zGetOperationStatusResponse, {
           signal: AbortSignal.any([scope.signal, AbortSignal.timeout(10_000)]),
         })
         if (scope.signal.aborted) return
@@ -209,7 +208,7 @@ export function createBusinessOperations(scope: IdentityScope) {
           markUnknown(operation, "The operation status did not match this change. The result is still unresolved.")
           return
         }
-        clearMarker(operation.id)
+        clearMarker(operation)
         envelope = undefined
         marker = undefined
         retryAt = undefined
@@ -230,7 +229,7 @@ export function createBusinessOperations(scope: IdentityScope) {
 
     clearReviewedReminder() {
       if (state.phase !== "unknown" || envelope || !marker) return
-      clearMarker(marker.id)
+      clearMarker(marker)
       discard()
     },
   }

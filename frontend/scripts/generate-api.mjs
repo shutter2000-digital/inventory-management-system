@@ -65,7 +65,7 @@ try {
   await createClient({
     input: spec,
     output: { path: candidate },
-    plugins: ["@hey-api/typescript", { name: "zod", compatibilityVersion: 4 }],
+    plugins: ["@hey-api/typescript", { name: "zod", compatibilityVersion: 4, dates: { offset: true } }],
   })
   await createClient({ input: fixtureSpec, output: join(temporary, "fixture"), plugins: ["@hey-api/typescript"] })
   const fixtureTypes = join(temporary, "fixture-types.ts")

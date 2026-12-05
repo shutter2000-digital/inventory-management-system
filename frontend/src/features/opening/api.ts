@@ -7,23 +7,18 @@ import type {
   OpeningRejectRequest, OpeningReplaceRequest, OpeningSubmitRequest,
 } from "@/lib/api/generated/types.gen"
 import {
-  zOpeningBalanceDto, zOpeningBatchDto, zOpeningBatchSummaryDto, zOpeningDecisionDto, zOpeningPostingDto,
+  zOpeningBalanceDto, zOpeningBatchDto, zOpeningDecisionDto, zOpeningPostingDto,
   zPageResponseOfOpeningBatchSummaryDto,
 } from "@/lib/api/generated/zod.gen"
 import { protectedQueryKey, type IdentityScope } from "@/lib/auth/session"
 
 const path = "/api/v1/opening/batches"
 const batchEndpoint = (id: string) => `${path}/${pathSegment(id)}` as const
-const recordedTime = z.iso.datetime({ offset: true })
-const times = { preparedAt: recordedTime, submittedAt: recordedTime.nullable(), decidedAt: recordedTime.nullable() }
-export const batchSchema = zOpeningBatchDto.extend(times)
-const batchesSchema = zPageResponseOfOpeningBatchSummaryDto.extend({ items: z.array(zOpeningBatchSummaryDto.extend(times)) })
+export const batchSchema = zOpeningBatchDto
 export const openingDecisionSchema = zOpeningDecisionDto.extend({
-  batch: batchSchema,
   result: zOpeningPostingDto.extend({
-    committedAt: recordedTime,
     balances: z.array(zOpeningBalanceDto.extend({
-      asOf: recordedTime, lowStockStatus: z.enum(["low", "normal", "unconfigured", "uninitialized"]),
+      lowStockStatus: z.enum(["low", "normal", "unconfigured", "uninitialized"]),
     })),
   }).nullable(),
 })
@@ -36,7 +31,7 @@ export const openingActions = {
 export function batchesQuery(scope: IdentityScope, query: NonNullable<ListOpeningBatchesData["query"]>) {
   return queryOptions({
     queryKey: protectedQueryKey(scope, "opening", "list", query),
-    queryFn: ({ signal }) => apiRequest(path, batchesSchema, { query, signal: AbortSignal.any([scope.signal, signal]) }),
+    queryFn: ({ signal }) => apiRequest(path, zPageResponseOfOpeningBatchSummaryDto, { query, signal: AbortSignal.any([scope.signal, signal]) }),
   })
 }
 

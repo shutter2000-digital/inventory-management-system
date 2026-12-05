@@ -45,9 +45,15 @@ jobs:
           pnpm --dir frontend install --frozen-lockfile
           node frontend/scripts/generate-api.mjs --check --no-build
       - name: Unit tests
-        run: dotnet test backend/tests/Inventory.UnitTests -c Release --no-build
+        run: dotnet test backend/tests/Inventory.UnitTests -c Release --no-build --results-directory "$RUNNER_TEMP/ims-results" --logger 'trx;LogFileName=unit.trx'
       - name: PostgreSQL integration tests
-        run: dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build
+        run: dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build --results-directory "$RUNNER_TEMP/ims-results" --logger 'trx;LogFileName=postgresql.trx'
+      - name: Retain backend test reports
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-backend-test-reports
+          path: ${{ runner.temp }}/ims-results/*.trx
+          retention-days: 14
 
   frontend:
     name: Frontend build and tests
@@ -143,6 +149,7 @@ jobs:
             pnpm --dir tests/e2e test:auth-contract
       - name: Exercise real staff authentication, catalogue and inventory
         run: |
+          set -o pipefail
           ims_compose() {
             docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app "$@"
           }
@@ -159,8 +166,19 @@ jobs:
           ims_compose exec -T -e Identity__Bootstrap__Username -e Identity__Bootstrap__DisplayName -e Identity__Bootstrap__Password \
             api dotnet Inventory.Api.dll --bootstrap-admin
           ims_compose exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui < tests/e2e/fixtures/staff-roles.sql
+          IMS_E2E_GATE1_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
+          mkdir -p "$RUNNER_TEMP/ims-gate-1"
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE="$RUNNER_TEMP/ims-gate-1/browser-ui.xml" IMS_E2E_GATE1_TAG="$IMS_E2E_GATE1_TAG" \
           IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
-            pnpm --dir tests/e2e test:auth-ui
+            pnpm --dir tests/e2e test:auth-ui --reporter=list,junit
+          ims_compose exec -T postgres psql -X -U ims_admin -d ims_e2e_ui -v gate1_tag="$IMS_E2E_GATE1_TAG" \
+            < tests/e2e/fixtures/gate-1-evidence.sql | tee "$RUNNER_TEMP/ims-gate-1/postgresql.txt"
+      - name: Retain Gate 1 evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-018-gate-1-evidence
+          path: ${{ runner.temp }}/ims-gate-1/
+          retention-days: 14
       - name: Upload IMS-010 visual review
         if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
