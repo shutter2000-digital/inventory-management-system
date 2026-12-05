@@ -4,6 +4,8 @@ The foundation workflow verifies pull requests targeting `dev` or `main` and pus
 
 The browser job builds the standard Compose images and runs the signed-out SPA smoke and the generated auth contract tests. It then starts a fresh disposable database for the staff UI, catalogue and inventory tests. The inventory scenarios use separate synthetic preparers and approvers to exercise opening, verified receipts, balances, history and recovery after a committed response is lost. The workflow uploads `ims-010-visual-review`, `ims-013-visual-review` and `ims-017-visual-review`. Authentication tracing stays disabled.
 
+The Gate 1 walkthrough uses a synthetic run tag to match browser-created materials, opening evidence and receipt history in PostgreSQL. CI retains the read-only query results and the browser UI report in `ims-018-gate-1-evidence`, and the xUnit reports in `ims-backend-test-reports`. [Gate 1 runbook](../../docs/testing/gate-1.md)
+
 ## Reproduce browser checks locally
 
 ```sh
