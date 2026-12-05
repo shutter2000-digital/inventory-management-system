@@ -1,7 +1,17 @@
 using Inventory.Api;
+using Inventory.Api.Auth;
+using Inventory.Api.Catalogue;
+using Inventory.Api.Contracts;
 using Inventory.Api.Health;
+using Inventory.Api.Opening;
+using Inventory.Api.OpenApi;
+using Inventory.Api.Stock;
+using Inventory.Api.Transactions;
+using Inventory.Infrastructure.Catalogue;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Opening;
 using Inventory.Infrastructure.Persistence;
+using Inventory.Infrastructure.Transactions;
 using Microsoft.Extensions.Diagnostics.HealthChecks;
 
 if (args.Any(OperatorCommands.Recognizes))
@@ -22,42 +32,42 @@ var builder = WebApplication.CreateBuilder(args);
 builder.Logging.ClearProviders();
 builder.Logging.AddJsonConsole(options => options.IncludeScopes = true);
 
-builder.Services.AddProblemDetails(options =>
-{
-    options.CustomizeProblemDetails = context =>
-    {
-        context.ProblemDetails.Extensions["code"] = context.ProblemDetails.Status switch
-        {
-            StatusCodes.Status404NotFound => "resource.notFound",
-            StatusCodes.Status500InternalServerError => "server.unexpected",
-            StatusCodes.Status503ServiceUnavailable => "server.unavailable",
-            _ => "request.failed"
-        };
-        context.ProblemDetails.Extensions["traceId"] =
-            System.Diagnostics.Activity.Current?.Id ?? context.HttpContext.TraceIdentifier;
-    };
-});
-builder.Services.AddOpenApi();
+builder.Services.AddInventoryProblemDetails();
+builder.Services.AddInventoryOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
 builder.Services.AddInventoryIdentity();
+builder.Services.AddInventoryCatalogue();
+builder.Services.AddInventoryTransactions();
+builder.Services.AddInventoryOpening();
+builder.AddStaffAuthentication();
+builder.Services.AddScoped<AccountSecurityChanges>();
 builder.Services.AddScoped<SchemaReadiness>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
     "postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
 
 var app = builder.Build();
 
-app.UseExceptionHandler();
-app.UseStatusCodePages();
+app.UseInventoryProblemDetails();
+app.UseStaffAuthentication();
+var api = app.MapGroup("/api/v1");
+api.MapStaffAuthentication();
+api.MapCatalogue();
+api.MapSuppliers();
+api.MapOperationRecovery();
+api.MapOpening();
+api.MapStock();
 
 if (app.Environment.IsDevelopment())
 {
-    app.MapOpenApi();
+    app.MapOpenApi().AllowPublicEndpoint();
 }
 
 app.MapGet("/health/live", () => TypedResults.Ok(new HealthResponse("Healthy")))
+    .AllowPublicEndpoint()
     .WithName("GetLiveness")
-    .WithTags("Health");
+    .WithTags("Health")
+    .ProducesApiProblems();
 app.MapGet("/health/ready", async (HttpContext context,
     HealthCheckService healthChecks,
     CancellationToken cancellationToken) =>
@@ -68,7 +78,7 @@ app.MapGet("/health/ready", async (HttpContext context,
         ? StatusCodes.Status200OK
         : StatusCodes.Status503ServiceUnavailable;
     return TypedResults.Json(new HealthResponse(readiness.Status.ToString()), statusCode: statusCode);
-}).ExcludeFromDescription();
+}).AllowPublicEndpoint().ExcludeFromDescription();
 
 await app.RunAsync();
 

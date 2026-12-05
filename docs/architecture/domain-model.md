@@ -114,7 +114,7 @@ Use C# records or immutable types where equality is based on value. Do not use E
 | ActorId | Stable account identifier from authenticated context, never arbitrary client identity. |
 | MaterialCode | Trimmed nonempty display code with a consistently normalized uniqueness key. Proposed global uniqueness including archived items; confirm migration mappings. |
 | JobCardReference | Nonempty business reference; unique under agreed normalization, separate from JobId. |
-| SupplierReference | Stable internal business reference; normalization and optional fields to validate. |
+| SupplierReference | Internal business reference exposed as API code. Trim and normalize the display value to NFC, then use an invariant uppercase key. A stable supplier UUID identifies historical links. |
 | Quantity | Exact nonnegative decimal with explicit material/unit context; positive for movement or allocation; zero permitted for count/opening/balance. |
 | SignedQuantity | Nonzero signed decimal for physical ledger effects; derived from validated operation type. Not a user-editable balance delta. |
 | QuantityPrecision | Allowed decimal places for a material in its base unit; reject excessive scale and overflow, never silently round. |
@@ -143,7 +143,9 @@ Invariants:
 
 ### 6.2 MaterialCategory, UnitOfMeasure and Supplier
 
-Category: stable ID, name, active status. UnitOfMeasure: stable ID, symbol/name, meaning and permitted precision policy. Used units cannot be deleted or silently redefined. Avoid unapproved unit conversions. Supplier: ID, internal reference, name, approved optional contact information, active status; historical receipt links survive archiving. An archived supplier cannot be used for a new ordinary receipt unless reactivated under agreed rules; historical correction may still reference it. No purchase order or accounts payable entity is required for the MVP.
+Categories and units have stable IDs, normalized codes, lifecycle and revision metadata. Categories also have unique names. Units have a unique symbol, a name and a maximum precision from zero to six. Preserve the meaning of a used unit and keep archived options resolvable for historical material records. Avoid unapproved unit conversions.
+
+A supplier has a UUID, internal reference, name, optional contact name, phone, email and notes, and versioned active metadata. Archive freezes the supplier and reserves its reference. New routine receipts require an active supplier when linked. The posting header keeps the UUID and delivery reference, so archive and edits preserve committed receipt links. Contact visibility and any future address field remain subject to company review. [Supplier catalogue ADR](../adr/017-supplier-catalogue-scope.md)
 
 Trace: FR-MAT-01–04, FR-SUP-01, FR-ADM-01, BR-07/12/13, UC-09.
 
@@ -151,7 +153,7 @@ Trace: FR-MAT-01–04, FR-SUP-01, FR-ADM-01, BR-07/12/13, UC-09.
 
 ### 7.1 StockPosition
 
-A pre-created row/consistency participant per material, containing MaterialId, OnHand, Reserved, PhysicalVersion, OpeningEstablished and optional general concurrency revision. Available is derived. This is a derived transactional balance and must not expose a public setter or standalone update use case. PhysicalVersion advances on every physical posting affecting the item (including offsetting movements), not only changes in net H. Reservation-only events need not advance PhysicalVersion but must lock the same position; approval separately checks current reservations. Any additional revision for reservation/metadata state is separate.
+A pre-created row/consistency participant per material, containing MaterialId, OnHand, Reserved, PhysicalVersion, OpeningEstablished and a separate projection Version. Available is derived. The stock planner validates the complete set of exact effects against locked state. PhysicalVersion advances once per physical posting affecting the item, including offsetting movements. Reservation-only effects advance the projection Version and use the same position lock. Approval separately checks current reservations. [Transaction kernel ADR](../adr/015-stock-transaction-kernel.md)
 
 ### 7.2 StockPosting and StockMovement
 
@@ -277,6 +279,8 @@ OpeningBatch: BatchId, approved baseline date, source reference/hash where appro
 
 The physical schema must specify how new items created after migration establish a verified zero/initial baseline without weakening the same control. Confirm the cutover workflow under Q-07.
 
+The initial opening transition advances projection revision to 1 for every approved line. Its physical revision is 1 for positive stock and remains 0 for an approved zero. Both transitions preserve reserved quantity at zero. Persisted establishment evidence distinguishes a verified zero from a pending position. [Manual opening ADR](../adr/016-manual-opening-establishment.md)
+
 Trace: FR-REC-01–04, FR-IMP-01/02, BR-09/10/11, UC-05/12/13, WF-04/05/08.
 
 ## 11. Identity, audit and operation receipts
@@ -331,8 +335,7 @@ Suggested namespaces in the existing four-project structure:
 ```text
 backend/src/Inventory.Domain/
   Shared/                 # IDs, quantities, errors, time types
-  Catalogue/              # Material, UnitOfMeasure, MaterialCategory
-  Suppliers/               # Supplier
+  Catalogue/              # Material, UnitOfMeasure, MaterialCategory, Supplier
   Inventory/               # StockPosition, StockPosting, StockMovement, IssueDisposition
   Jobs/                    # Job, requirement, Reservation, ReservationEvent
   Reconciliation/          # StockCount, AdjustmentRequest, CorrectionRequest

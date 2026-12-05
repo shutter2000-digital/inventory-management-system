@@ -10,9 +10,12 @@ services:
   api:
     <<: *api-image
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_ENVIRONMENT: LocalDevelopment
+      Authentication__DataProtectionKeyPath: /home/app/.ims-local-keys
       ConnectionStrings__InventoryRuntime: ${ConnectionStrings__InventoryRuntime:-}
       DATABASE_URL: ${DATABASE_URL:-}
+    volumes:
+      - auth-keys:/home/app/.ims-local-keys
 
   migrate:
     <<: *api-image
@@ -30,3 +33,6 @@ services:
       - "127.0.0.1:${IMS_WEB_PORT:-8080}:8080"
     depends_on:
       - api
+
+volumes:
+  auth-keys:

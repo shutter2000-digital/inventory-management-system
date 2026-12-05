@@ -8,7 +8,9 @@
     "node": ">=24.23.0 <25"
   },
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:auth-contract": "playwright test --config auth-contract.config.ts",
+    "test:auth-ui": "playwright test --config auth-ui.config.ts"
   },
   "devDependencies": {
     "@playwright/test": "1.65.1"

@@ -2,9 +2,9 @@ name: IMS foundation CI
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, dev]
   push:
-    branches: [main]
+    branches: [main, dev]
 
 permissions:
   contents: read
@@ -31,10 +31,29 @@ jobs:
         run: dotnet restore backend/Inventory.slnx --locked-mode
       - name: Build
         run: dotnet build backend/Inventory.slnx -c Release --no-restore
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6
+        with:
+          version: 11.9.0
+          standalone: true
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24.23.0
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+      - name: Verify OpenAPI and TypeScript contract drift
+        run: |
+          pnpm --dir frontend install --frozen-lockfile
+          node frontend/scripts/generate-api.mjs --check --no-build
       - name: Unit tests
-        run: dotnet test backend/tests/Inventory.UnitTests -c Release --no-build
+        run: dotnet test backend/tests/Inventory.UnitTests -c Release --no-build --results-directory "$RUNNER_TEMP/ims-results" --logger 'trx;LogFileName=unit.trx'
       - name: PostgreSQL integration tests
-        run: dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build
+        run: dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build --results-directory "$RUNNER_TEMP/ims-results" --logger 'trx;LogFileName=postgresql.trx'
+      - name: Retain backend test reports
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-backend-test-reports
+          path: ${{ runner.temp }}/ims-results/*.trx
+          retention-days: 14
 
   frontend:
     name: Frontend build and tests
@@ -87,12 +106,15 @@ jobs:
         with:
           node-version: 24.23.0
           cache: pnpm
-          cache-dependency-path: tests/e2e/pnpm-lock.yaml
+          cache-dependency-path: |
+            tests/e2e/pnpm-lock.yaml
+            frontend/pnpm-lock.yaml
       - name: Install Playwright and Chromium
         working-directory: tests/e2e
         run: |
           pnpm install --frozen-lockfile
           pnpm exec playwright install --with-deps --only-shell chromium
+          pnpm --dir ../../frontend install --frozen-lockfile
       - name: Prepare disposable database configuration
         run: |
           umask 077
@@ -113,6 +135,74 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T web wget -qO- -T 5 http://api:8080/health/ready
       - name: Run browser smoke test
         run: pnpm --dir tests/e2e test
+      - name: Exercise the generated authentication client
+        run: |
+          export Identity__Bootstrap__Username=ims-e2e-admin
+          export Identity__Bootstrap__DisplayName='Synthetic Contract Administrator'
+          Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          export Identity__Bootstrap__Password
+          printf '::add-mask::%s\n' "$Identity__Bootstrap__Password"
+          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T \
+            -e Identity__Bootstrap__Username -e Identity__Bootstrap__DisplayName -e Identity__Bootstrap__Password \
+            api dotnet Inventory.Api.dll --bootstrap-admin
+          IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
+            pnpm --dir tests/e2e test:auth-contract
+      - name: Exercise real staff authentication, catalogue and inventory
+        run: |
+          set -o pipefail
+          ims_compose() {
+            docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app "$@"
+          }
+          ims_compose down --volumes
+          export IMS_POSTGRES_DATABASE=ims_e2e_ui
+          ims_compose run --rm migrate
+          ims_compose up --no-build --wait --wait-timeout 90 web
+          ims_compose exec -T web wget -qO- -T 5 http://api:8080/health/ready
+          export Identity__Bootstrap__Username=ims-e2e-admin
+          export Identity__Bootstrap__DisplayName='Synthetic UI Administrator'
+          Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"
+          export Identity__Bootstrap__Password
+          printf '::add-mask::%s\n' "$Identity__Bootstrap__Password"
+          ims_compose exec -T -e Identity__Bootstrap__Username -e Identity__Bootstrap__DisplayName -e Identity__Bootstrap__Password \
+            api dotnet Inventory.Api.dll --bootstrap-admin
+          ims_compose exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui < tests/e2e/fixtures/staff-roles.sql
+          IMS_E2E_GATE1_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
+          mkdir -p "$RUNNER_TEMP/ims-gate-1"
+          PLAYWRIGHT_JUNIT_OUTPUT_FILE="$RUNNER_TEMP/ims-gate-1/browser-ui.xml" IMS_E2E_GATE1_TAG="$IMS_E2E_GATE1_TAG" \
+          IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
+            pnpm --dir tests/e2e test:auth-ui --reporter=list,junit
+          ims_compose exec -T postgres psql -X -U ims_admin -d ims_e2e_ui -v gate1_tag="$IMS_E2E_GATE1_TAG" \
+            < tests/e2e/fixtures/gate-1-evidence.sql | tee "$RUNNER_TEMP/ims-gate-1/postgresql.txt"
+      - name: Retain Gate 1 evidence
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-018-gate-1-evidence
+          path: ${{ runner.temp }}/ims-gate-1/
+          retention-days: 14
+      - name: Upload IMS-010 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-010-visual-review
+          path: tests/e2e/test-results/ims-010-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload IMS-013 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-013-visual-review
+          path: tests/e2e/test-results/ims-013-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload IMS-017 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-017-visual-review
+          path: tests/e2e/test-results/ims-017-visual/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Retain failed browser evidence
         if: failure()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6

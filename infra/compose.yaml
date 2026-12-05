@@ -31,9 +31,12 @@ services:
     <<: *api-image
     profiles: [app]
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_ENVIRONMENT: LocalDevelopment
+      Authentication__DataProtectionKeyPath: /home/app/.ims-local-keys
       ConnectionStrings__InventoryRuntime: Host=postgres;Database=${IMS_POSTGRES_DATABASE:-ims_dev};Username=ims_runtime;Timeout=3;Command Timeout=3
       PGPASSWORD: ${IMS_POSTGRES_RUNTIME_PASSWORD:?Set IMS_POSTGRES_RUNTIME_PASSWORD in .env}
+    volumes:
+      - auth-keys:/home/app/.ims-local-keys
     depends_on:
       postgres:
         condition: service_healthy
@@ -61,3 +64,4 @@ services:
 
 volumes:
   postgres-data:
+  auth-keys:

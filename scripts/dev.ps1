@@ -316,12 +316,14 @@ catch [OperationCanceledException] {
 finally {
     $script:ImsStopRequest = $null
     try {
+        $childCleanupErrors = [Collections.Generic.List[string]]::new()
         foreach ($child in $children) {
-            # This handle is from the original Start call, even if state collection failed.
-            if ($null -ne $child.Job) { $child.Job.Dispose() }
-            try { Stop-ImsProcess $child.Process } catch { }
+            try { Stop-ImsChild $child }
+            catch { $childCleanupErrors.Add("Could not stop $($child.Label). $($_.Exception.Message)") }
         }
-        if ($null -ne $state -and -not $keepRunning) { Stop-ImsResources $state }
+        if ($null -ne $state -and -not $keepRunning) {
+            Stop-ImsResources $state -ChildCleanupErrors $childCleanupErrors.ToArray()
+        }
     }
     finally {
         $lock.Dispose()

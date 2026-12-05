@@ -1,6 +1,6 @@
 # ADR-008 — Radix shadcn/ui and semantic theme
 
-**Status** — Accepted for the development foundation.
+**Status** — Historical foundation palette. [ADR-013](013-staff-frontend.md) records the current Radix preset and authentication layout.
 
 Use the shadcn/ui Nova preset with Radix UI primitives, Lucide icons and Tailwind CSS through the supported Vite integration. Commit generated component source under `frontend/src/components/ui/` with the preset in `frontend/components.json` and exact tool and dependency versions in the frontend manifest and pnpm lockfile.
 

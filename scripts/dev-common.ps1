@@ -68,19 +68,33 @@ function Assert-ImsPortsAvailable {
     if (@($Ports | Sort-Object -Unique).Count -ne $Ports.Count) {
         throw 'The selected services must use different loopback ports.'
     }
-    foreach ($port in $Ports) {
+    $unavailablePorts = @(foreach ($port in $Ports) {
         $listener = [Net.Sockets.TcpListener]::new([Net.IPAddress]::Loopback, $port)
         try {
             $listener.ExclusiveAddressUse = $true
             $listener.Start()
         }
         catch {
-            throw "Loopback port $port is unavailable. Stop the current listener or choose another port in .env."
+            $port
         }
         finally {
             $listener.Stop()
         }
+    })
+
+    if ($unavailablePorts.Count -eq 0) { return }
+
+    Write-Host 'Find the current listener PID for each unavailable port.'
+    foreach ($port in $unavailablePorts) {
+        if ($IsWindows) {
+            Write-Host "  netstat -ano | Select-String '^\s*TCP\s+\S+:$port\s+\S+\s+LISTENING\s+\d+\s*$'"
+        }
+        else { Write-Host "  lsof -nP -iTCP:$port -sTCP:LISTEN" }
     }
+    Write-Host 'Replace <PID> with the PID for that port. Confirm only if the process can be stopped.'
+    Write-Host '  Stop-Process -Id <PID> -Confirm'
+    Write-Host 'If a watcher restarts the listener, stop the watcher. To keep the listener running, choose another port in .env.'
+    throw "Loopback ports unavailable ($($unavailablePorts -join ', '))."
 }
 
 function Get-ImsTool {
@@ -89,6 +103,18 @@ function Get-ImsTool {
     $command = Get-Command $Name -CommandType Application -ErrorAction Ignore | Select-Object -First 1
     if ($null -eq $command) { throw "Required executable '$Name' is missing from PATH." }
     return $command.Source
+}
+
+function Join-ImsWindowsArguments {
+    param([string[]]$Arguments)
+
+    $quoted = foreach ($argument in $Arguments) {
+        # Windows native arguments require doubled backslashes before quotes and the closing delimiter.
+        $escaped = $argument -replace '(\\*)"', '$1$1\"'
+        $escaped = $escaped -replace '(\\+)$', '$1$1'
+        '"' + $escaped + '"'
+    }
+    return $quoted -join ' '
 }
 
 function Start-ImsProcess {
@@ -139,22 +165,23 @@ function Start-ImsProcess {
     $job = $null
     $process = $null
     if ($IsWindows -and $SuperviseTree) {
-        if (-not ('ImsDevProcessJob' -as [type])) {
+        if (-not ('ImsDevProcessTree' -as [type])) {
             Add-Type -Path (Join-Path $script:ImsRepository 'scripts/dev-windows-job.cs')
         }
+        $commandLine = if ($info.Arguments) { $info.Arguments } else { Join-ImsWindowsArguments $info.ArgumentList }
         $info.Environment['IMS_DEV_CHILD_COMMAND'] = @{
             Executable = $info.FileName
-            Arguments = @($info.ArgumentList)
-            CommandLine = $info.Arguments
+            Arguments = $commandLine
         } | ConvertTo-Json -Compress
-        $info.FileName = (Get-Process -Id $PID).Path
+        # Child processes created by Store PowerShell can escape the worker's assigned job.
+        $info.FileName = Join-Path ([Environment]::SystemDirectory) 'WindowsPowerShell/v1.0/powershell.exe'
         $info.Arguments = ''
         $info.ArgumentList.Clear()
-        foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-File',
+        foreach ($argument in @('-NoLogo', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File',
             (Join-Path $script:ImsRepository 'scripts/dev-child.ps1'))) {
             $info.ArgumentList.Add($argument)
         }
-        $job = [ImsDevProcessJob]::new()
+        $job = [ImsDevProcessTree]::new()
     }
     try {
         $process = [Diagnostics.Process]::Start($info)
@@ -243,6 +270,18 @@ function Stop-ImsProcess {
         if (-not $Process.HasExited) { throw }
     }
     finally { $Process.Dispose() }
+}
+
+function Stop-ImsChild {
+    param([hashtable]$Child)
+
+    try {
+        if ($null -ne $Child.Job) { $Child.Job.TerminateAndWait() }
+    }
+    finally {
+        if ($null -ne $Child.Job) { $Child.Job.Dispose() }
+        Stop-ImsProcess $Child.Process
+    }
 }
 
 function Assert-ImsNotStopping {
@@ -397,9 +436,10 @@ function Get-ImsComposeDefaults {
 }
 
 function Stop-ImsResources {
-    param([Collections.IDictionary]$State)
+    param([Collections.IDictionary]$State, [string[]]$ChildCleanupErrors = @())
 
     $cleanupErrors = [Collections.Generic.List[string]]::new()
+    $cleanupErrors.AddRange($ChildCleanupErrors)
     foreach ($identity in $State.Children) {
         try {
             $child = Find-ImsProcess $identity

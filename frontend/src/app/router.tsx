@@ -1,24 +1,101 @@
-import { Link, type RouteObject } from "react-router"
-import { AppShell } from "@/app/layouts/app-shell"
-import { SystemStatusPage } from "@/app/system-status-page"
-import { EmptyState } from "@/components/shared/states"
-import { Button } from "@/components/ui/button"
+import type { RouteObject } from "react-router"
+import { LoadingState } from "@/components/shared/states"
+import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
+import {
+  canPostReceipt, canReadStock, canReadStockDetail, canReadStockHistory, openingAccess, permissions as p,
+  receiptAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
+} from "@/lib/auth/permissions"
+
+const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
+const supplierForm = async () => ({ Component: (await import("@/features/suppliers/supplier-form")).SupplierFormPage })
+const optionForm = async () => ({ Component: (await import("@/features/catalogue/option-form")).OptionFormPage })
+const openingEditor = async () => ({ Component: (await import("@/features/opening/editor-page")).OpeningEditorPage })
 
 export const routes: RouteObject[] = [
   {
-    element: <AppShell />,
+    element: <SessionRoot />,
+    errorElement: <NavigationError />,
+    hydrateFallbackElement: <main className="p-6"><LoadingState label="Loading the application…" /></main>,
     children: [
-      { index: true, element: <SystemStatusPage /> },
-      {
-        path: "*",
-        element: (
-          <EmptyState title="Page unavailable" description="Check the address or return to system status.">
-            <Button asChild variant="outline">
-              <Link to="/">Return to system status</Link>
-            </Button>
-          </EmptyState>
-        ),
-      },
+      { index: true, element: <EntryRoute /> },
+      { element: <PublicAuthRoute />, children: [
+        { path: "login", lazy: async () => ({ Component: (await import("@/features/auth/login-page")).LoginPage }) },
+      ] },
+      { path: "app/change-password", element: <ProtectedRoute passwordChange />, children: [
+        { index: true, lazy: async () => ({ Component: (await import("@/features/auth/change-password-page")).ChangePasswordPage }) },
+      ] },
+      { path: "app", element: <ProtectedRoute />, children: [
+        {
+          lazy: async () => ({ Component: (await import("./layouts/app-shell")).AppShell }),
+          children: [
+            { index: true, lazy: async () => ({ Component: (await import("./workspace-page")).WorkspacePage }) },
+            { path: "account", lazy: async () => ({ Component: (await import("@/features/auth/account-page")).AccountPage }) },
+            { path: "materials", element: <PermissionRoute requirement={{ all: [p.materialsRead] }} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/materials/material-list")).MaterialListPage }) },
+              { element: <StandardMaterialRoute />, children: [
+                { path: "new", element: <PermissionRoute requirement={{ all: [p.materialsCreate] }} />, children: [
+                  { index: true, handle: "Add material", lazy: materialForm },
+                ] },
+                { path: ":id", handle: "Material details",
+                  lazy: async () => ({ Component: (await import("@/features/materials/material-detail")).MaterialDetailPage }) },
+                { path: ":id/edit", element: <PermissionRoute requirement={{ all: [p.materialsUpdate] }} />, children: [
+                  { index: true, handle: "Edit material", lazy: materialForm },
+                ] },
+              ] },
+            ] },
+            { path: "catalogue", element: <PermissionRoute requirement={{ all: [p.catalogueConfigure] }} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/catalogue/option-list")).OptionListPage }) },
+              { path: ":kind/new", handle: "Add record", lazy: optionForm },
+              { path: ":kind/:id", handle: "Record details",
+                lazy: async () => ({ Component: (await import("@/features/catalogue/option-detail")).OptionDetailPage }) },
+              { path: ":kind/:id/edit", handle: "Edit record", lazy: optionForm },
+            ] },
+            { path: "suppliers", element: <PermissionRoute requirement={{ all: [p.suppliersRead] }} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/suppliers/supplier-list")).SupplierListPage }) },
+              { path: "new", element: <PermissionRoute requirement={{ all: [...supplierDetails, p.suppliersCreate] }} />, children: [
+                { index: true, handle: "Add supplier", lazy: supplierForm },
+              ] },
+              { path: ":id", handle: "Supplier details",
+                lazy: async () => ({ Component: (await import("@/features/suppliers/supplier-detail")).SupplierDetailPage }) },
+              { path: ":id/edit", element: <PermissionRoute requirement={{ all: supplierDetails }} />, children: [
+                { index: true, handle: "Edit supplier", lazy: supplierForm },
+              ] },
+            ] },
+            { path: "inventory/balances", element: <PermissionRoute requirement={stockBalanceAccess} scope={canReadStock} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/stock/balances-page")).BalancesPage }) },
+              { path: ":materialId", element: <PermissionRoute requirement={stockBalanceAccess} scope={canReadStockDetail} />, children: [
+                { index: true, handle: "Balance details",
+                  lazy: async () => ({ Component: (await import("@/features/stock/balance-detail-page")).BalanceDetailPage }) },
+              ] },
+            ] },
+            { path: "inventory/receive", element: <PermissionRoute requirement={receiptAccess} scope={canPostReceipt} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/stock/receive-page")).ReceivePage }) },
+            ] },
+            { path: "inventory/movements", element: <PermissionRoute requirement={stockHistoryAccess} scope={canReadStockHistory} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/stock/movements-page")).MovementsPage }) },
+              { path: "postings/:postingId", handle: "Posting details",
+                lazy: async () => ({ Component: (await import("@/features/stock/history-detail-pages")).PostingDetailPage }) },
+              { path: ":movementId", handle: "Movement details",
+                lazy: async () => ({ Component: (await import("@/features/stock/history-detail-pages")).MovementDetailPage }) },
+            ] },
+            { path: "opening-stock", element: <PermissionRoute requirement={openingAccess} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/opening/batches-page")).BatchesPage }) },
+              { path: ":batchId", handle: "Opening batch",
+                lazy: async () => ({ Component: (await import("@/features/opening/batch-page")).OpeningBatchPage }) },
+              { element: <PermissionRoute requirement={{ all: [p.openingPrepare] }} />, children: [
+                { path: "new", handle: "New opening batch", lazy: openingEditor },
+                { path: ":batchId/edit", handle: "Edit opening draft", lazy: openingEditor },
+              ] },
+            ] },
+            ...(import.meta.env.DEV ? [
+              { path: "system-status", lazy: async () => ({ Component: (await import("./system-status-page")).SystemStatusPage }) },
+              { path: "design-system", lazy: async () => ({ Component: (await import("./design-system-page")).DesignSystemPage }) },
+            ] : []),
+            { path: "*", element: <AppRouteFallback /> },
+          ],
+        },
+      ] },
+      { path: "*", element: <PublicNotFound /> },
     ],
   },
 ]

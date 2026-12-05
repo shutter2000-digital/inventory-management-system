@@ -1,4 +1,4 @@
-#Requires -Version 7.0
+#Requires -Version 5.1
 $ErrorActionPreference = 'Stop'
 
 # The Windows controller attaches this worker to its job before opening the gate.
@@ -12,10 +12,7 @@ $info.CreateNoWindow = $true
 $info.RedirectStandardInput = $true
 $info.RedirectStandardOutput = $true
 $info.RedirectStandardError = $true
-if ($invocation.CommandLine) { $info.Arguments = $invocation.CommandLine }
-else {
-    foreach ($argument in $invocation.Arguments) { $info.ArgumentList.Add($argument) }
-}
+$info.Arguments = $invocation.Arguments
 
 $process = [Diagnostics.Process]::Start($info)
 try {
@@ -23,7 +20,7 @@ try {
     $output = $process.StandardOutput.BaseStream.CopyToAsync([Console]::OpenStandardOutput())
     $errors = $process.StandardError.BaseStream.CopyToAsync([Console]::OpenStandardError())
     $process.WaitForExit()
-    [Threading.Tasks.Task]::WaitAll(@($output, $errors))
+    [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output, $errors))
     exit $process.ExitCode
 }
 finally { $process.Dispose() }

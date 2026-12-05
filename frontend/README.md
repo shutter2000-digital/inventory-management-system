@@ -9,6 +9,8 @@ pnpm --dir frontend dev
 
 Open <http://localhost:5173>. Start the API using the [backend guide](../backend/README.md). Vite proxies application API requests and liveness to <http://localhost:5080>. Set `VITE_API_PROXY_TARGET` in the Vite terminal or `frontend/.env.local` if the API uses a different local port. The built SPA requests these paths on its current origin. The [infrastructure guide](../infra/README.md) covers the optional same-origin Compose configuration.
 
+Provision a synthetic staff administrator through the backend operator command. Open `/login`, use your assigned username, complete the first password change and sign in with your new password. Start local testing with `.\scripts\dev.ps1 -Mode Host -Database Local -Migrate`. [Bootstrap instructions](../backend/README.md#provision-the-first-administrator)
+
 The [PowerShell launcher](../infra/README.md#launcher-modes) can run both host processes with hot reload or serve the built SPA and API through Compose. Set `IMS_FRONTEND_PORT` and `IMS_API_PORT` for launcher-managed host ports. The launcher passes the proxy target to Vite and keeps database settings in backend or operator processes.
 
 ## Source layout
@@ -18,10 +20,77 @@ The [PowerShell launcher](../infra/README.md#launcher-modes) can run both host p
 | `src/app/` | Application router, providers and shell |
 | `src/components/ui/` | Committed shadcn/ui components |
 | `src/components/shared/` | Shared page and state components |
-| `src/lib/` | HTTP client and shared utilities |
-| `src/features/` | Folders reserved for subsequent feature work |
+| `src/components/inventory/` | Server-paged tables, filters, labelled fields, record pickers and operation feedback |
+| `src/lib/api/` | Shared same-origin fetch client and generated contracts |
+| `src/lib/auth/`, `src/lib/navigation/` | Session coordinator, permission predicates and route catalogue |
+| `src/features/auth/` | Staff sign-in, mandatory and voluntary password changes, and account summary |
+| `src/features/catalogue/` | Category and unit management, catalogue queries and shared record workflows |
+| `src/features/materials/`, `src/features/suppliers/` | Lists, detail views and forms |
+| `src/features/stock/` | Stock balances, code-only availability, receipt review and physical history |
+| `src/features/opening/` | Opening batches, draft editing, submission and independent decisions |
 
-Use the `@/` alias for imports from `src/`. See [ADR-008](../docs/adr/008-radix-shadcn-ui.md) for the registry choice and component conventions. The package manifest pins direct dependencies and the lockfile records the complete install.
+Use the `@/` alias for imports from `src/`. Use the committed Radix Lyra components and Mist tokens from preset `b7C9wSgHS`. The package manifest pins direct dependencies and the lockfile records the complete install. [Design-system guide](../docs/design/design-system.md) · [ADR-013](../docs/adr/013-staff-frontend.md)
+
+## API client
+
+`src/lib/api/generated/` contains the generated TypeScript types and Zod validators. The application provider owns one auth client and its CSRF lifecycle. Use `useAuthSession()` for session-aware UI and the shared API client for feature requests. Pass TanStack Query's `signal` to reads. The session coordinator checks the server after an uncertain credential outcome. [Contract workflow](../backend/README.md#maintain-the-http-contract)
+
+`ApiError` carries the HTTP status, stable code, structured problem and Retry-After information. Cancellation preserves the abort reason. Queries and mutations have automatic retries disabled. Catalogue views layer an RFC 3339 offset validator over the generated timestamp fields where the existing API emits offsets. The generated files and HTTP contract retain their existing definitions.
+
+Use synthetic fixtures isolated in tests for planned endpoints. Validate implemented fixtures with the generated schemas and replace provisional fixtures when the actual endpoint is generated.
+
+## Materials, categories, units and suppliers
+
+| Route | Access and actions |
+| --- | --- |
+| `/app/materials` | `materials.read`. Staff Viewer, Factory Manager or Management Approver receives the standard list when granted. Operational Viewer alone receives the active code, name and unit lookup. |
+| `/app/materials/:id`, `/app/materials/new`, `/app/materials/:id/edit` | Standard material access. Create, edit and archive require their respective `materials.*` action grants. |
+| `/app/catalogue`, `/app/catalogue/{categories,units}/{new,:id,:id/edit}` | `catalogue.configure`. The catalogue page has Categories and Units tabs. The same grant controls configuration writes. |
+| `/app/suppliers`, `/app/suppliers/:id` | `suppliers.read` for summaries. The contact and notes section also requires `suppliers.update`. |
+| `/app/suppliers/new`, `/app/suppliers/:id/edit` | `suppliers.read` and `suppliers.update`. Create and archive also require their respective action grants. |
+
+Use the route guards for direct links and action checks for controls. Effective grants govern combined roles. The default System Administrator receives only its configured grants. Record identity is the opaque UUID; stable codes remain available for search. Keep nullable contact fields and notes within the authorized projection. [Catalogue and supplier API](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
+
+`InventoryTable` renders controlled server paging and sorting, and `useListFilters` handles a 300 ms search debounce and safe list URL parameters. The visible search string stays in memory. Use React Hook Form, Zod, labelled shadcn fields and the generated input types. Report server field errors inline and retain the draft on a stale revision until the user reviews and reloads current values. Archive uses a reasoned confirmation and the expected record version. Historical units remain visible when editing and respect the established-opening restriction. Material quantities and thresholds use exact strings with the selected unit and material precision. Blank threshold means `null`, and zero is a deliberate configured value. Opening status comes from the API.
+
+### Business mutations and recovery
+
+Use `BusinessCommand` with the existing same-origin API client. Each deliberate action binds one UUID operation key to its serialized request. Keep that request in memory, bound to the verified identity and grants. The tab stores only the operation ID, action and actor ID as a recovery reminder. When a reply is uncertain, check the authorized GET `/api/v1/operations/{clientOperationId}`. A 404 leaves the result unknown. An explicit retry uses the exact request and key if the verified scope and original request are still available. After a reload, status lookup and manual review are available from the reminder. A confirmed commit refreshes affected queries and opens a current authorized record when possible. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
+
+## Add a feature page
+
+1. Add the reviewed DTOs and operation bindings. Decide the server and frontend capability requirements together.
+2. Register a lazy `/app/*` route under `ProtectedRoute` and wrap the feature route in `PermissionRoute`. Add the label, group, icon, permission and availability to `src/lib/navigation/registry.ts`.
+3. Compose with `PageHeader`, Cards, fields, table and status primitives from the design system. Keep feature-specific fields, state and queries under its feature directory.
+4. Start protected requests in the guarded feature after it receives a verified scope. React Router loaders can run before the guard renders. Use `protectedQueryKey(session.scope, "feature", ...filters)` for protected query and mutation keys. Pass the query's `signal` to reads, and supply `session.scope.signal` for operations that support cancellation. Keep sensitive caches in memory.
+5. Test direct navigation, empty and unavailable states, effective permission loss, keyboard access and reflow. Use server-approved DTO projections for restricted viewers.
+
+The entry point `/` resolves the session. `/login` is public, `/app/change-password` supports restricted and ordinary sessions, and `/app` and `/app/account` require a fully verified session. Vite development also provides authenticated `/app/system-status` and `/app/design-system`. The coordinator checks the session on entry, after sign-in, on focus at most once every 30 seconds, on cross-tab invalidation and on explicit refresh. [Session lifecycle](../docs/adr/013-staff-frontend.md)
+
+## Opening and stock screens
+
+| Route | Access |
+| --- | --- |
+| `/app/inventory/balances` | `stock.balance.read` and `materials.read`. The server’s standard scope sees the balance table. Operational Viewer scope sees active-code availability. |
+| `/app/inventory/balances/:materialId` | Standard balance scope. |
+| `/app/inventory/receive` | `stock.receipt.post`, standard balance scope, and standard movement scope. Linking a supplier also requires `suppliers.read`. Open it from balances or movement history. |
+| `/app/inventory/movements`, `/:movementId`, and `/postings/:postingId` under the same path | Standard scope with `stock.movements.read`. Receipt source details and supplier and delivery-reference filters require `suppliers.read`. |
+| `/app/opening-stock` and `/:batchId` | `opening.prepare` or `opening.approve`. |
+| `/app/opening-stock/new` and `/:batchId/edit` | `opening.prepare`. The persisted preparer owns draft edits and submission. A pending decision requires `opening.approve` and a different verified actor. |
+
+The application shell uses the full content width. Tables have named scroll areas. Receipt and opening forms use labelled lines that stack at narrow widths, plus a deliberate review and confirmation step for posting and opening decisions. Quantities remain exact strings. Pending opening displays unavailable balance quantities, approved zero displays zero, and low-stock status comes from the server. Historical views use authorized current labels and retain recorded unit identities, quantities and source references. [Design system](../docs/design/design-system.md) · [Stock reads](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
+
+Receipt selection uses active materials with approved opening and active suppliers. Required evidence uses `deliveryReference` and conditional `notes` for a supplier-less receipt. The review preserves each submitted line and repeated material. The server supplies the Colombo effective date. The committed result remains visible with posting and movement links and the original balance snapshot. Current balances and history refetch under the verified identity scope. [Receipt API](../docs/architecture/api-design.md#verified-receipts)
+
+Opening forms select active materials awaiting opening and use their base units and precision. Approvers review original quantities, evidence and revision together. When a draft changes elsewhere, the editor shows current server lines alongside the retained inputs and lets the preparer explicitly adopt the current revision. A posted all-zero batch displays verified establishment without a movement or posting link. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12)
+
+Stock and opening writes share the same session-bound operation store as the catalogue. The operation ID, actor ID and action persist as a tab reminder scoped to the original actor across account switches. The exact payload stays in memory for the current authenticated scope. For an uncertain outcome, check status and use the original key and payload if an identical retry is available. A 404 stays unresolved. A successful status check supplies authorized references to current records. The original committed snapshot comes from the original response or its authorized replay. Company validation of supplier-less evidence and restricted availability remains under IMS-001. [Operation recovery](../docs/architecture/api-design.md#41-idempotency-contract) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
+
+### IMS-018 verification handoff
+
+Use the disposable same-origin stack and synthetic role fixture in the browser verification guide. Run `pnpm --dir tests/e2e test:auth-ui` for the existing staff and catalogue suite and the opening-to-receipt scenarios. Review the desktop, tablet and mobile evidence under `tests/e2e/test-results/ims-017-visual/` or the CI artifact with the same name. [Browser setup](../.github/workflows/README.md)
+
+The [Gate 1 runbook](../docs/testing/gate-1.md) follows the same synthetic materials from catalogue creation through independent opening, verified receipt, restricted lookup and PostgreSQL evidence. The browser suite also exercises a stale draft, rejection, an all-zero batch and recovery after a committed response is interrupted.
 
 ## Verification
 
@@ -32,4 +101,4 @@ pnpm --dir frontend test
 pnpm --dir frontend build
 ```
 
-Vitest exercises the shell, providers and API error handling. If liveness is unavailable in the app, check that the API is listening on port 5080 and that ports 5080 and 5173 are free before starting the two development servers. If PowerShell blocks the pnpm script shim, run `pnpm.cmd` in the same commands.
+Vitest covers credentials, route guards, identity-scoped caches, catalogue projections, exact quantities, and mutation recovery. The disposable same-origin Playwright run exercises the real API and database with synthetic accounts and records. Open `tests/e2e/test-results/ims-013-visual/` locally or download the `ims-013-visual-review` artifact from the browser CI job. If session verification is unavailable, check that Vite can reach the API on the configured proxy target. If PowerShell blocks the pnpm script shim, run `pnpm.cmd`. [Playwright and screenshot instructions](../.github/workflows/README.md)

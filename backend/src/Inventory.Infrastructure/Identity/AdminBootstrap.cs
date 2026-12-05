@@ -24,8 +24,7 @@ public sealed class AdminBootstrap(InventoryDbContext context, UserManager<Inven
         await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, cancellationToken);
 
         // Serialize initial administrator provisioning for this database until commit or rollback.
-        await context.Database.ExecuteSqlRawAsync(
-            "SELECT pg_advisory_xact_lock(732001, 6)", cancellationToken);
+        await SecurityCoordination.LockAsync(context, cancellationToken);
 
         var normalizedUsername = users.NormalizeName(username);
         var existingUserId = await context.Users

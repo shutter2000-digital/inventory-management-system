@@ -129,6 +129,8 @@ The Factory Manager and Management Approver may activate, allocate, issue and cl
 
 Archiving is not deletion. Preserve historic material, supplier, job and user references. Neither business role may reinterpret historic units or override precision rules. Operational Viewers receive only the approved stock lookup fields; hide internal identifiers where unnecessary, supplier contacts, job/customer detail, movement actor details, audit events and export actions. Use restricted API response models, not client-side concealment. Staff Viewers receive standard business read access, not unrestricted security/audit data. Confirm both viewer scopes with management.
 
+For IMS-012, `suppliers.read` grants the supplier summary, including permitted archived records. Effective `suppliers.read` and `suppliers.update` together allow contact name, phone, email and notes in the server projection. Staff Viewer receives the summary while RP-D04 awaits company confirmation. Mutations, replay and recovery also verify current detail scope. [Supplier catalogue ADR](../adr/017-supplier-catalogue-scope.md)
+
 ### 5.4 Account administration and privilege changes
 
 - Require explicit company authorization for granting operational or approval roles. Record the authorization reference, granting administrator and before/after role set. This business authorization is distinct from the technical administrator's execution of the change.
@@ -213,15 +215,15 @@ Test every permission key for at least one granted and one denied role, plus rel
 
 Before production, create an approved user-to-role register (outside the public repository), verify each role using synthetic UAT accounts, confirm recovery and at least one independent approval path, and remove temporary developer/test accounts. Provide a handover guide for onboarding, deactivation, role changes and escalation. Any change from the provisional matrix must be reviewed in the SRS and business rules, with related tests updated. Production use remains blocked until the company approves the permission matrix and account ownership.
 
-## 10. Implementation handoff
+## 10. Implementation notes and handoff
 
-- Domain/application layer: central permission keys, protected command/query handlers, resource-state checks and separation-of-duties controls.
-- Infrastructure: persistent accounts, role grants, authorization version/session invalidation, audit records and database transaction support. Choose ASP.NET Core Identity or another approved authentication implementation in the architecture ADR; do not lock the schema here.
-- API: explicit policy mapping for every protected operation; restricted read models and consistent error contracts.
-- Frontend: capability-driven navigation, route guards and action controls; no trust in client-side checks for security.
-- Testing: seed synthetic roles, add RBAC-T cases and test real database state for denied/approved commands.
+- IMS-008 seeds the 41 keys and five role bundles above. The backend checks the catalogue against this section and verifies PostgreSQL seeds. Account state and effective grants come from the current server-side session.
+- Use the shared permission policies, application authorization and transaction revalidation in later command and query handlers. Use `IndependentApproval` with the persisted requester or preparer. Use the database coordinator for account privilege changes.
+- The Operational Viewer lookup scope permits only active material lookup. Use an allowlisted projection for code, name, unit and availability. Wider projections and their fields remain subject to RP-D04 and API-D04.
+- IMS-009 owns typed client integration. IMS-010 uses the current session to display scoped navigation. Server-side authorization remains authoritative.
+- IMS-008 tests the guard behavior in RBAC-T05/06/09/10/11/18/19/20 using synthetic requests. Actual stock posting, stale count conflicts and repeated approval integrity under RBAC-T06/07/08 belong to the feature workflows.
 
-Next: create `use-cases.md` covering normal and exceptional workflows, then derive the system architecture, domain model, ERD and API contract. Keep permissions in this document authoritative and reference them from use cases and API operations rather than maintaining duplicate matrices.
+The permissions in this document remain proposed until company validation. See the [authorization ADR](../adr/011-authorization-foundation.md) and [backend integration guide](../../backend/README.md#protect-application-operations).
 
 ## Revision history
 

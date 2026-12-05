@@ -1,0 +1,341 @@
+using Inventory.Application.Stock;
+using Inventory.Application.Authorization;
+using Inventory.Application.Opening;
+using Inventory.Application.Transactions;
+using Inventory.Domain.Catalogue;
+using Inventory.Domain.Opening;
+using Inventory.Domain.Stock;
+using Inventory.Infrastructure.Opening;
+using Inventory.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Inventory.Infrastructure.Stock;
+
+internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlStockLocks locks) : IStockWriter
+{
+    private static readonly BusinessFailure Unsupported =
+        new(409, "stock.workflowUnavailable", "The requested stock workflow has no registered persistence.");
+    private LockedResources? locked;
+    private bool staged;
+
+    public async Task<StockLockResult> LockAsync(StockLockPlan plan, CancellationToken ct)
+    {
+        var transactionId = TransactionId();
+        if (locked?.TransactionId == transactionId)
+        {
+            throw new InvalidOperationException("Declare the complete affected set in one lock call per transaction attempt.");
+        }
+
+        // Job-backed commands will add the job lock phase here before taking any position locks.
+        if (plan.JobIds.Length != 0)
+        {
+            return new StockLockResult([], Unsupported);
+        }
+
+        var ids = plan.MaterialIds.ToArray();
+        if (ids.Length == 0 || ids.Contains(Guid.Empty))
+        {
+            return new StockLockResult([], BusinessFailure.Invalid("materials", "Supply the complete nonempty material set."));
+        }
+
+        var positions = await locks.PositionsAsync(ids, ct);
+        var materials = await locks.MaterialsAsync(ids, ct);
+        if (positions.Length != ids.Length || materials.Length != ids.Length)
+        {
+            return new StockLockResult([], BusinessFailure.NotFound);
+        }
+
+        var entries = materials.Join(positions, material => material.Id, position => position.MaterialId,
+            (material, position) => new LockedRow(material, position)).ToDictionary(entry => entry.Material.Id);
+        locked = new LockedResources(transactionId, plan, entries);
+        staged = false;
+        return new StockLockResult(ids.Select(id => entries[id].Snapshot()).ToArray());
+    }
+
+    public async Task<ReceiptStockLockResult> LockReceiptAsync(StockLockPlan plan, CancellationToken ct)
+    {
+        var result = await LockAsync(plan, ct);
+        if (result.Failure is { } failure)
+            return new ReceiptStockLockResult([], failure);
+        if (result.Positions.Any(position => !position.Active))
+            return new ReceiptStockLockResult([], new BusinessFailure(409, "stock.materialInactive", "A receipt material is archived.", "lines"));
+
+        var materials = locked!.Rows.Values.Select(row => row.Material).ToArray();
+        var categories = (await locks.CategoriesAsync(materials.Select(row => row.CategoryId).Distinct().ToArray(), ct))
+            .ToDictionary(row => row.Id);
+        var units = (await locks.UnitsAsync(materials.Select(row => row.BaseUnitId).Distinct().ToArray(), ct))
+            .ToDictionary(row => row.Id);
+        var ids = plan.MaterialIds.ToArray();
+        var established = (await db.OpeningEstablishments.Where(row => ids.Contains(row.MaterialId))
+            .Select(row => row.MaterialId).ToArrayAsync(ct)).ToHashSet();
+
+        List<LockedReceiptPosition> positions = [];
+        foreach (var position in result.Positions)
+        {
+            var material = locked.Rows[position.MaterialId].Material;
+            if (!categories.TryGetValue(material.CategoryId, out var category) || !category.IsActive ||
+                !units.TryGetValue(material.BaseUnitId, out var unit) || !unit.IsActive || position.Precision > unit.MaxDecimalPlaces)
+                return new ReceiptStockLockResult([], BusinessFailure.Invalid("lines", "Use materials with current active categories, units and precision."));
+
+            var labels = new StockBalanceLabels(material.Id, material.Code, material.Name, category.Name, unit.Symbol,
+                position.Precision, position.Active, material.LowStockThreshold);
+            positions.Add(new LockedReceiptPosition(position, labels, established.Contains(material.Id)));
+        }
+        return new ReceiptStockLockResult(positions);
+    }
+
+    public StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft)
+    {
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
+        {
+            throw new InvalidOperationException("A posting requires one complete stock lock set in the active transaction.");
+        }
+
+        var today = StockBusinessDate.At(transaction.RecordedAt);
+        var issue = ValidateDraft(draft, today, out var kind);
+        if (issue is not null)
+        {
+            return new StockStageResult(Failure: issue);
+        }
+
+        var permission = draft.Kind switch
+        {
+            PhysicalPostingKind.Receipt => PermissionKeys.StockReceiptPost,
+            PhysicalPostingKind.Issue => PermissionKeys.StockIssuePost,
+            PhysicalPostingKind.InStockWaste => PermissionKeys.StockWastePost,
+            _ => string.Empty
+        };
+        var decision = StaffAuthorization.Check(transaction.Actor, [permission]);
+        if (decision != AccessDecision.Allowed)
+        {
+            return new StockStageResult(Failure: BusinessFailure.Denied(decision));
+        }
+
+        var requested = new StockLockPlan(draft.Lines.Select(line => line.MaterialId));
+        if (!resources.Plan.Matches(requested))
+        {
+            return new StockStageResult(RecomputeResources: true);
+        }
+
+        var transitions = new Dictionary<Guid, StockTransition>();
+        foreach (var group in draft.Lines.GroupBy(line => line.MaterialId))
+        {
+            var row = resources.Rows[group.Key];
+            if (!row.Material.IsActive)
+            {
+                return new StockStageResult(Failure: new BusinessFailure(409, "stock.materialInactive", "The material is archived."));
+            }
+            if (group.Any(line => line.BaseUnitId != row.Material.BaseUnitId))
+            {
+                return new StockStageResult(Failure: BusinessFailure.Invalid("lines", "Use each material's current base unit."));
+            }
+
+            var effects = group.Select(line => new StockEffect(line.QuantityDelta, 0)).ToArray();
+            var result = row.Position.State.Plan(effects, row.Material.AllowedDecimalPlaces, out var transition);
+            if (result != StockFailure.None)
+            {
+                return new StockStageResult(Failure: MapFailure(result));
+            }
+            transitions.Add(group.Key, transition!);
+        }
+
+        var posting = new StockPosting
+        {
+            Id = Guid.NewGuid(),
+            ActorId = transaction.Actor.UserId,
+            OperationReceiptId = transaction.ReceiptId,
+            Kind = kind!,
+            EffectiveDate = draft.EffectiveDate ?? today,
+            RecordedAt = transaction.RecordedAt,
+            SupplierId = draft.SupplierId,
+            DeliveryReference = Optional(draft.DeliveryReference),
+            Reason = Optional(draft.Reason)
+        };
+
+        var movements = draft.Lines.Select((line, index) => new StockMovement
+        {
+            Id = Guid.NewGuid(),
+            PostingId = posting.Id,
+            LineNumber = index + 1,
+            MaterialId = line.MaterialId,
+            BaseUnitId = line.BaseUnitId,
+            QuantityDelta = line.QuantityDelta,
+            Kind = posting.Kind,
+            NonJobPurpose = Optional(line.NonJobPurpose),
+            PositionPhysicalVersion = transitions[line.MaterialId].After.PhysicalVersion
+        }).ToArray();
+
+        foreach (var (id, transition) in transitions)
+        {
+            resources.Rows[id].Position.ApplyPhysical(transition, transaction.RecordedAt);
+        }
+        db.StockPostings.Add(posting);
+        db.StockMovements.AddRange(movements);
+        staged = true;
+
+        return new StockStageResult(new StagedPosting(posting.Id, posting.EffectiveDate, movements.Select(row => row.Id).ToArray(),
+            resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
+    }
+
+    public OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines)
+    {
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
+        {
+            throw new InvalidOperationException("An opening requires one complete stock lock set in the active transaction.");
+        }
+        if (approved.Status != OpeningStatus.Posted || approved.DecisionOperationId != transaction.ReceiptId
+            || approved.DecidedBy != transaction.Actor.UserId || approved.DecidedAt != transaction.RecordedAt
+            || string.IsNullOrWhiteSpace(approved.SignOffReference) || lines.Count == 0
+            || lines.Any(line => line.BatchId != approved.Id)
+            || !resources.Plan.Matches(new StockLockPlan(lines.Select(line => line.MaterialId))))
+        {
+            throw new InvalidOperationException("An opening requires its approved batch and exactly its locked materials.");
+        }
+
+        var access = IndependentApproval.Check(transaction.Actor, ApprovalKind.Opening, approved.PreparedBy);
+        if (access != AccessDecision.Allowed) return new OpeningStageResult(Failure: BusinessFailure.Denied(access));
+        var transitions = new Dictionary<Guid, StockTransition>();
+        foreach (var line in lines)
+        {
+            var row = resources.Rows[line.MaterialId];
+            if (!row.Material.IsActive || row.Material.BaseUnitId != line.BaseUnitId)
+                return new OpeningStageResult(Failure: BusinessFailure.Invalid("lines", "Use active materials and their current base units."));
+            var failure = row.Position.State.PlanOpening(line.Quantity, row.Material.AllowedDecimalPlaces, out var transition);
+            if (failure != StockFailure.None)
+            {
+                return new OpeningStageResult(Failure: failure == StockFailure.OpeningAlreadyEstablished
+                    ? OpeningCommands.AlreadyEstablished : MapFailure(failure));
+            }
+            if (!transitions.TryAdd(line.MaterialId, transition!))
+                return new OpeningStageResult(Failure: BusinessFailure.Invalid("lines", "Use each material only once per opening batch."));
+        }
+
+        var effectiveDate = StockBusinessDate.At(transaction.RecordedAt);
+        var postingId = lines.Any(line => line.Quantity > 0) ? Guid.NewGuid() : (Guid?)null;
+        if (postingId is Guid id)
+        {
+            db.StockPostings.Add(new StockPosting
+            {
+                Id = id,
+                OperationReceiptId = transaction.ReceiptId,
+                ActorId = transaction.Actor.UserId,
+                Kind = "opening",
+                EffectiveDate = effectiveDate,
+                RecordedAt = transaction.RecordedAt,
+                Reason = approved.DecisionReason,
+                OpeningBatchId = approved.Id
+            });
+        }
+
+        List<OpeningMovement> movements = [];
+        foreach (var line in lines)
+        {
+            var transition = transitions[line.MaterialId];
+            var movementId = line.Quantity > 0 ? Guid.NewGuid() : (Guid?)null;
+            if (movementId is Guid movement)
+            {
+                db.StockMovements.Add(new StockMovement
+                {
+                    Id = movement,
+                    PostingId = postingId!.Value,
+                    LineNumber = line.LineNumber,
+                    MaterialId = line.MaterialId,
+                    BaseUnitId = line.BaseUnitId,
+                    Kind = "opening",
+                    QuantityDelta = line.Quantity,
+                    PositionPhysicalVersion = transition.After.PhysicalVersion,
+                    OpeningLineId = line.Id
+                });
+                movements.Add(new OpeningMovement(line.Id, movement));
+            }
+
+            db.OpeningEstablishments.Add(new OpeningEstablishment
+            {
+                MaterialId = line.MaterialId,
+                OpeningLineId = line.Id,
+                OperationReceiptId = transaction.ReceiptId,
+                OpeningMovementId = movementId,
+                EstablishedAt = transaction.RecordedAt
+            });
+            resources.Rows[line.MaterialId].Position.ApplyOpening(transition, transaction.RecordedAt);
+        }
+        staged = true;
+        return new OpeningStageResult(new StagedOpening(postingId, effectiveDate, movements,
+            resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
+    }
+
+    private static BusinessFailure? ValidateDraft(PhysicalPostingDraft draft, DateOnly today, out string? kind)
+    {
+        kind = draft.Kind switch
+        {
+            PhysicalPostingKind.Receipt => "receipt",
+            PhysicalPostingKind.Issue => "issue",
+            PhysicalPostingKind.InStockWaste => "in_stock_waste",
+            _ => null
+        };
+
+        if (kind is null)
+        {
+            return Unsupported;
+        }
+        if (draft.EffectiveDate is { } requested && requested != today)
+        {
+            return BusinessFailure.Invalid("effectiveDate", "Use the current Colombo business date.");
+        }
+        var isReceipt = draft.Kind == PhysicalPostingKind.Receipt;
+        if (!CatalogueText.ValidText(draft.Reason, CatalogueText.NotesLength) ||
+            !CatalogueText.ValidText(draft.DeliveryReference, ReceiptCommands.ReferenceLength) ||
+            (!isReceipt && (draft.SupplierId is not null || Optional(draft.DeliveryReference) is not null)))
+        {
+            return BusinessFailure.Invalid("reference", "Use a supported delivery reference or reason.");
+        }
+        if (isReceipt && (draft.SupplierId == Guid.Empty || Optional(draft.DeliveryReference) is null))
+        {
+            return BusinessFailure.Invalid("deliveryReference", "Supply a delivery reference and a valid supplier when applicable.");
+        }
+        if ((draft.Kind == PhysicalPostingKind.InStockWaste || (isReceipt && draft.SupplierId is null)) &&
+            Optional(draft.Reason) is null)
+        {
+            return BusinessFailure.Invalid("reason", "Supply the stock waste reason or the reason for a receipt without a supplier.");
+        }
+        if (draft.Lines.Count == 0)
+        {
+            return BusinessFailure.Invalid("lines", "Supply at least one physical movement.");
+        }
+
+        var isIssue = draft.Kind == PhysicalPostingKind.Issue;
+        foreach (var line in draft.Lines)
+        {
+            if ((isReceipt ? line.QuantityDelta <= 0 : line.QuantityDelta >= 0)
+                || !CatalogueText.ValidText(line.NonJobPurpose, 1000)
+                || isIssue != (Optional(line.NonJobPurpose) is not null))
+            {
+                return BusinessFailure.Invalid("lines", "Supply movement signs and source details for the posting kind.");
+            }
+        }
+
+        return null;
+    }
+
+    private static BusinessFailure MapFailure(StockFailure failure) => failure switch
+    {
+        StockFailure.PendingOpening => new(409, "stock.openingRequired", "Establish opening before posting."),
+        StockFailure.InsufficientStock => new(409, "stock.insufficientAvailable", "The combined change exceeds available stock."),
+        StockFailure.InvalidPrecision => BusinessFailure.Invalid("lines", "Use the approved material precision.", "quantity.precision"),
+        StockFailure.InvalidQuantity => BusinessFailure.Invalid("lines", "Use exact quantities within the supported range.", "quantity.invalid"),
+        _ => BusinessFailure.Unavailable
+    };
+
+    private Guid TransactionId() => db.Database.CurrentTransaction?.TransactionId ??
+        throw new InvalidOperationException("Stock operations require the active business transaction.");
+
+    private static string? Optional(string? value) => string.IsNullOrWhiteSpace(value) ? null : value.Trim();
+
+    private sealed record LockedResources(Guid TransactionId, StockLockPlan Plan, IReadOnlyDictionary<Guid, LockedRow> Rows);
+
+    private sealed record LockedRow(Material Material, StockPosition Position)
+    {
+        public LockedStockPosition Snapshot() =>
+            new(Material.Id, Material.BaseUnitId, Material.AllowedDecimalPlaces, Material.IsActive, Position.State);
+    }
+}

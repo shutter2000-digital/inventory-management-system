@@ -1,0 +1,98 @@
+import type { SessionDto } from "@/lib/api/generated/types.gen"
+import { zSessionDto } from "@/lib/api/generated/zod.gen"
+
+export type Permission = SessionDto["permissions"][number]
+type Role = SessionDto["roles"][number]
+
+export const permissions = {
+  reportsRead: "reports.read",
+  materialsRead: "materials.read",
+  materialsCreate: "materials.create",
+  materialsUpdate: "materials.update",
+  materialsArchive: "materials.archive",
+  catalogueConfigure: "catalogue.configure",
+  suppliersRead: "suppliers.read",
+  suppliersCreate: "suppliers.create",
+  suppliersUpdate: "suppliers.update",
+  suppliersArchive: "suppliers.archive",
+  stockBalanceRead: "stock.balance.read",
+  stockMovementsRead: "stock.movements.read",
+  stockReceiptPost: "stock.receipt.post",
+  jobsRead: "jobs.read",
+  countsRead: "counts.read",
+  adjustmentsRead: "adjustments.read",
+  openingPrepare: "opening.prepare",
+  openingApprove: "opening.approve",
+  businessAuditRead: "audit.business.read",
+  usersRead: "users.read",
+  securityAuditRead: "audit.security.read",
+} as const satisfies Record<string, Permission>
+
+const knownPermissions = new Set<string>(zSessionDto.shape.permissions.element.options)
+
+export const roleLabels: Record<Role, string> = {
+  MANAGEMENT_APPROVER: "Management Approver",
+  FACTORY_MANAGER: "Factory Manager",
+  STAFF_VIEWER: "Staff Viewer",
+  OPERATIONAL_VIEWER: "Operational Viewer",
+  SYSTEM_ADMIN: "System Administrator",
+}
+
+export type PermissionRequirement =
+  | { all: readonly [Permission, ...Permission[]]; any?: never }
+  | { any: readonly [Permission, ...Permission[]]; all?: never }
+
+export function hasPermission(account: SessionDto, permission: string) {
+  return !account.mustChangePassword && knownPermissions.has(permission)
+    && account.permissions.some((grant) => grant === permission)
+}
+
+export function hasAllPermissions(account: SessionDto, required: readonly string[]) {
+  return required.length > 0 && required.every((permission) => hasPermission(account, permission))
+}
+
+export function hasAnyPermission(account: SessionDto, required: readonly string[]) {
+  return required.some((permission) => hasPermission(account, permission))
+}
+
+export function meetsRequirement(account: SessionDto, requirement: PermissionRequirement) {
+  return requirement.all ? hasAllPermissions(account, requirement.all) : hasAnyPermission(account, requirement.any)
+}
+
+export function hasOperationalLookupScope(account: SessionDto) {
+  return hasPermission(account, permissions.materialsRead)
+    && account.roles.includes("OPERATIONAL_VIEWER")
+    && !hasStandardMaterialScope(account)
+}
+
+export function hasStandardMaterialScope(account: SessionDto) {
+  return hasPermission(account, permissions.materialsRead) && hasStandardInventoryRole(account)
+}
+
+function hasStandardInventoryRole(account: SessionDto) {
+  return account.roles.some((role) => role === "MANAGEMENT_APPROVER" || role === "FACTORY_MANAGER" || role === "STAFF_VIEWER")
+}
+
+export const stockBalanceAccess = { all: [permissions.stockBalanceRead, permissions.materialsRead] } as const
+export const stockHistoryAccess = { all: [permissions.stockMovementsRead] } as const
+export const receiptAccess = { all: [permissions.stockReceiptPost, ...stockBalanceAccess.all, permissions.stockMovementsRead] } as const
+export const openingAccess = { any: [permissions.openingPrepare, permissions.openingApprove] } as const
+
+export function canReadStock(account: SessionDto) {
+  return meetsRequirement(account, stockBalanceAccess)
+    && (hasStandardInventoryRole(account) || account.roles.includes("OPERATIONAL_VIEWER"))
+}
+
+export function canReadStockDetail(account: SessionDto) {
+  return meetsRequirement(account, stockBalanceAccess) && hasStandardInventoryRole(account)
+}
+
+export function canReadStockHistory(account: SessionDto) {
+  return meetsRequirement(account, stockHistoryAccess) && hasStandardInventoryRole(account)
+}
+
+export function canPostReceipt(account: SessionDto) {
+  return meetsRequirement(account, receiptAccess) && hasStandardInventoryRole(account)
+}
+
+export const supplierDetails = [permissions.suppliersRead, permissions.suppliersUpdate] as const

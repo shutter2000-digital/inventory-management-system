@@ -44,7 +44,7 @@ Remove-Item Env:ConnectionStrings__InventoryMigrations
 dotnet run --project backend/src/Inventory.Api
 ```
 
-The API launch profile uses <http://localhost:5080>. `/health/live` reports process health and `/health/ready` checks applied migrations and runtime read access to the Identity tables. Use `/openapi/v1.json` in Development. Migrations and administrator provisioning are explicit operator commands.
+The API launch profile uses <http://localhost:5080>. `/health/live` reports process health. `/health/ready` checks applied migrations and required runtime privileges for identity, catalogue and transaction receipts. Use `/openapi/v1.json` in Development. Migrations and administrator provisioning are explicit operator commands.
 
 For either database, use `ConnectionStrings__InventoryRuntime` or `DATABASE_URL` for the runtime role. Use `ConnectionStrings__InventoryMigrations` or `DATABASE_MIGRATION_URL` for the migrator. A populated canonical setting takes precedence over the matching alias. Blank settings are absent, and an invalid canonical value fails with a sanitized diagnostic. EF design-time tools read these settings from the environment. The migration command requires its own connection. See the [connection and TLS rules](../infra/README.md#connection-settings).
 
@@ -66,7 +66,161 @@ try {
 
 Identity requires at least 12 characters with upper- and lower-case letters, a digit, and a nonalphanumeric character. The command provisions one active account with only `SYSTEM_ADMIN`. It marks the account for mandatory password change and records its UUID and UTC provisioning time. A repeat for the same normalized username succeeds without changing the account. An existing username without a bootstrap record, another administrator grant, or a competing username causes refusal. Bootstrap accepts configuration through the operator environment and takes only the command flag. Keep operator passwords out of `.env` and command-line arguments.
 
-IMS-007 will consume the active-account check and `must_change_password` flag for sign-in and the restricted password-change flow. IMS-008 owns effective permission mapping. Review the [identity decision](../docs/adr/004-identity-persistence.md).
+On first sign-in, obtain a CSRF token, submit the temporary credentials, obtain a new CSRF token, and change the password. Sign in again with the new password. The temporary session can only load its own summary, get a CSRF token, change its password, or sign out. [Identity decision](../docs/adr/004-identity-persistence.md)
+
+## Staff authentication
+
+Use the same origin and a client cookie jar. Response DTOs, status codes and CSRF transitions are defined in the [API contract](../docs/architecture/api-design.md#3-authentication-and-authorization). Keep request tokens in memory and send `X-CSRF-Token` on login, logout and password change. Fetch a fresh token after each successful identity transition. If a credential request has an uncertain outcome, check the current session before deciding whether to try again.
+
+Configuration uses the `Authentication` section. Environment variables use the prefix `Authentication__`. Defaults are engineering settings for review.
+
+| Setting | Default or purpose |
+| --- | --- |
+| `IdleTimeout` | `00:30:00` |
+| `AbsoluteLifetime` | `12:00:00` |
+| `LastSeenInterval` | `00:01:00`, less than idle timeout |
+| `LockoutDuration` | `00:15:00` |
+| `MaxFailedAccessAttempts` | `5` |
+| `SignInWindow` | `00:01:00` |
+| `IpSignInLimit` | `60` per window |
+| `AccountSignInLimit` | `15` per normalized username per window |
+| `TrustedProxyAddress` | Optional address of one explicitly trusted forwarding proxy |
+| `DataProtectionKeyPath` | Absolute private directory. Local profiles default to the service user's application-data directory. |
+| `DataProtectionCertificatePath` | Production RSA PFX file with private key, provisioned outside the repository |
+| `DataProtectionCertificatePassword` | PFX secret supplied through protected deployment configuration if required |
+
+Production requires HTTPS and the protected key configuration at startup. Restrict key directory and certificate access to the API service identity. Configure a trusted proxy only if it overwrites incoming forwarded values and the API is reachable solely through the approved deployment path. Leave `ASPNETCORE_FORWARDEDHEADERS_ENABLED` disabled. Rate limits are bounded in-process partitions. Windows and Linux developers use the same limit rules, while a shared proxy without trusted forwarding shares the IP budget. For scaled deployments, review a shared edge limit and key storage with the company owner.
+
+The session summary contains the sorted, distinct union of current predefined role grants. A mandatory-password-change session reports an empty permission collection. The generated contract describes these fields, and the shared client validates the response. Login and password change use strict request DTOs. IMS-010 owns the login page and protected navigation. Recovery completion follows a reviewed IMS-032 token contract. [Session and key policy](../docs/adr/010-staff-authentication.md)
+
+## Maintain the HTTP contract
+
+1. Define explicit request and response DTOs. Use `DecimalString`, `RevisionString`, `TransportDates` and `ListQuery` where applicable. Enable unknown-field rejection on writable DTOs.
+2. Map the authorized operation under its `/api/v1` capability group. Add a distinct `WithName`, a feature tag, request and success metadata, and `ProducesApiProblems` for its failures.
+3. Declare permissions with the shared policy helpers. OpenAPI derives cookie and CSRF requirements from the registration and HTTP method. Attach `IdempotentOperationContract` after the endpoint enforces the IMS-014 kernel.
+4. Test the DTO, authorization, failures and response shape in the HTTP fixture.
+5. Run the generator. It updates both OpenAPI and the TypeScript types and validators.
+6. Bind the generated operation through the shared frontend transport. Run the contract check and commit the backend change and both artifacts together.
+
+`GetStaffSession` illustrates this pattern. Its existing GET route names the self-service policy, records the password-change allowance, returns `SessionDto` and declares Problem Details responses. The generated client binding validates the result of `getCurrentSession()` before returning it.
+
+```sh
+pnpm --dir frontend install --frozen-lockfile
+node frontend/scripts/generate-api.mjs
+node frontend/scripts/generate-api.mjs --check
+```
+
+On Windows, `.\scripts\generate-api.ps1` and `.\scripts\generate-api.ps1 -Check` wrap these commands. Both commands export through the in-memory ASP.NET Core host. CI passes `--no-build` after its locked Release build. [Generated OpenAPI](../docs/architecture/openapi.json) · [ADR-012](../docs/adr/012-api-contract-generation.md)
+
+## Protect application operations
+
+Declare every business route's permission requirements. The default and fallback policies deny a matched endpoint without a permission declaration. Use `RequirePermissions` for AND, `RequireAnyPermission` for explicit alternatives or `PermissionPolicies.For` for a named policy. Unsafe requests to registered endpoints require the antiforgery header after authorization and before body binding.
+
+A material lookup route uses the same permission constant as its application query.
+
+```csharp
+materials.MapGet("/lookup", LookupMaterialAsync)
+    .RequirePermissions(PermissionKeys.MaterialsRead);
+```
+
+In the query handler, inspect the current actor from injected `StaffAuthorization`. Use the read scope to filter both search and direct lookup. Project the restricted DTO from the filtered query.
+
+```csharp
+var decision = authorization.RequireAll(PermissionKeys.MaterialsRead);
+if (decision != AccessDecision.Allowed)
+{
+    return AuthorizationProblems.Denied(decision);
+}
+var scope = InventoryReadVisibility.Materials(authorization.Actor);
+return await ReadMaterialProjectionAsync(code, scope, cancellationToken);
+```
+
+Catalogue writes use `IBusinessOperations` to start the READ COMMITTED transaction, revalidate the actor and response scope, and claim the operation key. Commands lock the affected rows and validate domain invariants before committing the outcome, audit and write together. Use `IndependentApproval.Check` with the persisted requester or preparer when adding approval workflows. Use `IAuthorizationDenialAudit` for meaningful application denials after rolling back the mutation. An undisclosed resource maps to `resource.notFound`.
+
+`AccountSecurityChanges.ApplyAsync` provides the transaction for changes to roles and active status. It coordinates with bootstrap, locks actor and target in UUID order, revalidates authority, checks self-change and last-admin rules, increments authorization version and revokes sessions with the security audit record. IMS-032 owns the administrative API, optimistic version and operation receipt contracts, and the trusted `IBusinessRoleGrantApprovalSource`. An evidence reference from a request only identifies a record for that provider to verify. Until a trusted provider is configured, business-role grants fail closed.
+
+See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for concurrency and operating decisions and the [canonical permission matrix](../docs/requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) for the proposed grants.
+
+## Verify the catalogue with synthetic data
+
+Run the catalogue integration tests from the repository root with Docker in Linux container mode. The fixture creates disposable PostgreSQL, synthetic staff, categories, units and materials for each scenario. It exercises the HTTP API with the runtime role and checks persisted effects using the disposable migrator.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~CatalogueTests|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For interactive API work, use a dedicated local database and a synthetic Factory Manager or Management Approver fixture. The bootstrap administrator starts with System Administrator permissions and cannot create catalogue records. Obtain a CSRF token, sign in, then renew the token. Create a category and a unit, then use their response IDs when creating a material. Supply a fresh UUID `Idempotency-Key` for each deliberate write, the current CSRF token, and the resource's string revision for updates and archives. Retry an uncertain result with the original key and unchanged payload. A material still requires approved opening before it can represent available stock. [Catalogue HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Catalogue transactions ADR](../docs/adr/014-catalogue-transactions.md)
+
+## Verify suppliers with synthetic data
+
+Run the supplier and migration tests from the repository root with Docker in Linux container mode. They create disposable PostgreSQL databases and synthetic staff accounts.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~Supplier|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For an interactive check, apply the migrations to a dedicated local database. Use a synthetic Factory Manager or Management Approver to create a supplier, update it with its current string revision, and archive it with a reason. Use separate operation keys for those actions. Read the result as Staff Viewer to verify the restricted fields. Recover an uncertain operation through `GET /api/v1/operations/{clientOperationId}` using the original actor or retry the unchanged request with the original key. Keep archived suppliers available in historical reads.
+
+Verified receipts use `ISupplierCatalogue.LockSupplierAsync` after position, material, category and unit locks. The receipt suite checks both outcomes when a receipt competes with supplier archive. [Supplier HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Supplier catalogue ADR](../docs/adr/017-supplier-catalogue-scope.md)
+
+## Join the transaction kernel
+
+Register the feature's stable action with its permission, response scope and primary recovery reference. Normalize input to a typed payload before passing it to `IBusinessOperations.ExecuteAsync`. Preserve supplied decimal scale for validation. Keep dynamic defaults such as the effective date null until a newly claimed operation executes. Derive the actor and timestamps from the supplied `BusinessTransaction`.
+
+Determine the complete affected set within each attempt. For physical stock, call `IStockWriter.LockAsync` once with the material set. Read dependent records in database-design order and validate the command again using the locked state. Command code may read before locking with a no-tracking projection. Return `BusinessResult<T>.ResourcesChanged()` if discovery changes the set. The whole attempt rolls back and the executor recomputes it with the original key.
+
+```csharp
+return await operations.ExecuteAsync(operation, validatedPayload, async (transaction, ct) =>
+{
+    var lockPlan = new StockLockPlan(draft.Lines.Select(line => line.MaterialId));
+    var locked = await stock.LockAsync(lockPlan, ct);
+    if (locked.Failure is { } lockFailure)
+        return BusinessResult<StagedPosting>.Reject(lockFailure);
+
+    // Validate feature-specific rules and source records while holding the locks.
+    var stage = stock.StagePhysical(transaction, draft);
+    if (stage.RecomputeResources)
+        return BusinessResult<StagedPosting>.ResourcesChanged();
+    if (stage.Failure is { } rejected)
+        return BusinessResult<StagedPosting>.Reject(rejected);
+
+    var posting = stage.Posting!;
+    var audit = new BusinessAudit("stock_posting", posting.PostingId,
+        posting.Positions.Select(position => position.Before),
+        posting.Positions.Select(position => position.After));
+    return BusinessResult<StagedPosting>.Change(posting, audit);
+}, cancellationToken);
+```
+
+All participants stage changes through the shared context. The executor persists the audit and receipt, then commits. Keep captured mutable state local to the attempt and keep external side effects outside retryable work. A future administrative operation must integrate the security coordination and account locks before invoking business locks. Preserve the independent actor guard for approved operations.
+
+Project internal results into feature-specific HTTP DTOs. Use the existing decimal-string and revision-string types at the transport boundary.
+
+Manual opening uses the shared locks and a separate opening transition in the stock planner. Verified receipts use the ordinary transition from the approved opening balance. Job-backed features must add the job lock phase before positions and durable reservation events before enabling reserved quantity writes. [Transaction kernel ADR](../docs/adr/015-stock-transaction-kernel.md) · [Database lock order](../docs/architecture/database-design.md#9-transaction-protocol-concurrency-and-idempotency)
+
+## Verify manual opening with synthetic stock
+
+Run from the repository root with Docker in Linux container mode. These tests create disposable PostgreSQL databases and separate preparer and approver accounts.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~Opening|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For manual API verification, use a synthetic Factory Manager to create and submit the batch and a distinct Management Approver to decide it. Send the current batch revision and a deliberate operation UUID with each write. Approve with the reason and sign-off reference. A positive opening creates a linked movement. An approved zero creates establishment evidence with no movement. Recover an uncertain result with the original key through the operation status route or an unchanged authorized retry. IMS-017 owns the opening screens. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12) · [Manual opening ADR](../docs/adr/016-manual-opening-establishment.md)
+
+## Verify receipt posting and stock reads
+
+Run from the repository root with the .NET SDK and Docker in Linux container mode. The suite provisions disposable PostgreSQL with separate runtime and migrator roles and prepares synthetic stock through the opening approval API.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~StockReceipt|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For an interactive check, migrate the dedicated local database with `pwsh -File scripts/dev.ps1 -Mode Host -Database Local -Migrate`. Use a synthetic Factory Manager and a distinct Management Approver to establish opening, then sign in as a manager and renew CSRF. Post `/api/v1/stock/receipts` with a deliberate operation UUID, a delivery reference and approved material quantities as strings. Link an active supplier or include the exception explanation in `notes`. Read the returned posting and current balances, then repeat with the same key and payload to verify replay. If a reply is lost, check the operation-status route first. [Receipt API](../docs/architecture/api-design.md#verified-receipts) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
 
 ## Author migrations
 
@@ -74,9 +228,10 @@ IMS-007 will consume the active-account check and `must_change_password` flag fo
 dotnet tool restore
 dotnet ef migrations add MigrationName --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api --output-dir Persistence/Migrations
 dotnet ef migrations script --idempotent --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api
+dotnet ef migrations has-pending-model-changes --project backend/src/Inventory.Infrastructure --startup-project backend/src/Inventory.Api
 ```
 
-Use the migrator connection and review the generated files and SQL before applying a change. The foundation migration creates `ims`, `identity`, and `control`. The Identity migration adds the framework tables, role seeds, provisioning marker, and explicit runtime grants in the same migration history. Schema changes use the migrator role. See [ADR-005](../docs/adr/005-same-origin-and-local-persistence.md) for database ownership and the pending business schema decisions.
+Use the migrator connection and review the generated files and SQL before applying a change. IMS-008 adds the permission catalogue and role mappings, and extends the security audit table with correlation and account-change evidence. Runtime can read the two authorization tables, and can remove account memberships through the guarded transition. Bundle changes use reviewed migrations. See [ADR-005](../docs/adr/005-same-origin-and-local-persistence.md) for database ownership and the pending business schema decisions.
 
 ## Tests and troubleshooting
 

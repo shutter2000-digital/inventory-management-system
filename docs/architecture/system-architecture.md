@@ -207,7 +207,7 @@ sequenceDiagram
     Staff->>UI: Review and submit stock issue
     UI->>API: Command + operation ID
     API->>App: Validated identity and input
-    App->>DB: Begin transaction; claim operation ID
+    App->>DB: Begin, lock and revalidate the staff account, then claim operation ID
     App->>DB: Lock affected records in canonical order
     App->>DB: Re-read permissions, state and balances
     alt Valid and authorized
@@ -222,6 +222,12 @@ sequenceDiagram
 ```
 
 Default proposal: PostgreSQL READ COMMITTED with explicit row locks for write contention. Every writer of stock, jobs, requirement/disposition limits, and relevant approvals must use the same transaction and lock protocol. Use a pre-created balance row when each material is created (including zero balance). Lock job rows before affected material balance rows, both in sorted stable ID order; then lock dependent reservation, issue/disposition or approval records in a defined order. For operations spanning multiple jobs/materials, determine the complete affected set first. Revalidate it after locking; if changed, abort and retry the whole transaction rather than extending lock order ad hoc. Catalogue archive/unit changes and stock posting must coordinate on the same material lock. Count/approval and correction must use the same protocol. Job closure locks the job and all affected material rows before releasing reservations. All writes require fresh state read inside the transaction, not data from a previous UI query. The exact SQL and version columns belong in database design; verify deadlock behavior in integration tests.
+
+Verified receipts lock positions, materials, categories, units and the linked supplier, then verify durable opening evidence and stage all lines through the transaction kernel. Stock balance and history pages use PostgreSQL Repeatable Read for a consistent observation of the page count and its rows. Operational Viewer availability uses an independent code-based projection of the committed stock position. [Receipt and visibility ADR](../adr/018-stock-receipt-evidence-and-visibility.md)
+
+IMS-014 supplies the shared executor, authorized receipt recovery, the physical position planner, and the PostgreSQL position/material locks and ledger. The job lock and reservation persistence phases depend on their future job model and fail closed in the current kernel. [Transaction kernel ADR](../adr/015-stock-transaction-kernel.md)
+
+IMS-015 uses the same executor for manual opening drafts, submission and independent decision. It locks positions, materials and units before opening batch records. Approval commits establishment evidence, applicable physical movements, projection revisions, audit and receipt in one transaction. [Manual opening ADR](../adr/016-manual-opening-establishment.md)
 
 Enforce H >= R >= 0 at commit; use DB check/unique/foreign key constraints where local rows permit, and application/domain rules under locks for cross-row invariants. For reserved issue H and R decrease together; ordinary issue only H decreases. For a return, increase H once; for post-issue waste, record disposition without another physical deduction. Returns plus post-issue waste cannot exceed the effective original issue. Mixed lines commit all or none. Closing/cancelling a job releases remaining reservations atomically; no automatic returns. Corrections preserve history and must not invalidate dependent transactions. Never repair projection discrepancies by silently rewriting balances; investigate, reconcile/rebuild controlled projections from records, and use approved business correction for real discrepancies.
 
@@ -241,11 +247,11 @@ Record server UTC timestamp, separate effective date, authenticated actor, actio
 
 ### 8.1 Session design
 
-Propose ASP.NET Core Identity for account management/password hashing and same-origin cookie authentication. Disable public signup. Provision named accounts via an authorized administrator, using a time-limited reset/enrollment mechanism or controlled temporary credential requiring change. Never expose existing passwords. Store opaque server-side session references or equivalent server-validated ticket/session state. Use Secure, HttpOnly, SameSite=Lax cookies in production (development settings isolated); use antiforgery tokens validated on state-changing requests including session endpoints as applicable. Use a dedicated anonymous antiforgery bootstrap for login. Do not store bearer credentials in browser localStorage. Same-origin production requires no broad CORS policy; development should use Vite API proxy or tightly restricted origins. Validate TLS and proxy trust, and persist/protect ASP.NET Data Protection keys across restarts. Set idle and absolute session limits in a security ADR; invalidate affected sessions after password reset, deactivation or security-sensitive permission changes.
+IMS-007 implements ASP.NET Core Identity credential handling and same-origin cookie authentication for named staff. The cookie contains a protected opaque reference. PostgreSQL stores the reference hash, expiry and revocation state. Validate the session and account state on each protected request. Use Secure, HttpOnly, SameSite=Lax cookies in production. Validate antiforgery tokens for unsafe credentials operations and refresh them after identity transitions. Development uses the Vite or local Compose proxy. Production uses HTTPS with protected persisted Data Protection keys and explicitly trusted forwarding. Recovery and deployment operations need company review. [ADR-010](../adr/010-staff-authentication.md)
 
 Load current account status, session validity and effective role grants from authoritative state on each protected request, not only cookie role claims. Use fixed permission identifiers in the roles document. Application handlers enforce permissions independently of UI route visibility; query filters and response DTOs enforce data scope. System Administrator has no business permission by default. Never trust actor or approver IDs in client payload. Require independent requester/approver identity even with combined roles. Block self-grant of privileged roles and last-admin removal. Apply rate limiting to sign-in/recovery; return safe errors. Record authentication/security events without credentials, cookies or reset tokens.
 
-**Concurrent authorization policy (proposed):** changes committed before the authorization check must affect subsequent protected operations. A transaction already authorized may finish if a role is changed concurrently, unless the chosen security policy requires stricter revocation; for mutations, recheck current grants within the transaction immediately before execution and use a consistent user/security-version lock protocol if strict serialization with account changes is required. Establish the linearization point and test it before release. Do not claim instant cancellation of an already committed action.
+**Concurrent authorization policy.** Read authorization uses one current database snapshot. Protected mutations lock the actor account and recheck the session and grants in the mutation transaction before business locks. Role and status changes serialize against that same lock, update the account version and revoke sessions with the audit record. The transaction that holds the account lock first establishes the order. IMS-008 tests both concurrent administration and an admitted request revalidated after access changes. [ADR-011](../adr/011-authorization-foundation.md)
 
 ### 8.2 Operational security controls
 
@@ -282,6 +288,8 @@ Design desktop-first for stock lookups, multi-line forms, history filters, job/m
 
 ## 10. Deployment and environments
 
+The SPA resolves staff identity before rendering the authenticated shell. It checks server session state, cancels or clears identity-scoped TanStack Query entries when authority changes, and uses effective grants for internal navigation. The login and password-change pages use the project-owner Radix Lyra preset. Business, recovery and administration screens remain gated on their corresponding feature contracts. [Frontend ADR](../adr/013-staff-frontend.md)
+
 ```mermaid
 flowchart LR
     Dev[Developer workstation] -->|PR| CI[GitHub Actions checks]
@@ -317,7 +325,7 @@ Use `infra/compose.yaml` for reproducible local services. Add Dockerfiles and de
 
 SRS NFR-03 proposes p95 <= 2 seconds for routine balance/search and stock posting with 10 concurrent users, 1,000 materials and 50,000 movements in a documented synthetic test environment. This is a target, not a measured result or company workload. Use indexed queries, bounded pages and projection reads; benchmark before adding caching/replicas. Ensure multi-query reports use a consistent snapshot or clearly defined cutoff. Test same-material competing issues, reservation/closure races, return/waste/reversal races, independent concurrent approvals, stale counts and duplicate operation keys. Use controlled barriers in concurrency tests and assert final ledger, reservation, projection and audit consistency, not only HTTP status.
 
-The foundation CI restores pinned dependencies, lints and type-checks the frontend, builds both applications, runs the backend and frontend tests, verifies a clean PostgreSQL migration and exercises the same-origin stack in Playwright. IMS-009 adds generated client/OpenAPI agreement checks. See the [local verification commands](../../README.md#checks) for reproducing the foundation checks.
+The foundation CI verifies pinned builds, type checking, tests, PostgreSQL migrations and the same-origin Playwright stack. It checks generated OpenAPI and TypeScript drift and exercises the typed authentication client against a disposable account. [Local verification commands](../../README.md#checks)
 
 Use structured sanitized application logs with correlation and operation IDs, request duration, error class and health status. Keep business audit separate from logs; redact secrets/personal data. Provide minimal liveness and dependency readiness checks without exposing internals. Monitor failed postings, authorization anomalies, DB capacity/backup status and projection consistency. A discrepancy should trigger investigation rather than automatic business correction. Follow NFR-05 proposed daily backup, RPO 24h and RTO 4h, subject to hosting and company approval. Verify actual restore on isolated database and run integrity/reconciliation checks; document recovery time, acceptable data loss and ownership. Do not promise those targets until tested.
 
@@ -331,11 +339,13 @@ Record consequential decisions in separate `docs/adr/` files after review; the t
 | ADR-002 | Immutable ledger plus transactional balance projection | Q-01/02/05/06; domain and ERD review |
 | ADR-003 | PostgreSQL transaction/locking and idempotency strategy | Concurrency integration spike; API and DB design |
 | [ADR-004](../adr/004-identity-persistence.md) | Staff identity persistence and initial administrator provisioning | Persistence implemented in IMS-006. IMS-007 and IMS-008 cover sessions, antiforgery, and permissions. |
+| [ADR-011](../adr/011-authorization-foundation.md) | Permission policies, projection scopes and transactional guards | Implemented foundation. The company permission matrix and operating policies await validation. |
 | [ADR-005](../adr/005-same-origin-and-local-persistence.md) | Same-origin packaging and database setup | Local implementation; production hosting, ownership and restore await Q-11 |
 | ADR-006 | Quantity transport, unit precision and time semantics | Q-01/06/12, API contract |
 | ADR-007 | Opening migration, independent approval and data cutover | Q-03/07; approved sample and opening count |
 | [ADR-008](../adr/008-radix-shadcn-ui.md) | Radix shadcn/ui and semantic theme | Implemented in the development foundation; company branding and accessibility acceptance follow UX-D04 |
 | [ADR-009](../adr/009-neon-development.md) | Neon and PowerShell launcher for daily development | Dedicated synthetic development databases. Production hosting requires Q-11. |
+| [ADR-010](../adr/010-staff-authentication.md) | Staff cookie authentication, revocable sessions and antiforgery | IMS-007 engineering baseline. Company policy and operations remain open. |
 
 Open issues: confirm physical stock locations and remnant semantics before locking schema (Q-01/02/06); job references and reservation acceptance (Q-04/05); role and independent approval availability (Q-03); opening data/delivery references (Q-07/08); reports/device/language expectations (Q-09/10); hosting/retention/support (Q-11); effective dates and deferred cost/serial/purchase scope (Q-12). Use synthetic defaults for implementation spikes. If scope changes, revise requirements, domain, ADRs and tests together. No production use without company approval and operational acceptance.
 
