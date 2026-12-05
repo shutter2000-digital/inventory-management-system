@@ -2,6 +2,7 @@ using System.Text.Json.Nodes;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
 using Inventory.Api.Opening;
+using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
 using Inventory.Application.Authorization;
 using Microsoft.AspNetCore.Authorization;
@@ -153,6 +154,35 @@ public static class ApiOpenApi
             && schema.Properties?.ContainsKey("status") == true)
         {
             schema.Properties["status"] = OpeningEndpoints.StatusSchema();
+        }
+        else if (type == typeof(StockBalanceDto) && schema.Properties?.ContainsKey("lowStockStatus") == true)
+        {
+            schema.Properties["lowStockStatus"] = StockOpenApi.Choices(StockQueries.LowStockStatuses);
+        }
+        else if ((type == typeof(StockPostingDto) || type == typeof(StockMovementDto)) && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = StockOpenApi.Choices(StockQueries.MovementKinds);
+        }
+        else if (type == typeof(ReceiptRequest) && schema.Properties?["notes"] is OpenApiSchema notes)
+        {
+            notes.Description = "Required and nonblank when supplierId is omitted or null.";
+            schema.AnyOf =
+            [
+                new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Required = new HashSet<string> { "supplierId" },
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                        { ["supplierId"] = new OpenApiSchema { Type = JsonSchemaType.String, Format = "uuid" } }
+                },
+                new OpenApiSchema
+                {
+                    Type = JsonSchemaType.Object,
+                    Required = new HashSet<string> { "notes" },
+                    Properties = new Dictionary<string, IOpenApiSchema>
+                        { ["notes"] = new OpenApiSchema { Type = JsonSchemaType.String, Pattern = @"\S" } }
+                }
+            ];
         }
         else if (type == typeof(SessionDto))
         {

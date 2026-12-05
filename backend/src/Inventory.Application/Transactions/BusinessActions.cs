@@ -7,7 +7,8 @@ public enum BusinessResponseScope
 {
     PermissionOnly,
     StandardMaterial,
-    SupplierDetails
+    SupplierDetails,
+    StockReceipt
 }
 
 public sealed record BusinessAction(string Name, string Permission, string TargetType,
@@ -24,6 +25,8 @@ public sealed record BusinessAction(string Name, string Permission, string Targe
             BusinessResponseScope.PermissionOnly => true,
             BusinessResponseScope.StandardMaterial => InventoryReadVisibility.Materials(actor) == InventoryReadScope.Standard,
             BusinessResponseScope.SupplierDetails => InventoryReadVisibility.SupplierDetails(actor),
+            BusinessResponseScope.StockReceipt => InventoryReadVisibility.StockBalances(actor) == InventoryReadScope.Standard
+                && InventoryReadVisibility.StockHistory(actor),
             _ => false
         };
         return canDisclose ? AccessDecision.Allowed : AccessDecision.Forbidden;

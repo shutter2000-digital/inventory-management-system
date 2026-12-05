@@ -5,6 +5,7 @@ using Inventory.Api.Contracts;
 using Inventory.Api.Health;
 using Inventory.Api.Opening;
 using Inventory.Api.OpenApi;
+using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
 using Inventory.Infrastructure.Catalogue;
 using Inventory.Infrastructure.Identity;
@@ -55,6 +56,7 @@ api.MapCatalogue();
 api.MapSuppliers();
 api.MapOperationRecovery();
 api.MapOpening();
+api.MapStock();
 
 if (app.Environment.IsDevelopment())
 {

@@ -486,8 +486,9 @@ public sealed class TransactionKernelTests(AuthenticationDatabaseFixture databas
             claim.Parameters.AddWithValue(staff.Staff.Id);
             await claim.ExecuteNonQueryAsync();
             await using var header = new NpgsqlCommand("""
-                INSERT INTO ims.stock_postings (id, operation_receipt_id, actor_id, kind, effective_date, recorded_at, reason)
-                SELECT id, id, actor_id, 'receipt', (created_at AT TIME ZONE 'Asia/Colombo')::date, created_at, 'Synthetic exception'
+                INSERT INTO ims.stock_postings (id, operation_receipt_id, actor_id, kind, effective_date, recorded_at, delivery_reference, reason)
+                SELECT id, id, actor_id, 'receipt', (created_at AT TIME ZONE 'Asia/Colombo')::date, created_at,
+                    'Synthetic kernel delivery', 'Synthetic exception'
                 FROM control.operation_receipts WHERE id = $1
                 """, runtime, transaction);
             header.Parameters.AddWithValue(pending);
@@ -541,6 +542,29 @@ public sealed class TransactionKernelTests(AuthenticationDatabaseFixture databas
         await OpeningTestSupport.AssertPositionAsync(database, new OpeningTestSupport.Item(item.Id, item.Unit),
             1.25m, opened: true, physical: 1, version: 2);
         await AssertCommittedAsync(key, 1);
+    }
+
+    [Fact]
+    public async Task MovementHistoryKeepsArchivedMaterialAndTheHistoricalUnit()
+    {
+        await using var host = CreateHost();
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var material = await OpeningTestSupport.CreateItemAsync(manager);
+        await StockReceiptTestSupport.EstablishAsync(manager, approver, OpeningTestSupport.OpeningLine(material, "0"));
+        var receipt = await StockReceiptTestSupport.PostResultAsync(manager, StockReceiptTestSupport.Delivery(material, "1.25"));
+        var movement = Assert.Single(receipt.GetProperty("movementIds").EnumerateArray()).GetGuid();
+        using var issued = await PostAsync(approver, Issue(new Item(material.Material, material.Unit), 1.25m), Guid.NewGuid());
+        Assert.Equal(HttpStatusCode.Created, issued.StatusCode);
+        await WriteJsonAsync(manager, HttpMethod.Post, $"/api/v1/materials/{material.Material}/archive",
+            new { reason = "Synthetic retired material", expectedVersion = "0" }, HttpStatusCode.OK);
+
+        var history = await GetAsync(approver, $"{StockReceiptTestSupport.Movements}/{movement}");
+        Assert.Equal(material.Material, history.GetProperty("materialId").GetGuid());
+        Assert.Equal(material.Unit, history.GetProperty("baseUnitId").GetGuid());
+        Assert.Equal(1.25m, StockReceiptTestSupport.Quantity(history, "quantityDelta"));
+        var page = await GetAsync(approver, $"{StockReceiptTestSupport.Movements}?materialId={material.Material}");
+        Assert.Equal(2, page.GetProperty("totalCount").GetInt32());
     }
 
     private InventoryTestHost CreateHost(PostingGates? gates = null, TimeProvider? clock = null)
@@ -718,7 +742,8 @@ public sealed class TransactionKernelTests(AuthenticationDatabaseFixture databas
         WriteAsync(actor, HttpMethod.Post, PostPath, new TestPosting(draft, jobs ?? []), key);
 
     private static PhysicalPostingDraft Receipt(Item item, decimal quantity) =>
-        new(PhysicalPostingKind.Receipt, [ReceiptLine(item, quantity)], Reason: "Synthetic receipt exception");
+        new(PhysicalPostingKind.Receipt, [ReceiptLine(item, quantity)], DeliveryReference: "Synthetic kernel delivery",
+            Reason: "Synthetic receipt exception");
 
     private static PhysicalPostingDraft Issue(Item item, decimal quantity) =>
         new(PhysicalPostingKind.Issue, [new PhysicalLine(item.Id, item.Unit, -quantity, "Synthetic non-job purpose")]);
