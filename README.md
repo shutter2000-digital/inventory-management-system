@@ -28,7 +28,7 @@ To test the initial administrator flow, use the explicit bootstrap command on a 
 
 Use the catalogue's PostgreSQL integration fixtures to exercise materials, categories, units, pending-opening positions and suppliers with synthetic staff and data. IMS-013 owns the catalogue and supplier screens. [Catalogue testing](backend/README.md#verify-the-catalogue-with-synthetic-data) · [Supplier testing](backend/README.md#verify-suppliers-with-synthetic-data)
 
-The API supports verified receipts, current stock balances, active-code availability and physical movement history after migrations. The disposable receipt suite uses approved synthetic opening stock and real PostgreSQL. IMS-017 owns the stock screens. [Receipt testing](backend/README.md#verify-receipt-posting-and-stock-reads) · [Stock API](docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
+The staff workspace supports manual opening and independent approval, verified stock receipts, current balances, active-code availability and physical movement history. The browser suite runs the opening-to-receipt workflow on disposable PostgreSQL with synthetic staff. [Inventory screens](frontend/README.md#opening-and-stock-screens) · [Browser testing](.github/workflows/README.md)
 
 ## Checks
 

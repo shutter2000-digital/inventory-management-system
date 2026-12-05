@@ -26,6 +26,8 @@ The [PowerShell launcher](../infra/README.md#launcher-modes) can run both host p
 | `src/features/auth/` | Staff sign-in, mandatory and voluntary password changes, and account summary |
 | `src/features/catalogue/` | Category and unit management, catalogue queries and shared record workflows |
 | `src/features/materials/`, `src/features/suppliers/` | Lists, detail views and forms |
+| `src/features/stock/` | Stock balances, code-only availability, receipt review and physical history |
+| `src/features/opening/` | Opening batches, draft editing, submission and independent decisions |
 
 Use the `@/` alias for imports from `src/`. Use the committed Radix Lyra components and Mist tokens from preset `b7C9wSgHS`. The package manifest pins direct dependencies and the lockfile records the complete install. [Design-system guide](../docs/design/design-system.md) · [ADR-013](../docs/adr/013-staff-frontend.md)
 
@@ -65,12 +67,30 @@ Use `BusinessCommand` with the existing same-origin API client. Each deliberate 
 
 The entry point `/` resolves the session. `/login` is public, `/app/change-password` supports restricted and ordinary sessions, and `/app` and `/app/account` require a fully verified session. Vite development also provides authenticated `/app/system-status` and `/app/design-system`. The coordinator checks the session on entry, after sign-in, on focus at most once every 30 seconds, on cross-tab invalidation and on explicit refresh. [Session lifecycle](../docs/adr/013-staff-frontend.md)
 
-### IMS-017 stock handoff
+## Opening and stock screens
 
-- Select receipt materials with `active=true&openingStatus=established` and suppliers with `active=true`. Require a delivery reference and show the conditional exception field when no supplier applies. Use exact quantity strings and the material’s indicated precision. Preserve input order for multi-line review and map `lines[i].quantity` errors to that submitted row. [Receipt API](../docs/architecture/api-design.md#verified-receipts)
-- Use generated `PostStockReceipt` with `BusinessCommand`. Show the committed `OperationResultDto` and link its `stock_posting` and `stock_movement` references. On an uncertain result retain the UUID, consult operation status and use only the original payload for an explicit retry. Invalidate identity-scoped balances, movements and selected material availability after a confirmed commit. The original result is a committed snapshot. [Operation recovery](../docs/architecture/api-design.md#41-idempotency-contract)
-- Use the full stock balance list for standard scope and the code-only stock lookup for Operational Viewer. Present null availability as pending opening and an established zero as zero. Respect the four low-stock statuses together with lifecycle and show archived rows distinctly. In the opening approval flow, a null posting ID and empty movement list can still mean verified zero. [Stock reads](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12)
-- Use server-paged movement filters for material, movement kind and effective date. Add supplier and delivery-reference filters only with `suppliers.read`. Read the posting when expanding a history entry and keep the server’s line order. Display the business effective date separately from the recorded time. Use explicitly scoped supplier summaries for names and keep current catalogue labels distinct from the recorded quantities and source IDs. Restricted visibility and supplier disclosure remain provisional under IMS-001. [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
+| Route | Access |
+| --- | --- |
+| `/app/inventory/balances` | `stock.balance.read` and `materials.read`. The server’s standard scope sees the balance table. Operational Viewer scope sees active-code availability. |
+| `/app/inventory/balances/:materialId` | Standard balance scope. |
+| `/app/inventory/receive` | `stock.receipt.post`, standard balance scope, and standard movement scope. Linking a supplier also requires `suppliers.read`. Open it from balances or movement history. |
+| `/app/inventory/movements`, `/:movementId`, and `/postings/:postingId` under the same path | Standard scope with `stock.movements.read`. Receipt source details and supplier and delivery-reference filters require `suppliers.read`. |
+| `/app/opening-stock` and `/:batchId` | `opening.prepare` or `opening.approve`. |
+| `/app/opening-stock/new` and `/:batchId/edit` | `opening.prepare`. The persisted preparer owns draft edits and submission. A pending decision requires `opening.approve` and a different verified actor. |
+
+The application shell uses the full content width. Tables have named scroll areas. Receipt and opening forms use labelled lines that stack at narrow widths, plus a deliberate review and confirmation step for posting and opening decisions. Quantities remain exact strings. Pending opening displays unavailable balance quantities, approved zero displays zero, and low-stock status comes from the server. Historical views use authorized current labels and retain recorded unit identities, quantities and source references. [Design system](../docs/design/design-system.md) · [Stock reads](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads)
+
+Receipt selection uses active materials with approved opening and active suppliers. Required evidence uses `deliveryReference` and conditional `notes` for a supplier-less receipt. The review preserves each submitted line and repeated material. The server supplies the Colombo effective date. The committed result remains visible with posting and movement links and the original balance snapshot. Current balances and history refetch under the verified identity scope. [Receipt API](../docs/architecture/api-design.md#verified-receipts)
+
+Opening forms select active materials awaiting opening and use their base units and precision. Approvers review original quantities, evidence and revision together. When a draft changes elsewhere, the editor shows current server lines alongside the retained inputs and lets the preparer explicitly adopt the current revision. A posted all-zero batch displays verified establishment without a movement or posting link. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12)
+
+Stock and opening writes share the same session-bound operation store as the catalogue. Only the operation ID, actor ID and action persist as a tab reminder. For an uncertain outcome, check status and use the original key and payload if an identical retry is available. A 404 stays unresolved. A successful status check supplies authorized references to current records. The original committed snapshot comes from the original response or its authorized replay. Company validation of supplier-less evidence and restricted availability remains under IMS-001. [Operation recovery](../docs/architecture/api-design.md#41-idempotency-contract) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
+
+### IMS-018 verification handoff
+
+Use the disposable same-origin stack and synthetic role fixture in the browser verification guide. Run `pnpm --dir tests/e2e test:auth-ui` for the existing staff and catalogue suite and the opening-to-receipt scenarios. Review the desktop, tablet and mobile evidence under `tests/e2e/test-results/ims-017-visual/` or the CI artifact with the same name. [Browser setup](../.github/workflows/README.md)
+
+For a walkthrough, use a Factory Manager to create active synthetic materials and prepare one positive and one explicit-zero opening line. Submit and check pending balances. Switch to a distinct Management Approver to verify the source, approve with a reason and sign-off reference, then compare the approved zero and the positive movement. Receive a multi-line delivery, review the committed snapshot, refresh the balance list and follow the posting link. Check the Staff Viewer and Operational Viewer views. The browser suite also exercises a stale draft, rejection, an all-zero batch and recovery after a real receipt commits and its response is interrupted.
 
 ## Verification
 
