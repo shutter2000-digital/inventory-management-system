@@ -90,7 +90,7 @@ export const zOperationReference = z.object({
 });
 
 export const zOperationStatusResponse = z.object({
-    committedAt: z.iso.datetime(),
+    committedAt: z.iso.datetime({ offset: true }),
     operation: z.string(),
     operationId: z.uuid(),
     resultReferences: z.array(zOperationReference),
@@ -146,10 +146,10 @@ export const zCategoryUpdateRequest = z.object({
 export const zMaterialCategoryDto = z.object({
     active: z.boolean(),
     code: z.string(),
-    createdAt: z.iso.datetime(),
+    createdAt: z.iso.datetime({ offset: true }),
     id: z.uuid(),
     name: z.string(),
-    updatedAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime({ offset: true }),
     version: zRevisionString
 });
 
@@ -172,7 +172,7 @@ export const zOpeningApproveRequest = z.object({
 
 export const zOpeningBalanceDto = z.object({
     active: z.boolean(),
-    asOf: z.iso.datetime(),
+    asOf: z.iso.datetime({ offset: true }),
     available: zDecimalString,
     categoryName: z.string(),
     code: z.string(),
@@ -190,12 +190,12 @@ export const zOpeningBalanceDto = z.object({
 
 export const zOpeningBatchDto = z.object({
     baselineDate: z.iso.date(),
-    decidedAt: z.iso.datetime().nullable(),
+    decidedAt: z.iso.datetime({ offset: true }).nullable(),
     decidedBy: z.uuid().nullable(),
     decisionReason: z.string().nullable(),
     id: z.uuid(),
     lines: z.array(zOpeningLineDto),
-    preparedAt: z.iso.datetime(),
+    preparedAt: z.iso.datetime({ offset: true }),
     preparedBy: z.uuid(),
     signOffReference: z.string().nullable(),
     sourceHash: z.string().nullable(),
@@ -206,18 +206,18 @@ export const zOpeningBatchDto = z.object({
         'posted',
         'rejected'
     ]),
-    submittedAt: z.iso.datetime().nullable(),
+    submittedAt: z.iso.datetime({ offset: true }).nullable(),
     submittedBy: z.uuid().nullable(),
     version: zRevisionString
 });
 
 export const zOpeningBatchSummaryDto = z.object({
     baselineDate: z.iso.date(),
-    decidedAt: z.iso.datetime().nullable(),
+    decidedAt: z.iso.datetime({ offset: true }).nullable(),
     decidedBy: z.uuid().nullable(),
     decisionReason: z.string().nullable(),
     id: z.uuid(),
-    preparedAt: z.iso.datetime(),
+    preparedAt: z.iso.datetime({ offset: true }),
     preparedBy: z.uuid(),
     signOffReference: z.string().nullable(),
     sourceHash: z.string().nullable(),
@@ -228,7 +228,7 @@ export const zOpeningBatchSummaryDto = z.object({
         'posted',
         'rejected'
     ]),
-    submittedAt: z.iso.datetime().nullable(),
+    submittedAt: z.iso.datetime({ offset: true }).nullable(),
     submittedBy: z.uuid().nullable(),
     version: zRevisionString
 });
@@ -236,7 +236,7 @@ export const zOpeningBatchSummaryDto = z.object({
 export const zOpeningPostingDto = z.object({
     affectedJobs: z.array(z.uuid()),
     balances: z.array(zOpeningBalanceDto),
-    committedAt: z.iso.datetime(),
+    committedAt: z.iso.datetime({ offset: true }),
     dispositionIds: z.array(z.uuid()),
     effectiveDate: z.iso.date(),
     movementIds: z.array(z.uuid()),
@@ -352,7 +352,7 @@ export const zStockBalanceUnitDto = z.object({
 
 export const zStockBalanceDto = z.object({
     active: z.boolean(),
-    asOf: z.iso.datetime(),
+    asOf: z.iso.datetime({ offset: true }),
     available: zDecimalString,
     categoryName: z.string(),
     code: z.string(),
@@ -376,7 +376,7 @@ export const zStockBalanceDto = z.object({
 export const zOperationResultDto = z.object({
     affectedJobs: z.array(z.uuid()),
     balances: z.array(zStockBalanceDto),
-    committedAt: z.iso.datetime(),
+    committedAt: z.iso.datetime({ offset: true }),
     dispositionIds: z.array(z.uuid()),
     movementIds: z.array(z.uuid()),
     operationId: z.uuid(),
@@ -420,7 +420,7 @@ export const zStockMovementDto = z.object({
     postingId: z.uuid(),
     quantityDelta: zDecimalString,
     reason: z.string().nullable(),
-    recordedAt: z.iso.datetime(),
+    recordedAt: z.iso.datetime({ offset: true }),
     reference: z.string().nullable(),
     requirementId: z.uuid().nullish(),
     supplierId: z.uuid().nullable(),
@@ -448,7 +448,7 @@ export const zStockPostingDto = z.object({
     movements: z.array(zStockMovementDto),
     openingBatchId: z.uuid().nullable(),
     reason: z.string().nullable(),
-    recordedAt: z.iso.datetime(),
+    recordedAt: z.iso.datetime({ offset: true }),
     supplierId: z.uuid().nullable()
 });
 
@@ -465,13 +465,13 @@ export const zSupplierDto = z.object({
     active: z.boolean(),
     code: z.string(),
     contactName: z.string().nullable(),
-    createdAt: z.iso.datetime(),
+    createdAt: z.iso.datetime({ offset: true }),
     email: z.string().nullable(),
     id: z.uuid(),
     name: z.string(),
     notes: z.string().nullable(),
     phone: z.string().nullable(),
-    updatedAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime({ offset: true }),
     version: zRevisionString
 });
 
@@ -502,12 +502,12 @@ export const zUnitCreateRequest = z.object({
 export const zUnitOfMeasureDto = z.object({
     active: z.boolean(),
     code: z.string(),
-    createdAt: z.iso.datetime(),
+    createdAt: z.iso.datetime({ offset: true }),
     id: z.uuid(),
     name: z.string(),
     precision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
     symbol: z.string(),
-    updatedAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime({ offset: true }),
     version: zRevisionString
 });
 
@@ -530,7 +530,7 @@ export const zMaterialDto = z.object({
     baseUnitId: z.uuid(),
     categoryId: z.uuid(),
     code: z.string(),
-    createdAt: z.iso.datetime(),
+    createdAt: z.iso.datetime({ offset: true }),
     id: z.uuid(),
     lowStockThreshold: zDecimalString.nullable(),
     name: z.string(),
@@ -538,7 +538,7 @@ export const zMaterialDto = z.object({
     openingEstablished: z.boolean(),
     quantityPrecision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
     unit: zUnitSummaryDto,
-    updatedAt: z.iso.datetime(),
+    updatedAt: z.iso.datetime({ offset: true }),
     version: zRevisionString
 });
 

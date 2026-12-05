@@ -1,5 +1,5 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query"
-import { z } from "zod"
+import type { z } from "zod"
 import { apiRequest, pathSegment } from "@/lib/api/client"
 import type { BusinessCommand } from "@/lib/api/business-operations"
 import type {
@@ -29,12 +29,6 @@ export type ListQuery = NonNullable<ListMaterialsData["query"]>
 type CataloguePage<T> = { items: T[]; page: number; pageSize: number; totalCount: number }
 type Mutation = "create" | "update" | "archive"
 
-// These existing API operations can return RFC 3339 UTC offsets as well as a Z suffix.
-const dates = { createdAt: z.iso.datetime({ offset: true }), updatedAt: z.iso.datetime({ offset: true }) }
-const material = zMaterialDto.extend(dates)
-const category = zMaterialCategoryDto.extend(dates)
-const unit = zUnitOfMeasureDto.extend(dates)
-
 const resources: { [K in CatalogueKind]: {
   path: `/api/v1/${string}`
   reference: string
@@ -44,13 +38,13 @@ const resources: { [K in CatalogueKind]: {
 } } = {
   materials: { path: "/api/v1/materials", reference: "material",
     actions: { create: "CreateMaterial", update: "UpdateMaterial", archive: "ArchiveMaterial" },
-    detail: material, page: zPageResponseOfMaterialDto.extend({ items: z.array(material) }) },
+    detail: zMaterialDto, page: zPageResponseOfMaterialDto },
   categories: { path: "/api/v1/categories", reference: "material_category",
     actions: { create: "CreateMaterialCategory", update: "UpdateMaterialCategory", archive: "ArchiveMaterialCategory" },
-    detail: category, page: zPageResponseOfMaterialCategoryDto.extend({ items: z.array(category) }) },
+    detail: zMaterialCategoryDto, page: zPageResponseOfMaterialCategoryDto },
   units: { path: "/api/v1/units", reference: "unit_of_measure",
     actions: { create: "CreateUnitOfMeasure", update: "UpdateUnitOfMeasure", archive: "ArchiveUnitOfMeasure" },
-    detail: unit, page: zPageResponseOfUnitOfMeasureDto.extend({ items: z.array(unit) }) },
+    detail: zUnitOfMeasureDto, page: zPageResponseOfUnitOfMeasureDto },
   suppliers: { path: "/api/v1/suppliers", reference: "supplier",
     actions: { create: "CreateSupplier", update: "UpdateSupplier", archive: "ArchiveSupplier" },
     detail: zSupplierDto, page: zPageResponseOfSupplierDto },

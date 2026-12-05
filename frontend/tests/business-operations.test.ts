@@ -69,7 +69,8 @@ describe("durable business operation coordination", () => {
     expect(operations.snapshot().phase).toBe("unknown")
     expect(fetch).toHaveBeenCalledTimes(1)
     const key = requestKey(fetch.mock.calls[0][1])
-    expect(sessionStorage.getItem("ims-pending-business-operation")).not.toContain(body.name)
+    expect(JSON.parse(sessionStorage.getItem(`ims-pending-business-operation:${administrator.userId}`) ?? "null"))
+      .toEqual({ id: key, userId: administrator.userId, action: "CreateSupplier" })
     await operations.check(services)
     expect(fetch.mock.calls[1][0]).toBe(`/api/v1/operations/${key}`)
     expect(operations.snapshot().phase).toBe("unknown")
@@ -125,11 +126,12 @@ describe("durable business operation coordination", () => {
     } finally { now.mockRestore() }
   })
 
-  it("clears active payloads on identity invalidation and blocks retry under a different account", async () => {
+  it("drops active payloads on identity invalidation and preserves each account's recovery reminder", async () => {
     const first = setup()
-    const fetch = vi.fn().mockRejectedValueOnce(new TypeError("disconnected"))
+    const fetch = vi.fn().mockRejectedValue(new TypeError("disconnected"))
     vi.stubGlobal("fetch", fetch)
-    await first.operations.submit(first.command, first.services)
+    const original = await first.operations.submit(first.command, first.services)
+    expect(original.status).toBe("unresolved")
     first.controller.abort()
     expect(first.operations.snapshot().phase).toBe("idle")
     expect(first.operations.retry(first.services)).toBeUndefined()
@@ -137,7 +139,39 @@ describe("durable business operation coordination", () => {
     next.operations.restore()
     expect(next.operations.snapshot().phase).toBe("idle")
     expect(next.operations.retry(next.services)).toBeUndefined()
-    expect(fetch).toHaveBeenCalledTimes(1)
+    const other = await next.operations.submit(next.command, next.services)
+    expect(other.status).toBe("unresolved")
+    next.controller.abort()
+
+    const returned = setup()
+    returned.operations.restore()
+    expect(returned.operations.snapshot()).toMatchObject({
+      phase: "unknown", id: requestKey(fetch.mock.calls[0][1]), canRetry: false,
+    })
+    expect(returned.operations.retry(returned.services)).toBeUndefined()
+    returned.operations.clearReviewedReminder()
+    expect(sessionStorage.length).toBe(1)
+
+    const otherReturned = setup(operationalViewer.userId)
+    otherReturned.operations.restore()
+    expect(otherReturned.operations.snapshot()).toMatchObject({
+      phase: "unknown", id: requestKey(fetch.mock.calls[1][1]), canRetry: false,
+    })
+    expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  it("keeps a legacy recovery reminder for its original actor", () => {
+    const marker = { id: resource.id, action: "CreateSupplier", userId: administrator.userId }
+    sessionStorage.setItem("ims-pending-business-operation", JSON.stringify(marker))
+    const other = setup(operationalViewer.userId)
+    other.operations.restore()
+    expect(other.operations.snapshot().phase).toBe("idle")
+
+    const owner = setup()
+    owner.operations.restore()
+    expect(owner.operations.snapshot()).toMatchObject({ phase: "unknown", id: marker.id, canRetry: false })
+    owner.operations.clearReviewedReminder()
+    expect(sessionStorage.length).toBe(0)
   })
 
   it("suppresses a late successful response from an invalidated scope", async () => {
