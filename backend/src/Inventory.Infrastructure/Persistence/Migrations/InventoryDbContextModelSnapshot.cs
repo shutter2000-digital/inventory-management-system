@@ -1737,7 +1737,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR coalesce(btrim(reason), '') <> ''");
+                            t.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR (kind = 'receipt' AND supplier_id IS NOT NULL) OR coalesce(btrim(reason), '') <> ''");
+
+                            t.HasCheckConstraint("ck_stock_postings_receipt_delivery", "kind <> 'receipt' OR coalesce(btrim(delivery_reference), '') <> ''");
 
                             t.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
 

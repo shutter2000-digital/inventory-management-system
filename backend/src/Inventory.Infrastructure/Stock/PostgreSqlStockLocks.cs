@@ -34,6 +34,24 @@ internal sealed class PostgreSqlStockLocks(InventoryDbContext db)
             """).ToArrayAsync(ct);
     }
 
+    public Task<MaterialCategory[]> CategoriesAsync(Guid[] ids, CancellationToken ct)
+    {
+        RequireTransaction();
+        return db.MaterialCategories.FromSqlInterpolated($"""
+            SELECT * FROM ims.material_categories
+            WHERE id = ANY({ids}) ORDER BY id FOR NO KEY UPDATE
+            """).AsNoTracking().ToArrayAsync(ct);
+    }
+
+    public Task<UnitOfMeasure[]> UnitsAsync(Guid[] ids, CancellationToken ct)
+    {
+        RequireTransaction();
+        return db.UnitsOfMeasure.FromSqlInterpolated($"""
+            SELECT * FROM ims.units_of_measure
+            WHERE id = ANY({ids}) ORDER BY id FOR NO KEY UPDATE
+            """).AsNoTracking().ToArrayAsync(ct);
+    }
+
     private void RequireTransaction()
     {
         if (db.Database.CurrentTransaction is null)

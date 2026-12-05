@@ -52,6 +52,38 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         return new StockLockResult(ids.Select(id => entries[id].Snapshot()).ToArray());
     }
 
+    public async Task<ReceiptStockLockResult> LockReceiptAsync(StockLockPlan plan, CancellationToken ct)
+    {
+        var result = await LockAsync(plan, ct);
+        if (result.Failure is { } failure)
+            return new ReceiptStockLockResult([], failure);
+        if (result.Positions.Any(position => !position.Active))
+            return new ReceiptStockLockResult([], new BusinessFailure(409, "stock.materialInactive", "A receipt material is archived.", "lines"));
+
+        var materials = locked!.Rows.Values.Select(row => row.Material).ToArray();
+        var categories = (await locks.CategoriesAsync(materials.Select(row => row.CategoryId).Distinct().ToArray(), ct))
+            .ToDictionary(row => row.Id);
+        var units = (await locks.UnitsAsync(materials.Select(row => row.BaseUnitId).Distinct().ToArray(), ct))
+            .ToDictionary(row => row.Id);
+        var ids = plan.MaterialIds.ToArray();
+        var established = (await db.OpeningEstablishments.Where(row => ids.Contains(row.MaterialId))
+            .Select(row => row.MaterialId).ToArrayAsync(ct)).ToHashSet();
+
+        List<LockedReceiptPosition> positions = [];
+        foreach (var position in result.Positions)
+        {
+            var material = locked.Rows[position.MaterialId].Material;
+            if (!categories.TryGetValue(material.CategoryId, out var category) || !category.IsActive ||
+                !units.TryGetValue(material.BaseUnitId, out var unit) || !unit.IsActive || position.Precision > unit.MaxDecimalPlaces)
+                return new ReceiptStockLockResult([], BusinessFailure.Invalid("lines", "Use materials with current active categories, units and precision."));
+
+            var labels = new StockBalanceLabels(material.Id, material.Code, material.Name, category.Name, unit.Symbol,
+                position.Precision, position.Active, material.LowStockThreshold);
+            positions.Add(new LockedReceiptPosition(position, labels, established.Contains(material.Id)));
+        }
+        return new ReceiptStockLockResult(positions);
+    }
+
     public StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft)
     {
         if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
@@ -115,6 +147,7 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             Kind = kind!,
             EffectiveDate = draft.EffectiveDate ?? today,
             RecordedAt = transaction.RecordedAt,
+            SupplierId = draft.SupplierId,
             DeliveryReference = Optional(draft.DeliveryReference),
             Reason = Optional(draft.Reason)
         };
@@ -249,12 +282,19 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         {
             return BusinessFailure.Invalid("effectiveDate", "Use the current Colombo business date.");
         }
-        if (!CatalogueText.ValidText(draft.Reason, 1000) || !CatalogueText.ValidText(draft.DeliveryReference, 128)
-            || (draft.Kind != PhysicalPostingKind.Receipt && Optional(draft.DeliveryReference) is not null))
+        var isReceipt = draft.Kind == PhysicalPostingKind.Receipt;
+        if (!CatalogueText.ValidText(draft.Reason, CatalogueText.NotesLength) ||
+            !CatalogueText.ValidText(draft.DeliveryReference, ReceiptCommands.ReferenceLength) ||
+            (!isReceipt && (draft.SupplierId is not null || Optional(draft.DeliveryReference) is not null)))
         {
             return BusinessFailure.Invalid("reference", "Use a supported delivery reference or reason.");
         }
-        if (draft.Kind is (PhysicalPostingKind.Receipt or PhysicalPostingKind.InStockWaste) && Optional(draft.Reason) is null)
+        if (isReceipt && (draft.SupplierId == Guid.Empty || Optional(draft.DeliveryReference) is null))
+        {
+            return BusinessFailure.Invalid("deliveryReference", "Supply a delivery reference and a valid supplier when applicable.");
+        }
+        if ((draft.Kind == PhysicalPostingKind.InStockWaste || (isReceipt && draft.SupplierId is null)) &&
+            Optional(draft.Reason) is null)
         {
             return BusinessFailure.Invalid("reason", "Supply the stock waste reason or the reason for a receipt without a supplier.");
         }
@@ -263,7 +303,6 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             return BusinessFailure.Invalid("lines", "Supply at least one physical movement.");
         }
 
-        var isReceipt = draft.Kind == PhysicalPostingKind.Receipt;
         var isIssue = draft.Kind == PhysicalPostingKind.Issue;
         foreach (var line in draft.Lines)
         {

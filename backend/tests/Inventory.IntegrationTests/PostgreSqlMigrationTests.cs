@@ -11,6 +11,7 @@ using Npgsql;
 using Xunit;
 using static Inventory.IntegrationTests.AuthenticationTests;
 using static Inventory.IntegrationTests.CatalogueTests;
+using static Inventory.IntegrationTests.StockReceiptTestSupport;
 
 namespace Inventory.IntegrationTests;
 
@@ -21,6 +22,7 @@ public sealed class PostgreSqlMigrationTests
     private const string MaterialCatalogueMigration = "20261204090232_MaterialCatalogue";
     private const string StockKernelMigration = "20261204114132_StockTransactionKernel";
     private const string OpeningMigration = "20261204135603_OpeningStock";
+    private const string SupplierMigration = "20261204151344_SupplierCatalogue";
 
     [Theory]
     [InlineData(null, 0)]
@@ -31,6 +33,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(MaterialCatalogueMigration, 5)]
     [InlineData(StockKernelMigration, 6)]
     [InlineData(OpeningMigration, 7)]
+    [InlineData(SupplierMigration, 8)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -87,7 +90,7 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(8, reader.GetInt64(2));
+            Assert.Equal(9, reader.GetInt64(2));
             Assert.Equal(12, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
@@ -154,6 +157,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(MaterialCatalogueMigration)]
     [InlineData(StockKernelMigration)]
     [InlineData(OpeningMigration)]
+    [InlineData(SupplierMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -379,6 +383,60 @@ public sealed class PostgreSqlMigrationTests
 
         var supplier = await SupplierCatalogueTests.CreateAsync(preparer, SupplierCatalogueTests.Sample("Synthetic-upgrade"));
         Assert.Equal("0", supplier.GetProperty("version").GetString());
+    }
+
+    [Fact]
+    public async Task ReceiptMigrationPreservesPopulatedSupplierBaselineAndAllowsNewReceipts()
+    {
+        await using var database = PostgreSqlTestDatabase.Create();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, ct);
+        await using var context = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(SupplierMigration, ct);
+        await using var host = new InventoryTestHost("Development", runtime, configureServices: services =>
+            services.AddSingleton(new BusinessAction(SyntheticReceiptHistory.Action, PermissionKeys.StockReceiptPost,
+                "stock_posting", BusinessResponseScope.StandardMaterial)));
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var item = await OpeningTestSupport.CreateItemAsync(manager);
+        var batch = await EstablishAsync(manager, approver, OpeningTestSupport.OpeningLine(item, "0"));
+        var supplier = Id(await SupplierCatalogueTests.CreateAsync(manager, SupplierCatalogueTests.Sample("Synthetic-receipt-upgrade")));
+        var unlinked = Guid.NewGuid();
+        var linked = Guid.NewGuid();
+        await using (var connection = new NpgsqlConnection(runtime))
+        {
+            await connection.OpenAsync(ct);
+            await using var transaction = await connection.BeginTransactionAsync(ct);
+            await SyntheticReceiptHistory.StageAsync(connection, transaction, unlinked, manager.Staff.Id, item, ct: ct);
+            await transaction.CommitAsync(ct);
+            await using var next = await connection.BeginTransactionAsync(ct);
+            await SyntheticReceiptHistory.StageAsync(connection, next, linked, manager.Staff.Id, item, supplier, ct);
+            await next.CommitAsync(ct);
+        }
+        var sql = migrator.GenerateScript(SupplierMigration, options: MigrationsSqlGenerationOptions.Idempotent);
+        await using (var owner = new NpgsqlConnection(migration))
+        {
+            await owner.OpenAsync(ct);
+            await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
+            await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
+        }
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync(ct));
+        Assert.False(context.Database.HasPendingModelChanges());
+        var older = await GetAsync(manager, $"{Postings}/{unlinked}");
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, older.GetProperty("deliveryReference").ValueKind);
+        var related = await GetAsync(manager, $"{Postings}/{linked}");
+        Assert.Equal(supplier, related.GetProperty("supplierId").GetGuid());
+        Assert.Equal("Synthetic delivery reference", related.GetProperty("deliveryReference").GetString());
+        var recovered = await GetAsync(manager, $"/api/v1/operations/{linked}");
+        Assert.Equal(linked, Id(Assert.Single(recovered.GetProperty("resultReferences").EnumerateArray())));
+        Assert.Equal("posted", (await OpeningTestSupport.ReadBatchAsync(approver, batch)).GetProperty("status").GetString());
+        var current = await PostResultAsync(manager, Delivery(item, "0.75") with { SupplierId = supplier, Notes = null });
+        var balance = Assert.Single(current.GetProperty("balances").EnumerateArray());
+        Assert.Equal(5m, Quantity(balance, "onHand"));
+        Assert.Equal("3", balance.GetProperty("physicalVersion").GetString());
     }
 
     private static async Task RequireConstraintAsync(NpgsqlConnection owner, CancellationToken ct, string sqlState, string sql)

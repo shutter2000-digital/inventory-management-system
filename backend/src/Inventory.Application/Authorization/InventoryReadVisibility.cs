@@ -14,6 +14,9 @@ public static class InventoryReadVisibility
     public static InventoryReadScope StockBalances(StaffActor? actor) =>
         Scope(actor, [PermissionKeys.MaterialsRead, PermissionKeys.StockBalanceRead]);
 
+    public static bool StockHistory(StaffActor? actor) =>
+        Scope(actor, [PermissionKeys.StockMovementsRead]) == InventoryReadScope.Standard;
+
     public static bool SupplierDetails(StaffActor? actor) =>
         StaffAuthorization.Check(actor, [PermissionKeys.SuppliersRead, PermissionKeys.SuppliersUpdate]) == AccessDecision.Allowed;
 

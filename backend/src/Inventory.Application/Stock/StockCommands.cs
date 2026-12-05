@@ -18,6 +18,8 @@ public sealed class StockLockPlan(IEnumerable<Guid> materialIds, IEnumerable<Gui
 
 public sealed record LockedStockPosition(Guid MaterialId, Guid BaseUnitId, short Precision, bool Active, StockState State);
 public sealed record StockLockResult(IReadOnlyList<LockedStockPosition> Positions, BusinessFailure? Failure = null);
+public sealed record LockedReceiptPosition(LockedStockPosition Position, StockBalanceLabels Labels, bool HasOpeningEvidence);
+public sealed record ReceiptStockLockResult(IReadOnlyList<LockedReceiptPosition> Positions, BusinessFailure? Failure = null);
 
 public enum PhysicalPostingKind
 {
@@ -29,7 +31,7 @@ public enum PhysicalPostingKind
 public sealed record PhysicalLine(Guid MaterialId, Guid BaseUnitId, decimal QuantityDelta, string? NonJobPurpose = null);
 
 public sealed record PhysicalPostingDraft(PhysicalPostingKind Kind, IReadOnlyList<PhysicalLine> Lines, DateOnly? EffectiveDate = null,
-    string? DeliveryReference = null, string? Reason = null);
+    string? DeliveryReference = null, string? Reason = null, Guid? SupplierId = null);
 
 public sealed record PostedPosition(Guid MaterialId, StockState Before, StockState After);
 
@@ -48,6 +50,7 @@ public sealed record OpeningStageResult(StagedOpening? Opening = null, BusinessF
 public interface IStockWriter
 {
     Task<StockLockResult> LockAsync(StockLockPlan plan, CancellationToken ct);
+    Task<ReceiptStockLockResult> LockReceiptAsync(StockLockPlan plan, CancellationToken ct);
     StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft);
     OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines);
 }

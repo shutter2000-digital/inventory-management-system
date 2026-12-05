@@ -48,12 +48,14 @@ public sealed class OpenApiContractTests
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
             "/api/v1/operations/{clientOperationId}",
+            "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}", "/api/v1/stock/lookup",
+            "/api/v1/stock/movements", "/api/v1/stock/movements/{id}", "/api/v1/stock/postings/{id}", "/api/v1/stock/receipts",
             "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(35, ids.Length);
+        Assert.Equal(42, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
@@ -114,9 +116,47 @@ public sealed class OpenApiContractTests
         Assert.Equal("committed", Assert.Single(recoveryFields.GetProperty("status").GetProperty("enum").EnumerateArray()).GetString());
         AssertOpening(root, paths);
         AssertSuppliers(root, paths);
+        AssertStock(root, paths);
 
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    private static void AssertStock(JsonElement root, JsonElement paths)
+    {
+        const string stock = "/api/v1/stock";
+        var receipt = paths.GetProperty(stock + "/receipts").GetProperty("post");
+        AssertAccess(receipt, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+        Assert.Equal(new[] { PermissionKeys.MaterialsRead, PermissionKeys.StockBalanceRead, PermissionKeys.StockMovementsRead,
+            PermissionKeys.StockReceiptPost }, SupplierPermissionKeys(receipt).Order(StringComparer.Ordinal));
+        var headers = receipt.GetProperty("responses").GetProperty("201").GetProperty("headers");
+        Assert.True(headers.TryGetProperty("Idempotency-Replayed", out _));
+        Assert.True(headers.TryGetProperty("Location", out _));
+        var request = Resolve(root, receipt.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+        Assert.False(request.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(new[] { "notes", "supplierId" }, request.GetProperty("anyOf").EnumerateArray()
+            .Select(schema => Assert.Single(schema.GetProperty("required").EnumerateArray()).GetString()).Order(StringComparer.Ordinal));
+        var lines = request.GetProperty("properties").GetProperty("lines");
+        Assert.Equal(100, lines.GetProperty("maxItems").GetInt32());
+        var line = Resolve(root, lines.GetProperty("items"));
+        Assert.False(line.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(DecimalString.Pattern, Resolve(root, line.GetProperty("properties").GetProperty("quantity")).GetProperty("pattern").GetString());
+        var response = ResponseSchema(root, receipt, "201", "application/json");
+        var balance = Resolve(root, response.GetProperty("properties").GetProperty("balances").GetProperty("items")).GetProperty("properties");
+        Assert.Equal(RevisionString.Pattern, Resolve(root, balance.GetProperty("physicalVersion")).GetProperty("pattern").GetString());
+        Assert.Equal(new[] { "low", "normal", "unconfigured", "uninitialized" }, balance.GetProperty("lowStockStatus").GetProperty("enum")
+            .EnumerateArray().Select(status => status.GetString()));
+
+        var lookup = paths.GetProperty(stock + "/lookup").GetProperty("get");
+        AssertAccess(lookup, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal("code", Assert.Single(lookup.GetProperty("parameters").EnumerateArray()).GetProperty("name").GetString());
+        Assert.Equal(new[] { "available", "code", "name", "unit" }, ResponseSchema(root, lookup, "200", "application/json")
+            .GetProperty("properties").EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        var movements = paths.GetProperty(stock + "/movements").GetProperty("get");
+        Assert.Equal(new[] { PermissionKeys.StockMovementsRead }, SupplierPermissionKeys(movements));
+        Assert.Equal(new[] { "direction", "from", "materialId", "page", "pageSize", "search", "sort", "supplierId", "to", "type" },
+            movements.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString())
+                .Order(StringComparer.Ordinal));
     }
 
     private static void AssertSuppliers(JsonElement root, JsonElement paths)

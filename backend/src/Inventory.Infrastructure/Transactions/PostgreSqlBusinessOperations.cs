@@ -104,7 +104,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         }
 
         var claim = Guid.NewGuid();
-        var now = clock.GetUtcNow();
+        var now = GetDatabaseTime();
         var inserted = await db.Database.ExecuteSqlInterpolatedAsync($"""
             INSERT INTO control.operation_receipts
                 (id, actor_id, client_operation_id, action, payload_hash, hash_version, created_at)
@@ -159,7 +159,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         });
         await db.SaveChangesAsync(ct);
         var metadata = ReceiptMetadata.Write(outcome, references);
-        var observed = clock.GetUtcNow();
+        var observed = GetDatabaseTime();
         var completedAt = observed < now ? now : observed;
         var completed = await db.Database.ExecuteSqlInterpolatedAsync($"""
             UPDATE control.operation_receipts
@@ -172,6 +172,13 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         }
         await transaction.CommitAsync(ct);
         return result with { CommittedAt = completedAt };
+    }
+
+    private DateTimeOffset GetDatabaseTime()
+    {
+        // PostgreSQL stores microseconds. The immediate response and durable replay must use the same value.
+        var ticks = clock.GetUtcNow().UtcTicks;
+        return new DateTimeOffset(ticks - ticks % TimeSpan.TicksPerMicrosecond, TimeSpan.Zero);
     }
 
     private static PostgresException? PostgresError(Exception error)

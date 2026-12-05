@@ -163,7 +163,7 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --f
 
 For an interactive check, apply the migrations to a dedicated local database. Use a synthetic Factory Manager or Management Approver to create a supplier, update it with its current string revision, and archive it with a reason. Use separate operation keys for those actions. Read the result as Staff Viewer to verify the restricted fields. Recover an uncertain operation through `GET /api/v1/operations/{clientOperationId}` using the original actor or retry the unchanged request with the original key. Keep archived suppliers available in historical reads.
 
-IMS-016 can reuse `ISupplierCatalogue.LockSupplierAsync` after position, material, category and unit locks. Validate active state and delivery evidence under the lock, set `supplier_id` and `delivery_reference` on the posting header, and keep stock, header, movements, audit and receipt in the shared transaction. Run its receipt workflow tests against the active/archive race as part of that integration. [Supplier HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Supplier catalogue ADR](../docs/adr/017-supplier-catalogue-scope.md)
+Verified receipts use `ISupplierCatalogue.LockSupplierAsync` after position, material, category and unit locks. The receipt suite checks both outcomes when a receipt competes with supplier archive. [Supplier HTTP contract](../docs/architecture/api-design.md#5-catalogue-suppliers-and-stock-reads) · [Supplier catalogue ADR](../docs/adr/017-supplier-catalogue-scope.md)
 
 ## Join the transaction kernel
 
@@ -198,7 +198,7 @@ All participants stage changes through the shared context. The executor persists
 
 Project internal results into feature-specific HTTP DTOs. Use the existing decimal-string and revision-string types at the transport boundary.
 
-Manual opening uses the shared locks and a separate opening transition in the stock planner. IMS-016 can use ordinary posting on established balances, starting with the recorded physical and projection revisions. Job-backed features must add the job lock phase before positions, and durable reservation events before enabling reserved quantity writes. [Transaction kernel ADR](../docs/adr/015-stock-transaction-kernel.md) · [Database lock order](../docs/architecture/database-design.md#9-transaction-protocol-concurrency-and-idempotency)
+Manual opening uses the shared locks and a separate opening transition in the stock planner. Verified receipts use the ordinary transition from the approved opening balance. Job-backed features must add the job lock phase before positions and durable reservation events before enabling reserved quantity writes. [Transaction kernel ADR](../docs/adr/015-stock-transaction-kernel.md) · [Database lock order](../docs/architecture/database-design.md#9-transaction-protocol-concurrency-and-idempotency)
 
 ## Verify manual opening with synthetic stock
 
@@ -210,6 +210,17 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --f
 ```
 
 For manual API verification, use a synthetic Factory Manager to create and submit the batch and a distinct Management Approver to decide it. Send the current batch revision and a deliberate operation UUID with each write. Approve with the reason and sign-off reference. A positive opening creates a linked movement. An approved zero creates establishment evidence with no movement. Recover an uncertain result with the original key through the operation status route or an unchanged authorized retry. IMS-017 owns the opening screens. [Opening API](../docs/architecture/api-design.md#9-opening-stock-and-optional-imports-uc-12) · [Manual opening ADR](../docs/adr/016-manual-opening-establishment.md)
+
+## Verify receipt posting and stock reads
+
+Run from the repository root with the .NET SDK and Docker in Linux container mode. The suite provisions disposable PostgreSQL with separate runtime and migrator roles and prepares synthetic stock through the opening approval API.
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~StockReceipt|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+For an interactive check, migrate the dedicated local database with `pwsh -File scripts/dev.ps1 -Mode Host -Database Local -Migrate`. Use a synthetic Factory Manager and a distinct Management Approver to establish opening, then sign in as a manager and renew CSRF. Post `/api/v1/stock/receipts` with a deliberate operation UUID, a delivery reference and approved material quantities as strings. Link an active supplier or include the exception explanation in `notes`. Read the returned posting and current balances, then repeat with the same key and payload to verify replay. If a reply is lost, check the operation-status route first. [Receipt API](../docs/architecture/api-design.md#verified-receipts) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
 
 ## Author migrations
 

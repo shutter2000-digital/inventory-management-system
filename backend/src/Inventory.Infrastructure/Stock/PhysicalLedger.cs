@@ -47,7 +47,10 @@ internal sealed class PhysicalLedgerConfiguration :
             table.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
             table.HasCheckConstraint("ck_stock_postings_supplier",
                 "supplier_id IS NULL OR (kind = 'receipt' AND coalesce(btrim(delivery_reference), '') <> '')");
-            table.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR coalesce(btrim(reason), '') <> ''");
+            table.HasCheckConstraint("ck_stock_postings_reason",
+                "kind = 'issue' OR (kind = 'receipt' AND supplier_id IS NOT NULL) OR coalesce(btrim(reason), '') <> ''");
+            table.HasCheckConstraint("ck_stock_postings_receipt_delivery",
+                "kind <> 'receipt' OR coalesce(btrim(delivery_reference), '') <> ''");
             table.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
         });
         map.HasKey(row => row.Id).HasName("pk_stock_postings");
