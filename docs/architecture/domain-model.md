@@ -1,14 +1,14 @@
 # IMS — Domain Model
 
-**Version:** 0.1.0  
-**Date:** 2026-12-01  
-**Status:** Proposed technical baseline; company validation and team review pending  
+**Version:** 0.2.0\
+**Date:** 2026-12-06\
+**Status:** Company-informed domain model and scoped Gate 2 design\
 **Canonical path:** `docs/architecture/domain-model.md`  
 **Project:** Shutter 2000 Plus Inventory Management System (NexaDigital, IS3200)
 
 ## 1. Purpose and authority
 
-This document translates the existing requirements into a technology-independent inventory domain model suitable for implementation in `Inventory.Domain` and orchestration in `Inventory.Application`. It defines concepts, aggregate boundaries, state transitions, invariants, operations and persistence contracts. It is not a physical database schema or API contract.
+This document maps reviewed requirements to aggregate boundaries, operations and invariants. The [IMS-001 register](../requirements/company-validation.md) identifies company requirements and open policies. Section 8 and later workflows are planned unless supported by Gate 1 evidence.
 
 Read alongside:
 
@@ -18,7 +18,7 @@ Read alongside:
 - [Use cases](../requirements/use-cases.md): UC-01–UC-14 and WF-01–WF-10.
 - [System architecture](system-architecture.md): modular monolith, dependency boundaries, PostgreSQL transaction strategy and identity design.
 
-The initial interview supports the need for stock inflows, outflows, balances, job-linked usage and simpler reporting. The reservation model, independent approval, single logical usable-stock location and correction rules are proposed designs, not verified current company procedures. Retain the existing requirements IDs. Resolve conflicts through a reviewed requirements change, not a silent implementation decision.
+The company confirmed single-location usable stock, immediate reservation, verified manual opening, independent Director opening and count adjustments, and minimal job identity. The activation interaction, approval exceptions and later date semantics remain under review. Preserve traceability to the current business rules.
 
 ## 2. Ubiquitous language
 
@@ -119,13 +119,13 @@ Use C# records or immutable types where equality is based on value. Do not use E
 | SignedQuantity | Nonzero signed decimal for physical ledger effects; derived from validated operation type. Not a user-editable balance delta. |
 | QuantityPrecision | Allowed decimal places for a material in its base unit; reject excessive scale and overflow, never silently round. |
 | StockAmounts | Immutable snapshot of H and R; A calculated, never independently set. Enforce H >= R >= 0. |
-| EffectiveDate | Local business date, current date for normal MVP posting (Asia/Colombo). |
-| RecordedAt | Server UTC instant. Not supplied by browser as authoritative timestamp. |
+| EffectiveDate | Asia/Colombo business date. New stock commands use the current date until a reviewed Q-12 late-entry policy ships. |
+| RecordedAt | Server UTC instant separate from effective date, optional physical occurrence evidence, approval and commit time. |
 | OperationId | Unpredictable client-generated operation identifier; durable uniqueness scoped to actor. |
 | Reason | Nonempty reason for controlled actions where required; bounded length and sanitized output. |
 | StockVersion | Monotonic physical-movement revision detecting changes even when net H is unchanged. |
 
-Do not add unlike materials or units. Quantity operations require compatible material identity, not merely the same unit label. Piece quantities are integer-only if configured as such; length/volume precision is configurable pending Q-01. Storage precision and scale are deferred to ERD; validation must prevent PostgreSQL numeric rounding. JSON quantities are proposed decimal strings; frontend must display server-computed quantities.
+Quantities are compatible only for the same material identity and base unit. Use exact decimals with configured precision. Company continuous quantities use at most two decimal places and count-based units normally integers. Staff convert purchases manually. Preserve generic support through six places and historical quantities. Use decimal strings for transport.
 
 ## 6. Catalogue and suppliers
 
@@ -162,10 +162,10 @@ A committed StockPosting groups signed physical movement lines with PostingId, O
 | Physical movement kind | Signed effect | Required context |
 |---|---:|---|
 | Opening | +q | Approved opening batch and material line; zero documented without a positive movement. |
-| Receipt | +q | Verified delivery; supplier/reference where applicable. |
+| Receipt | +q | Verified usable delivery, established opening, reference and active supplier or emergency explanation. New evidence reuse policy follows Q-08. |
 | Issue | −q | Active job and requirement, or authorized non-job purpose; explicit reservation consumption if reserved. |
 | ReusableReturn | +q | Original issue, verified usable condition and remaining disposition capacity. |
-| InStockWaste | −q | Reason and verified unusable stock; available quantity or resolved reservation conflict. |
+| InStockWaste | −q | Verified unusable stock, reason, Director-approved write-off and enough A after resolving allocation conflict. |
 | Adjustment | +q or −q | Approved current reconciliation request. |
 | Compensation | +q or −q | Approved correction, target and reason; effect derived from target and validated plan. |
 
@@ -192,26 +192,26 @@ Trace: FR-STK-01–08, BR-01–08/11/15, UC-01–04/13.
 
 ### 8.1 Job root and requirement children
 
-Job: JobId, unique JobCardReference, Description?, PlannedDate?, Status, CreatedBy/At, ActivatedBy/At?, ClosedBy/At?, ClosureReason?, exception references and version. JobMaterialRequirement: RequirementId, JobId, MaterialId, RequiredQuantity and change/audit metadata. Proposed unique (JobId, MaterialId) for the current requirement; historic changes remain auditable. Aggregate demand by material rather than inadvertently granting separate availability to duplicate lines.
+Job has stable JobId, unique existing external JobCardReference, short Title, status, revision and attributable sign-off/closure metadata. Draft represents an externally confirmed job. JobMaterialRequirement has a stable job/material identity and exact approved base-unit quantity in each applicable requirement revision. Persist the first approved BOM, subsequent attributable revision snapshots and separate bound replacements/overruns. Sign-off references the complete reviewed revision, including the Factory Manager actor/time. Requirement identity is stable for historical movements and reservation links.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Draft
-    Draft --> Active: Activate authorized job
+    Draft --> Active: Reviewed sign-off and immediate allocation
     Draft --> Cancelled: Cancel with reason
-    Active --> Completed: Reconcile and release
+    Active --> Completed: Installation and handover verified, reconcile and release
     Active --> Cancelled: Reconcile and release
     Completed --> [*]
     Cancelled --> [*]
 ```
 
-`CreateDraft`, `UpdateRequirement`, `Activate`, `Reserve`, `Release`, `RecordIssue`, `Complete`, `Cancel` are proposed behavioral methods or coordinated operations. Only Active jobs accept new ordinary reservations/issues. The external advance payment and quotation process is not controlled by IMS. Completion/cancellation requires usage review, reasons/exceptions and automatic release of the remaining allocations in the same transaction. No auto-return or reopen. Historical returns and authorized corrections remain possible without changing the closed status.
+Draft preparation has no stock effect. Factory Manager signs off. The proposed activation action commits the approved version, partial reservations and shortage basis together. The Q-05 explicit alternative needs a durable pending-allocation state and guarded completion. Normal new issues/allocations require Active. Completion requires installation/handover and reconciliation, cancellation a reason and explicit issued-stock disposition. Atomically release unused allocations on both transitions. Historical authorized returns/corrections preserve terminal state.
 
 ### 8.2 Reservation and ReservationEvent
 
 Reservation: ReservationId, RequirementId, MaterialId (consistent with requirement), allocated quantity, remaining quantity or derived values, creation details. Multiple allocations against a single requirement are allowed. ReservationEvent: immutable event ID, ReservationId, kind (Allocated, Released, Consumed, approved compensating event where applicable), quantity, OperationId, actor/time, related issue ID where consumed. A fully consumed/released reservation remains historical and has zero outstanding quantity. Partial consumption and release may both occur; do not force a misleading final state when both happen.
 
-Remaining = allocated − consumed − released + approved compensating allocation effects. All components must be nonnegative as applicable, and remaining must never exceed valid allocation. Use explicit allocation lines when an issue consumes more than one reservation. Under lock, reserve q only if q <= A and q <= unallocated requirement. A reserved issue must consume its own reservation. An unreserved issue uses A, not another job's commitment. Explicit mixed lines may be posted atomically. No implicit backorder, automatic job prioritization or automatic reserve-on-return.
+Remaining equals allocated minus consumed minus released plus approved compensations. Bounds apply to the original valid allocation and the current state. For initial or later allocation under locks, q ≤ A and the approved unallocated requirement. Factory Manager chooses priorities and explicitly delegates release/reallocation. Allow partial allocation with shortage visibility. Only the same job's reservation can be consumed by an issue. Explicit mixed lines are atomic. Usable returns restore general availability.
 
 ### 8.3 Job readiness read model
 
@@ -219,9 +219,9 @@ For each requirement:
 
 - Effective net issued I = effective issue quantity − usable returns (incorporating approved issue/return reversals exactly once).
 - Unallocated U = max(0, RequiredQuantity − I − RemainingReservation).
-- Indicative shortage = max(0, U − current available stock). Separate jobs can compete for the same available amount; summing per-job shortage is not a reliable procurement plan.
+- Show remaining unallocated shortage after initial allocation. Show any currently coverable amount as a separate availability indicator, because multiple jobs can compete for the same free stock.
 - Show `Covered`, `PartiallyCovered`, or `Unallocated` as derived demand indicators, not persistent lifecycle states. Distinguish fully issued from merely reserved.
-- Post-issue waste remains in I, but display waste and outstanding waste/usage exceptions prominently. Do not claim physical readiness solely from U=0; a replacement may require a documented requirement change or management-approved exception (Q-06).
+- Post-issue waste stays in I and is shown separately from usable returns. Compare the first approved BOM, later approved revisions, issues, returns, waste and separately approved replacement/overrun. Waste requires staff readiness review even when U = 0. Missing Q-06 approvals keep applicable exceptional commands disabled.
 - A requirement reduction below committed quantity is blocked unless excess reservations are released or a documented, specifically authorized exception addresses the excess. Exceptions never bypass H >= R >= 0.
 
 Trace: FR-JOB-01–06, BR-02–04/14, UC-02/03/10/11, WF-01/02/06.
@@ -230,9 +230,9 @@ Trace: FR-JOB-01–06, BR-02–04/14, UC-02/03/10/11, WF-01/02/06.
 
 ### 9.1 IssueDisposition
 
-Track each reusable return or post-issue waste against an original issue movement. Fields: DispositionId, IssueMovementId, Kind (ReusableReturn, PostIssueWaste), quantity, material and job/purpose context derived from the issue, reason/condition, actor and operation/time, ReturnMovementId? (required for reusable return). Do not treat the disposition as a second physical movement. Maintain authoritative disposition history and compute its effective quantities including approved compensations.
+Track reusable returns and post-issue waste against the original job and issue. Store disposition identity, original movement, exact quantity, kind, actor/time, reason/evidence and optional linked return or correction movement. Record verified usable lengths in aggregate only and use the human-verified 1.00 m guidance for applicable guide rails, bottom bars and slats. Stock receives a reusable return once. Post-issue waste has no physical movement.
 
-Invariant: effective cumulative reusable returns + post-issue waste <= effective original issued quantity. Reject wrong-material or wrong-job references, over-disposition and duplicate postings. An in-stock waste movement has its own context and does not consume the disposition capacity of an issued item. Remnants may be returned only under agreed unit/interchangeability rules; do not assume a cut slat is equivalent to a new full-length item.
+Under locks, cumulative effective returns plus post-issue waste cannot exceed the effective original issue. Reject the wrong material/job and stale or excessive disposition. In-stock write-off instead uses current usable stock and a bounded Director-approved request. Keep decisions on universal approval, thresholds and independent overrun/replacement in Q-06 and IMS-028.
 
 ### 9.2 CorrectionRequest (root)
 
@@ -277,7 +277,7 @@ Apply equivalent approval semantics to CorrectionRequest. Do not persist an inte
 
 OpeningBatch: BatchId, approved baseline date, source reference/hash where appropriate, preparer, approval metadata, status (Draft, Pending, Posted, Rejected), lines, operation reference. OpeningLine: material, validated quantity, base unit, source row/reference, posted movement reference if quantity >0. A zero baseline is explicitly documented and establishes opening state without a dummy physical movement. Each material has at most one initial baseline under the MVP cutover policy; a repeat import must not double stock. No normal posting before material opening is established. Draft/preview does not change stock. Approval requires signed-off source/physical count and a distinct authorized approver; atomic posting establishes all validated opening lines or none. Reject duplicates, changed units, unapproved source data and invalid quantities. Subsequent stock differences use adjustment, not a new opening. No invented historic transaction imports.
 
-The physical schema must specify how new items created after migration establish a verified zero/initial baseline without weakening the same control. Confirm the cutover workflow under Q-07.
+Gate 1 supports verified zero or positive initial establishment, including new catalogue entries. Use manual category batching and a distinct Director with signed count-sheet evidence before live use. Store observation date, effective business date and actual approval/recording separately. Optional imports only prepare drafts.
 
 The initial opening transition advances projection revision to 1 for every approved line. Its physical revision is 1 for positive stock and remains 0 for an approved zero. Both transitions preserve reserved quantity at zero. Persisted establishment evidence distinguishes a verified zero from a pending position. [Manual opening ADR](../adr/016-manual-opening-establishment.md)
 
@@ -285,7 +285,7 @@ Trace: FR-REC-01–04, FR-IMP-01/02, BR-09/10/11, UC-05/12/13, WF-04/05/08.
 
 ## 11. Identity, audit and operation receipts
 
-Keep ASP.NET Core Identity user/password/session implementation in Infrastructure and authorization orchestration in Application/API. Domain records reference stable ActorId; do not pass IdentityUser or HttpContext into the domain. Roles are predefined Management Approver, Factory Manager, Staff Viewer, Operational Viewer and System Administrator as defined in the permissions specification. Current server-side authorization applies to all commands and reads. No implicit business access for administrator; role union does not permit self-approval. Account deactivation must retain historical actor references. Role and permission changes are auditable.
+Keep ASP.NET Core Identity and session implementation in Infrastructure, with orchestration in Application/API. Domain records retain stable ActorId. The [roles specification](../requirements/roles-and-permissions.md) governs Gate 1 and future company access. Live grant unions preserve independent actor checks. Deactivation preserves historical actor references, with role and permission changes audited.
 
 AuditEvent: immutable EventId, ActorId, action, target kind/id, UTC timestamp, OperationId/correlation where applicable, permitted reason, relevant before/after data and linked record IDs. Separate business and security scopes. No credentials, authentication tokens or unnecessary personal information. Business audit event commits with the command; failed authorization/security diagnostics are not evidence of successful stock posting.
 
@@ -298,7 +298,8 @@ Domain entities validate local invariants; application handlers coordinate cross
 | Command | Participants in one atomic transaction |
 |---|---|
 | Receive | Material/position, physical posting, operation receipt, audit; validate supplier. |
-| Reserve/release | Job/requirement, reservation/events, position, operation receipt, audit. |
+| Approve/activate and allocate | Job, reviewed requirement version and first approval evidence, all affected reservations/events and locked material positions, receipt and audit. |
+| Reserve/release | Job/requirement, reservation/events, position, operation receipt and audit. |
 | Issue | Job/requirement where applicable, position, reservation/events if reserved, physical posting, operation receipt, audit. |
 | Return/waste | Original issue and effective dispositions, position where applicable, job/requirement context, event/posting, receipt, audit. |
 | Record count | Current locked position snapshot, observation, receipt/audit as required. No stock effect. |
@@ -377,26 +378,25 @@ These are planned tests, not execution results. Existing BR-T, AT and WF IDs rem
 | DM-T19 | Post-issue waste makes actual readiness uncertain even if unallocated demand is zero. | BR-06; Q-06 |
 | DM-T20 | Direct API posting by viewer or revoked operator => denied; no mutation. | FR-AUTH-02; WF-07 |
 
-## 15. Pending decisions and handoff to database design
+## 15. Design decisions and implementation gates
 
-| Decision | Proposed baseline | Validation / source |
-|---|---|---|
-| DM-D01 | Single logical usable-stock position per material; no independent warehouses, bins, serial or batch tracking. | Q-02/Q-12; resolve before physical schema freeze. |
-| DM-D02 | Exact decimal quantities with per-material precision; no implicit unit conversion. | Q-01/Q-06; decide database numeric capacity with real examples. |
-| DM-D03 | Stable typed GUID identities; global normalized material code and job reference uniqueness. | Proposed engineering choice; validate actual source references and duplicate handling. |
-| DM-D04 | Manual job allocation and explicit events; requirement/readiness rules as above. | Q-04/Q-05/Q-06; confirm job fields and replacement material workflow. |
-| DM-D05 | Strict correction dependency checks; supported combinations reviewed individually. | Q-05/Q-06/Q-07; resolve before core correction implementation. |
-| DM-D06 | Independent opening/adjustment/correction approval and named actors. | Q-03/Q-07; production gate. |
-| DM-D07 | Explicit opening state, no normal posting before baseline; zero baseline documented. | Q-07; validate new item workflow and cutover. |
-| DM-D08 | UTC recorded timestamps and Asia/Colombo current business date; no backdating. | Q-12; date/report semantics before release. |
-| DM-D09 | Historical reservation events retained; historical availability reported only if reconstructable. | Q-09; reporting design. |
+| ID | Current disposition |
+|---|---|
+| DM-D01 | Company confirmed one usable stock position per material (Q-02). |
+| DM-D02 | Exact generic quantity ceiling retained with configured company precision (Q-01). |
+| DM-D03 | Immutable physical history and audited corrections retained. |
+| DM-D04 | Minimal job identity, original approved BOM and immediate partial allocation confirmed. Approve activation interaction before enabling (Q-04/05). |
+| DM-D05 | Bound corrections and exceptions require reviewed combinations, including write-off, replacement and overrun (Q-06, IMS-028). |
+| DM-D06 | Independent Director opening and count approval confirmed. Apply reviewed scope to other approvals (Q-03/06/07). |
+| DM-D07 | Verified opening including zero confirmed with signed observation evidence and separate posting dates (Q-07). |
+| DM-D08 | Preserve current Colombo date gate while Q-12 policies and historical report semantics remain open. |
+| DM-D09 | Reconstruct historical availability only from matched physical and reservation streams (Q-09/12). |
 
-Next deliverable: `database-design.md`. Map these concepts to PostgreSQL tables, keys, relationships, check constraints, uniqueness, indexes, precision, migration order, lock ordering and concurrency versions. Define identity and audit schemas, reservation/event history, source issue/disposition integrity, correction/approval links and operation receipt retention. Produce an ERD based on the approved concepts rather than creating a table for every value object or read model.
-
-The SRS, business rules, roles, use cases and architecture remain authoritative; new proposed refinements in this document require review and consistent updates to those files when accepted. Do not freeze the production schema before resolving company-sensitive decisions. Synthetic implementation and schema spikes can proceed with explicit assumptions.
+See [database design](database-design.md) for persistence and the [readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) for IMS-019/020 sequencing.
 
 ## Revision history
 
 | Version | Date | Summary |
 |---|---|---|
 | 0.1.0 | 2026-12-01 | Initial conceptual domain model, consistency contracts, correction policy and ERD handoff. |
+| 0.2.0 | 2026-12-06 | Reconciled approved BOM versions, allocation, dispositions and company controls. |

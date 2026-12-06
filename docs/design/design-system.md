@@ -29,6 +29,10 @@ Use the pinned CLI from `frontend/`. To review the preset or a component first, 
 
 The photo in `frontend/src/features/auth/assets/warehouse.jpg` is a locally stored, resized Pexels stock photo by **imeenhae**. It depicts a warehouse aisle. Company logo, imagery and brand approval remain open. [Photo source](https://www.pexels.com/photo/photo-of-warehouse-4277794/) · [Pexels License](https://www.pexels.com/license/)
 
+### Operational review and output
+
+Use readable narrow layouts for Director approval on mobile, with signed count-sheet evidence, actor, units and decision state in reading order. Test keyboard/focus and touch. Protect prior account forms and data when the shared workstation changes user. When approved, format issue slips and job summaries for print with authorized references, units and readable lines. Reuse the scoped server data and review the approved output priorities in [Q-09 and Q-10](../requirements/company-validation.md#q-09--operational-reports-and-thresholds).
+
 ## Compose a feature page
 
 Use the same page structure for inventory balances, supplier listings and jobs. Pick each feature’s permission expression, API contract, filter and table columns from its own reviewed specification. The shell already supplies the page container.

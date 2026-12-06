@@ -92,6 +92,10 @@ Use the disposable same-origin stack and synthetic role fixture in the browser v
 
 The [Gate 1 runbook](../docs/testing/gate-1.md) follows the same synthetic materials from catalogue creation through independent opening, verified receipt, restricted lookup and PostgreSQL evidence. The browser suite also exercises a stale draft, rejection, an all-zero batch and recovery after a committed response is interrupted.
 
+## Company workflow changes
+
+Gate 1 routes and generated clients remain the implemented contract. Before provisioning company roles, add reviewed Storekeeper receipt context and Supervisor job/availability scope with server-authorized fields. Test phone approval, named-account switching, scoped operation recovery and current permissions. Upcoming work includes immediate partial allocation, independently reviewed controls and prioritized printable or report outputs. [Company workflow decisions](../docs/requirements/company-validation.md) · [UI/UX specification](../docs/design/ui-ux-design.md)
+
 ## Verification
 
 ```sh

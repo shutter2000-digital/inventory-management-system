@@ -2,6 +2,8 @@
 
 **Status** — IMS-016 engineering decision for synthetic development. Company validation remains with IMS-001.
 
+**IMS-001 follow-up.** Verified usable receipt and supplier-less emergency reason are confirmed. Q-08 adds reviewed duplicate evidence safeguards, Q-12 requires controlled late entry, and Q-03 changes company projections. Keep Gate 1 policies until the respective implementations preserve scoped replay and pass regression checks. See the [impact matrix](../requirements/company-validation.md#gate-1-implementation-impact).
+
 ## Receipt evidence and consistency
 
 `PostStockReceipt` records an authorized staff member’s confirmation of a physical delivery. Every new receipt requires a nonblank single-line delivery reference of up to 128 characters. A linked supplier must be active. When the supplier is absent, the existing `notes` field carries the exception reason on the posting header. Notes are optional for linked receipts. Staff must include a supplier when applicable under the approved procedure. Company validation still owns the permitted exceptions and the verification procedure.
