@@ -138,7 +138,7 @@ function OpeningDraftForm({ latest, refresh }: { latest?: OpeningBatchDto; refre
       <Alert className="border-warning/40">
         <AlertTitle>Opening draft changed</AlertTitle>
         <AlertDescription>
-          Review server revision {latest.version} and compare it with the draft below before applying your edits.
+          Compare the current opening draft with your edits before saving.
           Current source {latest.sourceReference} · {latest.baselineDate} · {openingStatusLabels[latest.status]}.
         </AlertDescription>
       </Alert>

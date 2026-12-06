@@ -4,6 +4,7 @@ import { useForm } from "react-hook-form"
 import { Link, useParams } from "react-router"
 import { NotesField, TextField } from "@/components/inventory/field-control"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
+import { StaffReference } from "@/components/inventory/staff-reference"
 import { PageHeader } from "@/components/shared/page-header"
 import { LoadingState } from "@/components/shared/states"
 import { Badge } from "@/components/ui/badge"
@@ -203,7 +204,7 @@ function ActivationResult({ result }: { result: ActivateJobResultDto }) {
     <dl className="grid gap-3 text-sm sm:grid-cols-2">
       <div><dt className="text-muted-foreground">Approved revision</dt><dd>{result.job.job.currentApprovedRevision}</dd></div>
       <div><dt className="text-muted-foreground">Approved at</dt><dd><Timestamp value={result.approvedAt} /></dd></div>
-      <div><dt className="text-muted-foreground">Approved by</dt><dd className="break-all">{result.approvedBy}</dd></div>
+      <div><dt className="text-muted-foreground">Approved by</dt><dd><StaffReference id={result.approvedBy} /></dd></div>
       <div><dt className="text-muted-foreground">Reason</dt><dd className="whitespace-pre-wrap wrap-break-word">{result.reason}</dd></div>
       {result.signOffReference && <div><dt className="text-muted-foreground">External sign-off reference</dt>
         <dd className="wrap-break-word">{result.signOffReference}</dd></div>}
@@ -214,7 +215,7 @@ function ActivationResult({ result }: { result: ActivateJobResultDto }) {
       <TableBody>{result.allocations.map((line) => {
         const material = materials.get(line.requirementId)
         return <TableRow key={line.requirementId}>
-          <TableCell>{material ? <MaterialName material={material} /> : line.materialId}</TableCell>
+          <TableCell>{material ? <MaterialName material={material} /> : "Material details unavailable"}</TableCell>
           <TableCell><Quantity value={line.allocatedQuantity} unit={line.unitSymbol} /></TableCell>
           <TableCell><Quantity value={line.shortage} unit={line.unitSymbol} /></TableCell>
         </TableRow>

@@ -51,8 +51,6 @@ export function BalanceDetailPage() {
             <div><dt>Category</dt><dd>{row.categoryName}</dd></div>
             <div><dt>Base unit and precision</dt><dd>{row.unit.symbol} · {row.unit.precision} decimal places</dd></div>
             <div><dt>Low-stock threshold</dt><dd className="tabular-nums">{row.lowStockThreshold ?? "Unconfigured"}</dd></div>
-            <div><dt>Physical revision</dt><dd className="font-mono">{row.physicalVersion}</dd></div>
-            <div><dt>Balance revision</dt><dd className="font-mono">{row.version}</dd></div>
             <div><dt>Observed</dt><dd><Timestamp value={row.asOf} /></dd></div>
           </dl>
         </CardContent>

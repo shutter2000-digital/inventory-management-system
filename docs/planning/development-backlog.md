@@ -434,7 +434,7 @@ Reviewed [IMS-001](https://github.com/shutter2000-digital/inventory-management-s
 
 ### Recommended next sequence
 
-Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. IMS-024 provides staff job and reservation screens. IMS-025 adds issue, disposition and closure screens, followed by IMS-026 integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
+Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. IMS-024 provides staff job and reservation screens. IMS-025 provides source-aware issue, reusable return and ordinary closure screens with [workflow evidence](../testing/ims-025.md). IMS-026 follows with integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ## 10. Suggested issue template
 
