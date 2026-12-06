@@ -108,7 +108,7 @@ test("staff signs in, changes the temporary password and signs out of a protecte
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(nav.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "My account" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Users and roles" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Users and roles" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Design system" })).toHaveCount(0);
   await capture(page, "05-workspace-1024");
 
