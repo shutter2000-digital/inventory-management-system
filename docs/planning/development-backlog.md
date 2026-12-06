@@ -211,6 +211,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: FR-JOB-01/02; UC-10; DM-D04.
 - Acceptance. Use the existing unique external job reference and short title with stable identity. Persist exact versioned requirements and immutable original Factory Manager-approved BOM. Attribute later approved revisions. Guard reductions below commitments and keep commercial/site details external. Implement draft persistence and job locks first. Enable sign-off/activation only with the reviewed Q-05 interaction and IMS-020.
+- Foundation contract and acceptance handoff. Draft APIs, historical snapshots, replay and job locking are specified in [ADR-019](../adr/019-job-draft-revisions.md). The issue's original Active lifecycle acceptance still depends on IMS-020 and the reviewed Q-05 workflow.
 
 **IMS-020 — Reserve and release stock**
 

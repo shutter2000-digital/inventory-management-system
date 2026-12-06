@@ -440,6 +440,229 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Jobs.Job", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<long?>("CurrentApprovedRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("current_approved_revision");
+
+                    b.Property<long>("CurrentRequirementRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("current_requirement_revision");
+
+                    b.Property<long?>("OriginalApprovedRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("original_approved_revision");
+
+                    b.Property<string>("Reference")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_reference");
+
+                    b.Property<string>("ReferenceKey")
+                        .IsRequired()
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_reference_key")
+                        .UseCollation("C");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("title");
+
+                    b.Property<DateTimeOffset>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UpdatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("updated_by");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_jobs");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("ReferenceKey")
+                        .IsUnique()
+                        .HasDatabaseName("ux_jobs_external_reference_key");
+
+                    b.HasIndex("UpdatedBy");
+
+                    b.HasIndex("UpdatedAt", "Id")
+                        .HasDatabaseName("ix_jobs_updated_at");
+
+                    b.ToTable("jobs", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_jobs_identity", "btrim(external_reference) <> '' AND btrim(external_reference_key) <> '' AND btrim(title) <> ''");
+
+                            t.HasCheckConstraint("ck_jobs_lifecycle", "status IN ('draft', 'active', 'completed', 'cancelled')\nAND (original_approved_revision IS NULL) = (current_approved_revision IS NULL)\nAND (status <> 'draft' OR original_approved_revision IS NULL)\nAND (status NOT IN ('active', 'completed') OR original_approved_revision IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_jobs_revisions", "version >= 0 AND current_requirement_revision > 0\nAND (original_approved_revision IS NULL OR\n    (original_approved_revision > 0 AND original_approved_revision <= current_approved_revision\n    AND current_approved_revision <= current_requirement_revision))");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.JobRequirement", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BaseUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_unit_id");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<short>("QuantityPrecision")
+                        .HasColumnType("smallint")
+                        .HasColumnName("quantity_precision");
+
+                    b.HasKey("Id")
+                        .HasName("pk_job_requirements");
+
+                    b.HasAlternateKey("JobId", "Id")
+                        .HasName("ak_job_requirements_job_id_id");
+
+                    b.HasIndex("BaseUnitId");
+
+                    b.HasIndex("MaterialId");
+
+                    b.HasIndex("JobId", "MaterialId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_job_requirements_job_material");
+
+                    b.ToTable("job_requirements", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_job_requirements_precision", "quantity_precision BETWEEN 0 AND 6");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.JobRequirementRevision", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<DateTimeOffset?>("ApprovedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("approved_at");
+
+                    b.Property<Guid?>("ApprovedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("approved_by");
+
+                    b.Property<DateTimeOffset>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("CreatedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("created_by");
+
+                    b.Property<int>("LineCount")
+                        .HasColumnType("integer")
+                        .HasColumnName("line_count");
+
+                    b.Property<Guid>("OperationReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_receipt_id");
+
+                    b.Property<string>("Reason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.HasKey("JobId", "Revision")
+                        .HasName("pk_job_requirement_revisions");
+
+                    b.HasIndex("ApprovedBy");
+
+                    b.HasIndex("CreatedBy");
+
+                    b.HasIndex("OperationReceiptId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_job_requirement_revisions_receipt");
+
+                    b.ToTable("job_requirement_revisions", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_job_requirement_revisions_evidence", "(approved_by IS NULL) = (approved_at IS NULL)\nAND (approved_at IS NULL OR approved_at >= created_at)\nAND (revision = 1 OR coalesce(btrim(reason), '') <> '')");
+
+                            t.HasCheckConstraint("ck_job_requirement_revisions_number", "revision > 0 AND line_count BETWEEN 0 AND 100");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.JobRequirementRevisionLine", b =>
+                {
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<long>("Revision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("revision");
+
+                    b.Property<Guid>("RequirementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requirement_id");
+
+                    b.Property<decimal>("RequiredQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("required_quantity");
+
+                    b.Property<long>("RequirementVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("requirement_version");
+
+                    b.HasKey("JobId", "Revision", "RequirementId")
+                        .HasName("pk_job_requirement_revision_lines");
+
+                    b.HasIndex("JobId", "RequirementId");
+
+                    b.ToTable("job_requirement_revision_lines", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_job_requirement_lines_quantity", "required_quantity > 0 AND required_quantity <= 999999999999.999999 AND scale(required_quantity) <= 6");
+
+                            t.HasCheckConstraint("ck_job_requirement_lines_version", "requirement_version BETWEEN 1 AND revision");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Domain.Opening.OpeningBatch", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2101,6 +2324,95 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_units_of_measure_updated_by");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.Job", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_jobs_created_by");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UpdatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_jobs_updated_by");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.JobRequirement", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalogue.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("BaseUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirements_units_of_measure");
+
+                    b.HasOne("Inventory.Domain.Jobs.Job", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirements_jobs");
+
+                    b.HasOne("Inventory.Domain.Catalogue.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirements_materials");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.JobRequirementRevision", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("ApprovedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_job_requirement_revisions_approved_by");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CreatedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirement_revisions_created_by");
+
+                    b.HasOne("Inventory.Domain.Jobs.Job", null)
+                        .WithMany()
+                        .HasForeignKey("JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirement_revisions_jobs");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("OperationReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirement_revisions_receipts");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Jobs.JobRequirementRevisionLine", b =>
+                {
+                    b.HasOne("Inventory.Domain.Jobs.JobRequirement", null)
+                        .WithMany()
+                        .HasForeignKey("JobId", "RequirementId")
+                        .HasPrincipalKey("JobId", "Id")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirement_lines_identity");
+
+                    b.HasOne("Inventory.Domain.Jobs.JobRequirementRevision", null)
+                        .WithMany()
+                        .HasForeignKey("JobId", "Revision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_requirement_lines_revision");
                 });
 
             modelBuilder.Entity("Inventory.Domain.Opening.OpeningBatch", b =>

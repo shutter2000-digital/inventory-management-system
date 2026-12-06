@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using Inventory.Application.Transactions;
+using Inventory.Domain.Jobs;
 using Inventory.Domain.Opening;
 using Inventory.Domain.Stock;
 
@@ -17,7 +18,10 @@ public sealed class StockLockPlan(IEnumerable<Guid> materialIds, IEnumerable<Gui
 }
 
 public sealed record LockedStockPosition(Guid MaterialId, Guid BaseUnitId, short Precision, bool Active, StockState State);
-public sealed record StockLockResult(IReadOnlyList<LockedStockPosition> Positions, BusinessFailure? Failure = null);
+public sealed record StockLockResult(IReadOnlyList<LockedStockPosition> Positions, BusinessFailure? Failure = null)
+{
+    public IReadOnlyList<Job> Jobs { get; init; } = [];
+}
 public sealed record LockedReceiptPosition(LockedStockPosition Position, StockBalanceLabels Labels, bool HasOpeningEvidence);
 public sealed record ReceiptStockLockResult(IReadOnlyList<LockedReceiptPosition> Positions, BusinessFailure? Failure = null);
 

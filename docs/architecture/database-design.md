@@ -165,17 +165,22 @@ IMS-012 adds the nullable, restrictive `stock_postings.supplier_id` foreign key.
 
 ### 5.2 Jobs, requirements and reservation ledger
 
+IMS-019 implements the four job tables below. Reservation tables, activation, approved changes and fulfillment are planned.
+
 | Table | Columns | Keys and rules |
 |---|---|---|
-| `ims.jobs` | Stable UUID, external reference and stable lookup key, short title, lifecycle status and revision, original approved revision pointer, current approved revision pointer, sign-off/closure actor/time and reason or evidence links | Unique external key. Attach both revision references to the same job with reviewed constraints. Draft may have no approved version. Completed requires activation, handover evidence and closure record. No direct delete or reopen. |
-| `ims.job_requirements` | Stable requirement ID, job ID, material ID, and current required quantity or projection reference | Unique job/material. Preserve material identity for movement and reservation links. Current mutable work must never replace the original approved BOM. |
-| Proposed requirement revisions and lines | Job-scoped revision number and immutable line snapshots with stable requirement IDs, exact quantities, unit identity, actor/time/reason and approval metadata | Unique (job, revision) and unique (revision, requirement). First approved revision stays fixed. Retain later approved versions and their attribution. Finalize physical table and FK shape in IMS-019. |
+| `ims.jobs` | UUID, external reference and normalized key, title, lifecycle, version, creator/updater and times, current requirement revision, original/current approved revision | Unique reference key with C collation across states. Three deferred FKs bind pointers to the same job's revisions. Runtime starts Draft at job version 0 and snapshot 1. It advances draft revisions only. |
+| `ims.job_requirements` | Stable requirement UUID, job, material, base unit and quantity precision | Unique job/material. Same-job composite relation for revision lines. Restrictive catalogue FKs and historical quantity-definition guards. |
+| `ims.job_requirement_revisions` | Job UUID and revision number, unique operation receipt, creator, timestamp, reason, line count, nullable approval actor and timestamp | One complete immutable snapshot per accepted command. Approval pointers require actual signed evidence. Runtime cannot set the approval fields. |
+| `ims.job_requirement_revision_lines` | Job ID, revision, requirement UUID, exact numeric quantity, line version | Composite FKs ensure the job owns both the snapshot and identity. Insert only while its receipt is pending. Copied lines link to their prior version and quantity. |
 | `ims.reservations` | `id uuid`, `requirement_id uuid`, `allocated_quantity q`, `remaining_quantity q`, `created_by uuid`, `created_at ts`, `version i64` | PK; FK requirement; CHECK allocated >0 and remaining between zero and allocated. Keep zero-remaining history. Multiple reservations per requirement allowed. |
 | `ims.reservation_events` | `id uuid`, `reservation_id uuid`, `operation_receipt_id uuid`, `event_no int`, `kind str(32)`, `quantity q`, `issue_movement_id uuid?`, `correction_line_id uuid?`, `recorded_at ts`, `effective_date date`, `actor_id uuid`, `reason str(1000)?` | PK; FK reservation/receipt/movement/correction/actor; UQ(operation_receipt_id,event_no); qty >0; types allocated/released/consumed/compensating_restore/compensating_release; consumed requires issue link. Partial unique index on reservation_id where kind=allocated. |
 
 A reservation row projects allocated minus released and consumed, plus approved restoration and minus compensating release. Its events are durable. Consume only that job's reservation and keep explicit unreserved issue lines. Requirement changes preserve commitments and approved revisions. Replacement or overrun authorizes an exact quantity against a job/material/revision through the IMS-028 request contract. Store bound proposal and decision evidence with enforceable one-decision uniqueness before enabling any exceptional operation.
 
-IMS-019 establishes job identity, draft persistence, revisions and job locking. IMS-020 adds reservation rows, events and runtime projection grants in reviewed migrations. Keep activation and reserved writes disabled until both are integrated with the Q-05 interaction. The proposed initial allocation and status change commit together. The explicit separate step alternative requires a reviewed pending state and guarded completion.
+IMS-019 defers the cyclic revision pointer checks until commit. The runtime role inserts draft data and updates only version, current requirement revision and update attribution. An unapproved draft cannot populate either approved pointer. Database guards protect the first approved revision, committed snapshots, and the frozen unit and precision of referenced materials. A draft-only reference permits an otherwise eligible material archive. Active approved demand prevents archive. See [ADR-019](../adr/019-job-draft-revisions.md).
+
+IMS-020 adds reservation rows, events and runtime projection grants. Any activation must use the reviewed Q-05 interaction and commit approved BOM, allocation and the job state together under the global lock order.
 
 ### 5.3 Issue disposition
 
@@ -276,6 +281,7 @@ Every FK uses restrictive deletion unless a documented Identity-only relationshi
 | stock_postings | (effective_date,id); (recorded_at,id); (supplier_id,effective_date); unique source links | Movement history and deliveries. |
 | job_requirements | UQ(job_id,material_id); (material_id,job_id) | Demand lookup and catalogue eligibility. |
 | jobs | Unique external job key and scoped lifecycle/reference filters | Lookup of confirmed jobs with minimal identity. |
+| Job revision tables | PK (job, revision) and (job, revision, requirement), unique operation receipt | Bounded snapshot lookup, same-job ownership and one revision per accepted operation. |
 | reservations | (requirement_id,id); partial (requirement_id) WHERE remaining_quantity > 0 | Allocation history and outstanding demand. |
 | reservation_events | (reservation_id,recorded_at,id); (issue_movement_id) | Replay and issue traceability. |
 | issue_dispositions | (issue_movement_id,recorded_at,id); (original_disposition_id) | Effective returns/waste and correction bounds. |

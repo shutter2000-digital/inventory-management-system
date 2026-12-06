@@ -2,6 +2,8 @@
 
 **Status** — IMS-014 engineering decision for the synthetic single-location model. Company decisions under IMS-001, API-D02 and DB-D01–05 remain open.
 
+**IMS-019 follow-up.** The shared writer now locks persisted jobs before material positions. The draft job API uses that lock phase. Job-linked physical posting and reserved-quantity writes still require the integrated reservation and source model. [ADR-019](019-job-draft-revisions.md)
+
 **IMS-001 follow-up.** IMS-019 can extend draft persistence and job locks. Activation and reserved writes wait for IMS-020 and the reviewed immediate reservation interaction. Keep exact replay, immutable physical history, independent approval and rollback. See [Gate 2 readiness](../requirements/company-validation.md#gate-2-transaction-readiness).
 
 Traceability includes FR-STK-08, FR-AUD-01/02, BR-15, API-D02 and DB-T04–06. The PostgreSQL tests assert persisted results for competing stock writes, actor/key races and rollback after a staged write.

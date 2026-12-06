@@ -315,10 +315,15 @@ public sealed class TransactionKernelTests(AuthenticationDatabaseFixture databas
             await AssertRolledBackAsync(key);
         }
 
+        var job = await JobDraftTestSupport.CreateDraftAsync(staff, JobDraftTestSupport.NewDraft());
         var jobKey = Guid.NewGuid();
-        using var unsupported = await PostAsync(staff, receipt, jobKey, [Guid.NewGuid()]);
+        using var unsupported = await PostAsync(staff, receipt, jobKey, [JobDraftTestSupport.JobId(job)]);
         await AssertProblemAsync(unsupported, HttpStatusCode.Conflict, "stock.workflowUnavailable");
         await AssertRolledBackAsync(jobKey);
+        var missingKey = Guid.NewGuid();
+        using var missing = await PostAsync(staff, receipt, missingKey, [Guid.NewGuid()]);
+        await AssertProblemAsync(missing, HttpStatusCode.NotFound, "resource.notFound");
+        await AssertRolledBackAsync(missingKey);
         await AssertPositionAsync(initialized.Id, 10m, 0);
         await AssertPositionAsync(pending.Id, 0m, 0);
     }

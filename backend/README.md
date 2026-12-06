@@ -222,11 +222,11 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --f
 
 For an interactive check, migrate the dedicated local database with `pwsh -File scripts/dev.ps1 -Mode Host -Database Local -Migrate`. Use a synthetic Factory Manager and a distinct Management Approver to establish opening, then sign in as a manager and renew CSRF. Post `/api/v1/stock/receipts` with a deliberate operation UUID, a delivery reference and approved material quantities as strings. Link an active supplier or include the exception explanation in `notes`. Read the returned posting and current balances, then repeat with the same key and payload to verify replay. If a reply is lost, check the operation-status route first. [Receipt API](../docs/architecture/api-design.md#verified-receipts) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
 
-## Company requirements and Gate 2
+## Job draft foundation
 
-Gate 1 keeps exact configured precision, independent opening, same-day Colombo receipts and its original predefined scope. [IMS-001](../docs/requirements/company-validation.md#gate-1-implementation-impact) tracks reviewed release requirements and Gate 1 regression scope. New Storekeeper/Supervisor access, duplicate delivery evidence and late entry need reviewed contracts that preserve live authorization, historic records and authorized replay.
+Use the [job HTTP contract](../docs/architecture/api-design.md#7-jobs-and-allocation-uc-02-uc-10-uc-11) for draft creation, bounded reads, one historical revision and requirement edits. Use synthetic job references, titles and exact decimal quantities. A draft POST may have an empty requirements array. PUT supplies the current job and line version, or explicit null to add a material, plus a reason. Staff Viewer is a standard reader. Management and Factory Manager can create/edit with the corresponding read scope. Shared operation receipts and audit commit with every new snapshot. Read current detail separately from a historical replay.
 
-For IMS-019 implement draft jobs, immutable approved requirements and job locks before position locks. Persistent reservation events, projection writes and the reviewed immediate allocation interaction are IMS-020 dependencies for activation. Keep current guards until the path can commit atomically. [Gate 2 readiness](../docs/requirements/company-validation.md#gate-2-transaction-readiness)
+The IMS-019 migration adds only job and requirement snapshot tables. Use the existing isolated PostgreSQL tests to verify archive/unit rules, act on actual locks, and verify the staged writes and pending/committed receipt boundary. Pending opening is visible in planning and must be established before future allocation. The shared writer locks jobs before positions. See the [ADR and IMS-020 handoff](../docs/adr/019-job-draft-revisions.md) for pointer, grant, activation and reservation rules.
 
 ## Author migrations
 

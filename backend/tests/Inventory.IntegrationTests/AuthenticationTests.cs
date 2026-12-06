@@ -752,22 +752,36 @@ public sealed class AuthenticationDatabaseFixture : IAsyncLifetime
 
     public async Task DisposeAsync() => await database.DisposeAsync();
 
-    internal async Task ExecuteAsMigratorAsync(string sql)
-    {
-        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
-        await using var connection = new NpgsqlConnection(migration);
-        await connection.OpenAsync(timeout.Token);
-        await PostgreSqlTestDatabase.ExecuteAsync(connection, sql, timeout.Token);
-    }
-
-    internal async Task<T> ReadScalarAsMigratorAsync<T>(string sql, Guid id)
+    internal async Task ExecuteAsMigratorAsync(string sql, params object[] parameters)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
         await using var connection = new NpgsqlConnection(migration);
         await connection.OpenAsync(timeout.Token);
         await using var command = new NpgsqlCommand(sql, connection);
-        command.Parameters.Add(new NpgsqlParameter<Guid> { TypedValue = id });
+        foreach (var value in parameters) command.Parameters.AddWithValue(value);
+        await command.ExecuteNonQueryAsync(timeout.Token);
+    }
+
+    internal async Task<T> ReadScalarAsMigratorAsync<T>(string sql, params object[] parameters)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var connection = new NpgsqlConnection(migration);
+        await connection.OpenAsync(timeout.Token);
+        await using var command = new NpgsqlCommand(sql, connection);
+        foreach (var value in parameters) command.Parameters.AddWithValue(value);
         return Assert.IsType<T>(await command.ExecuteScalarAsync(timeout.Token));
+    }
+
+    internal async Task ExecuteAsMigratorAsync(NpgsqlBatch batch)
+    {
+        using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await using var connection = new NpgsqlConnection(migration);
+        await connection.OpenAsync(timeout.Token);
+        await using var transaction = await connection.BeginTransactionAsync(timeout.Token);
+        batch.Connection = connection;
+        batch.Transaction = transaction;
+        await batch.ExecuteNonQueryAsync(timeout.Token);
+        await transaction.CommitAsync(timeout.Token);
     }
 
     // This fixture uses an isolated owner transaction to stand in for the future approved opening flow.

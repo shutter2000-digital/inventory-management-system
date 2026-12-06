@@ -44,6 +44,8 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
+            "/api/v1/jobs", "/api/v1/jobs/{id}", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
+            "/api/v1/jobs/{id}/requirements/{materialId}",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
@@ -55,7 +57,7 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(42, ids.Length);
+        Assert.Equal(47, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
@@ -105,6 +107,7 @@ public sealed class OpenApiContractTests
             type => type.GetString() == "array");
 
         AssertCatalogue(root, paths);
+        AssertJobs(root, paths);
         var recovery = paths.GetProperty("/api/v1/operations/{clientOperationId}").GetProperty("get");
         AssertAccess(recovery, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
         Assert.Equal("GetOperationStatus", recovery.GetProperty("operationId").GetString());
@@ -120,6 +123,42 @@ public sealed class OpenApiContractTests
 
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    private static void AssertJobs(JsonElement root, JsonElement paths)
+    {
+        const string jobs = "/api/v1/jobs";
+        foreach (var path in new[] { jobs, jobs + "/{id}", jobs + "/{id}/requirement-revisions/{revision}" })
+        {
+            var read = paths.GetProperty(path).GetProperty("get");
+            AssertAccess(read, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+            Assert.Equal(PermissionKeys.JobsRead, Assert.Single(SupplierPermissionKeys(read)));
+        }
+
+        foreach (var (path, method, status, fields, permission) in new[]
+        {
+            (jobs, "post", "201", new[] { "jobCardReference", "requirements", "title" }, PermissionKeys.JobsCreate),
+            (jobs + "/{id}/requirements/{materialId}", "put", "200",
+                new[] { "expectedJobVersion", "expectedRequirementVersion", "reason", "requiredQuantity" }, PermissionKeys.JobsUpdate)
+        })
+        {
+            var write = paths.GetProperty(path).GetProperty(method);
+            AssertAccess(write, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+            Assert.Equal(new[] { permission, PermissionKeys.JobsRead }.Order(StringComparer.Ordinal),
+                SupplierPermissionKeys(write).Order(StringComparer.Ordinal));
+            Assert.True(write.GetProperty("responses").GetProperty(status).GetProperty("headers")
+                .TryGetProperty("Idempotency-Replayed", out _));
+            Assert.Contains(write.GetProperty("parameters").EnumerateArray(), value =>
+                value.GetProperty("name").GetString() == "Idempotency-Key" && value.GetProperty("required").GetBoolean());
+            var body = Resolve(root, write.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+            Assert.False(body.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(fields, body.GetProperty("required").EnumerateArray().Select(field => field.GetString()).Order(StringComparer.Ordinal));
+            var detail = ResponseSchema(root, write, status, "application/json").GetProperty("properties");
+            var summary = Resolve(root, detail.GetProperty("job")).GetProperty("properties");
+            Assert.Equal(new[] { "draft", "active", "completed", "cancelled" },
+                summary.GetProperty("status").GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
+            Assert.Equal(RevisionString.Pattern, Resolve(root, summary.GetProperty("version")).GetProperty("pattern").GetString());
+        }
     }
 
     private static void AssertStock(JsonElement root, JsonElement paths)

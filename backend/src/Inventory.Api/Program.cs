@@ -3,12 +3,14 @@ using Inventory.Api.Auth;
 using Inventory.Api.Catalogue;
 using Inventory.Api.Contracts;
 using Inventory.Api.Health;
+using Inventory.Api.Jobs;
 using Inventory.Api.Opening;
 using Inventory.Api.OpenApi;
 using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
 using Inventory.Infrastructure.Catalogue;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Jobs;
 using Inventory.Infrastructure.Opening;
 using Inventory.Infrastructure.Persistence;
 using Inventory.Infrastructure.Transactions;
@@ -40,6 +42,7 @@ builder.Services.AddInventoryIdentity();
 builder.Services.AddInventoryCatalogue();
 builder.Services.AddInventoryTransactions();
 builder.Services.AddInventoryOpening();
+builder.Services.AddInventoryJobs();
 builder.AddStaffAuthentication();
 builder.Services.AddScoped<AccountSecurityChanges>();
 builder.Services.AddScoped<SchemaReadiness>();
@@ -57,6 +60,7 @@ api.MapSuppliers();
 api.MapOperationRecovery();
 api.MapOpening();
 api.MapStock();
+api.MapJobs();
 
 if (app.Environment.IsDevelopment())
 {

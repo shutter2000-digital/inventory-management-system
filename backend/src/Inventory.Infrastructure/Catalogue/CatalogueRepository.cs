@@ -3,6 +3,7 @@ using System.Linq.Expressions;
 using Inventory.Application.Authorization;
 using Inventory.Application.Catalogue;
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Jobs;
 using Inventory.Domain.Opening;
 using Inventory.Infrastructure.Persistence;
 using Inventory.Infrastructure.Stock;
@@ -185,11 +186,22 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
 
     public async Task<bool> HasRecordedUnitUseAsync(Guid id, CancellationToken ct) =>
         await db.OpeningLines.AnyAsync(line => line.BaseUnitId == id, ct) ||
+        await db.JobRequirements.AnyAsync(requirement => requirement.BaseUnitId == id, ct) ||
         await MaterialRows.AnyAsync(row => row.Unit.Id == id && (row.Stock.OpeningEstablished ||
             row.Stock.OnHand != 0 || row.Stock.Reserved != 0 || row.Stock.PhysicalVersion != 0 || row.Stock.Version != 0), ct);
 
     public Task<bool> HasOpeningHistoryAsync(Guid id, CancellationToken ct) =>
         db.OpeningLines.AnyAsync(line => line.MaterialId == id, ct);
+
+    public Task<bool> HasJobRequirementHistoryAsync(Guid id, CancellationToken ct) =>
+        db.JobRequirements.AnyAsync(row => row.MaterialId == id, ct);
+
+    public Task<bool> HasActiveApprovedJobDemandAsync(Guid id, CancellationToken ct) =>
+        (from requirement in db.JobRequirements
+         join job in db.Jobs on requirement.JobId equals job.Id
+         join line in db.JobRequirementRevisionLines on requirement.Id equals line.RequirementId
+         where requirement.MaterialId == id && job.Status == JobStatus.Active && line.Revision == job.CurrentApprovedRevision
+         select line.RequirementId).AnyAsync(ct);
 
     public Task<bool> HasUnresolvedOpeningAsync(Guid id, CancellationToken ct) =>
         (from line in db.OpeningLines
@@ -199,7 +211,7 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
 
     public Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<bool>("""
-            SELECT (to_regclass('ims.job_requirements') IS NOT NULL OR to_regclass('ims.reservations') IS NOT NULL
+            SELECT (to_regclass('ims.reservations') IS NOT NULL
                 OR to_regclass('ims.reservation_events') IS NOT NULL OR to_regclass('ims.stock_counts') IS NOT NULL
                 OR to_regclass('ims.adjustment_requests') IS NOT NULL OR to_regclass('ims.issue_dispositions') IS NOT NULL
                 OR to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
