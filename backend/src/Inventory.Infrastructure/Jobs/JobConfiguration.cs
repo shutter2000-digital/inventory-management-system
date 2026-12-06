@@ -65,6 +65,7 @@ internal sealed class JobConfiguration :
             table.HasCheckConstraint("ck_job_requirements_precision", "quantity_precision BETWEEN 0 AND 6"));
         map.HasKey(row => row.Id).HasName("pk_job_requirements");
         map.HasAlternateKey(row => new { row.JobId, row.Id }).HasName("ak_job_requirements_job_id_id");
+        map.HasAlternateKey(row => new { row.Id, row.MaterialId }).HasName("ak_job_requirements_id_material");
         map.HasAlternateKey(row => new { row.Id, row.JobId, row.MaterialId }).HasName("ak_job_requirements_identity_scope");
         map.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
         map.Property(row => row.JobId).HasColumnName("job_id");
@@ -90,6 +91,8 @@ internal sealed class JobConfiguration :
                 AND (approved_at IS NULL OR approved_at >= created_at)
                 AND (revision = 1 OR coalesce(btrim(reason), '') <> '')
                 """);
+            table.HasCheckConstraint("ck_job_requirement_revisions_sign_off",
+                "sign_off_reference IS NULL OR (approved_by IS NOT NULL AND btrim(sign_off_reference) <> '')");
         });
         map.HasKey(row => new { row.JobId, row.Revision }).HasName("pk_job_requirement_revisions");
         map.Property(row => row.JobId).HasColumnName("job_id");
@@ -102,6 +105,9 @@ internal sealed class JobConfiguration :
         map.Property(row => row.ApprovedBy).HasColumnName("approved_by")
             .Metadata.SetBeforeSaveBehavior(PropertySaveBehavior.Ignore);
         map.Property(row => row.ApprovedAt).HasColumnName("approved_at")
+            .Metadata.SetBeforeSaveBehavior(PropertySaveBehavior.Ignore);
+        map.Property(row => row.SignOffReference).HasColumnName("sign_off_reference")
+            .HasMaxLength(Reservation.SignOffReferenceLength)
             .Metadata.SetBeforeSaveBehavior(PropertySaveBehavior.Ignore);
         map.HasIndex(row => row.OperationReceiptId).IsUnique().HasDatabaseName("ux_job_requirement_revisions_receipt");
         map.HasOne<Job>().WithMany().HasForeignKey(row => row.JobId)

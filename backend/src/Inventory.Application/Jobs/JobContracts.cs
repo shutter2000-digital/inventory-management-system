@@ -22,11 +22,11 @@ public sealed record JobMaterialView(Guid MaterialId, string Code, string Name, 
 public sealed record JobRequirementView(Guid Id, long Version, decimal RequiredQuantity, JobMaterialView Material);
 
 public sealed record JobRevisionView(Guid JobId, long Revision, string? Reason, Guid CreatedBy, DateTimeOffset CreatedAt,
-    Guid? ApprovedBy, DateTimeOffset? ApprovedAt, IReadOnlyList<JobRequirementView> Lines)
+    Guid? ApprovedBy, DateTimeOffset? ApprovedAt, IReadOnlyList<JobRequirementView> Lines, string? SignOffReference = null)
 {
     public static JobRevisionView From(JobRequirementRevision revision, IReadOnlyList<JobRequirementView> lines) =>
         new(revision.JobId, revision.Revision, revision.Reason, revision.CreatedBy, revision.CreatedAt,
-            revision.ApprovedBy, revision.ApprovedAt, lines);
+            revision.ApprovedBy, revision.ApprovedAt, lines, revision.SignOffReference);
 }
 
 public sealed record JobView(JobSummaryView Job, JobRevisionView RequirementRevision);

@@ -216,6 +216,7 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             return Reject<JobReservationOperationView>(BusinessFailure.StaleVersion with { Field = "expectedApprovedRevision" });
 
         var approvedLines = (await store.ReadRevisionLinesAsync(jobId, approvedRevision, ct)).ToDictionary(line => line.RequirementId);
+        var netIssuedByRequirement = await store.ReadEffectiveNetIssuedByRequirementAsync([jobId], ct);
         var missingRequirements = input.Lines.Select(line => line.RequirementId)
             .Where(id => !requirements.ContainsKey(id)).Distinct().ToArray();
         var foreignRequirements = missingRequirements.Length == 0
@@ -256,9 +257,9 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             if (line.ExpectedStockVersion is long expectedStock && position.State.Version != expectedStock)
                 return Reject<JobReservationOperationView>(BusinessFailure.StaleVersion with { Field = $"lines[{i}].expectedStockVersion" });
 
-            // Effective net issued quantity is 0 until IMS-021 adds source-aware job issues.
+            var existingNetIssued = netIssuedByRequirement.GetValueOrDefault(line.RequirementId);
             var existingOutstanding = outstandingByRequirement.GetValueOrDefault(line.RequirementId);
-            var unallocated = Reservation.UnallocatedDemand(approvedLine.RequiredQuantity, 0m, existingOutstanding);
+            var unallocated = Reservation.UnallocatedDemand(approvedLine.RequiredQuantity, existingNetIssued, existingOutstanding);
             if (line.Quantity > unallocated)
                 return Reject<JobReservationOperationView>(RequirementConflict($"lines[{i}].quantity",
                     "Requested allocation exceeds the requirement's remaining unallocated approved demand."));
@@ -355,6 +356,7 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             : await store.FindForeignReservationIdsAsync(missingReservations, jobId, ct);
 
         var approvedLines = (await store.ReadRevisionLinesAsync(jobId, approvedRevision, ct)).ToDictionary(line => line.RequirementId);
+        var netIssuedByRequirement = await store.ReadEffectiveNetIssuedByRequirementAsync([jobId], ct);
         var outstandingByRequirement = reservations.Values
             .GroupBy(row => row.RequirementId)
             .ToDictionary(group => group.Key, group => group.Sum(row => row.RemainingQuantity));
@@ -409,7 +411,8 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             reservation.Release(line.Quantity, requirement.QuantityPrecision);
             outstandingByRequirement[requirement.Id] -= line.Quantity;
             var approvedQty = approvedLines.TryGetValue(requirement.Id, out var approvedLine) ? approvedLine.RequiredQuantity : 0m;
-            var unallocatedAfter = Reservation.UnallocatedDemand(approvedQty, 0m, outstandingByRequirement[requirement.Id]);
+            var unallocatedAfter = Reservation.UnallocatedDemand(approvedQty, netIssuedByRequirement.GetValueOrDefault(requirement.Id),
+                outstandingByRequirement[requirement.Id]);
             var after = afterByMaterial[reservation.MaterialId].After;
             var releaseEvent = ReservationEvent.Released(Guid.NewGuid(), reservation, transaction.ReceiptId,
                 i + 1, line.Quantity, requirement.QuantityPrecision, after.Version,
@@ -509,6 +512,7 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             .ToDictionary(line => line.RequirementId);
         var destApprovedLines = (await store.ReadRevisionLinesAsync(destinationJob.Id, destApprovedRevision, ct))
             .ToDictionary(line => line.RequirementId);
+        var netIssuedByRequirement = await store.ReadEffectiveNetIssuedByRequirementAsync(sortedJobIds, ct);
 
         var outstandingByRequirement = reservations.Values
             .GroupBy(row => row.RequirementId)
@@ -561,9 +565,10 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
                 return Reject<JobReallocationOperationView>(ReservationConflict($"lines[{i}].quantity",
                     "Requested reallocation exceeds the source reservation's remaining quantity."));
 
+            var existingDestNetIssued = netIssuedByRequirement.GetValueOrDefault(destReq.Id);
             var existingDestOutstanding = outstandingByRequirement.GetValueOrDefault(destReq.Id);
             var cumulativeDest = addedByDestRequirement.GetValueOrDefault(destReq.Id) + line.Quantity;
-            var destUnallocated = Reservation.UnallocatedDemand(destApprovedLine.RequiredQuantity, 0m, existingDestOutstanding);
+            var destUnallocated = Reservation.UnallocatedDemand(destApprovedLine.RequiredQuantity, existingDestNetIssued, existingDestOutstanding);
             if (cumulativeDest > destUnallocated)
                 return Reject<JobReallocationOperationView>(RequirementConflict($"lines[{i}].quantity",
                     "Requested reallocation exceeds the destination requirement's remaining unallocated approved demand."));
@@ -599,7 +604,8 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             source.Release(line.Quantity, sourceReq.QuantityPrecision);
             outstandingByRequirement[sourceReq.Id] -= line.Quantity;
             var sourceApprovedQty = sourceApprovedLines.TryGetValue(sourceReq.Id, out var srcLine) ? srcLine.RequiredQuantity : 0m;
-            var sourceUnallocatedAfter = Reservation.UnallocatedDemand(sourceApprovedQty, 0m, outstandingByRequirement[sourceReq.Id]);
+            var sourceUnallocatedAfter = Reservation.UnallocatedDemand(sourceApprovedQty,
+                netIssuedByRequirement.GetValueOrDefault(sourceReq.Id), outstandingByRequirement[sourceReq.Id]);
 
             var releaseEvent = ReservationEvent.Released(Guid.NewGuid(), source, transaction.ReceiptId,
                 eventNo++, line.Quantity, sourceReq.QuantityPrecision, after.Version,
@@ -616,7 +622,7 @@ public sealed class JobReservationCommands(IBusinessOperations operations, IJobR
             created.Add(destination);
             outstandingByRequirement[destReq.Id] = outstandingByRequirement.GetValueOrDefault(destReq.Id) + line.Quantity;
             var destUnallocatedAfter = Reservation.UnallocatedDemand(destApprovedLines[destReq.Id].RequiredQuantity,
-                0m, outstandingByRequirement[destReq.Id]);
+                netIssuedByRequirement.GetValueOrDefault(destReq.Id), outstandingByRequirement[destReq.Id]);
 
             var allocateEvent = ReservationEvent.Allocated(Guid.NewGuid(), destination, transaction.ReceiptId,
                 eventNo++, destReq.QuantityPrecision, after.Version, stagedPositions.EffectiveDate, input.Reason);

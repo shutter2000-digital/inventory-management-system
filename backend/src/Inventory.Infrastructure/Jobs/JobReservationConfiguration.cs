@@ -1,6 +1,7 @@
 using Inventory.Domain.Catalogue;
 using Inventory.Domain.Jobs;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Stock;
 using Inventory.Infrastructure.Transactions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Metadata.Builders;
@@ -31,7 +32,7 @@ internal sealed class JobReservationConfiguration :
         map.Property(row => row.CreatedAt).HasColumnName("created_at");
         map.Property(row => row.Version).HasColumnName("version").IsConcurrencyToken();
         map.Ignore(row => row.IsOutstanding);
-        map.Ignore(row => row.ReleasedQuantity);
+        map.Ignore(row => row.SettledQuantity);
 
         map.HasOne<JobRequirement>().WithMany()
             .HasForeignKey(row => new { row.RequirementId, row.JobId, row.MaterialId })
@@ -56,14 +57,16 @@ internal sealed class JobReservationConfiguration :
     {
         map.ToTable("reservation_events", "ims", table =>
         {
-            table.HasCheckConstraint("ck_reservation_events_kind", "kind IN ('allocated', 'released')");
+            table.HasCheckConstraint("ck_reservation_events_kind", "kind IN ('allocated', 'released', 'consumed')");
             table.HasCheckConstraint("ck_reservation_events_number", "event_no > 0 AND position_version > 0");
             table.HasCheckConstraint("ck_reservation_events_quantity",
                 "quantity > 0 AND quantity <= 999999999999.999999 AND scale(quantity) <= 6");
             table.HasCheckConstraint("ck_reservation_events_effective_date",
                 "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
             table.HasCheckConstraint("ck_reservation_events_reason",
-                "(kind = 'released' AND coalesce(btrim(reason), '') <> '') OR (kind = 'allocated' AND (reason IS NULL OR btrim(reason) <> ''))");
+                "(kind = 'released' AND coalesce(btrim(reason), '') <> '') OR (kind IN ('allocated', 'consumed') AND (reason IS NULL OR btrim(reason) <> ''))");
+            table.HasCheckConstraint("ck_reservation_events_issue_movement",
+                "(kind = 'consumed') = (issue_movement_id IS NOT NULL)");
         });
         map.HasKey(row => row.Id).HasName("pk_reservation_events");
         map.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
@@ -78,9 +81,12 @@ internal sealed class JobReservationConfiguration :
         map.Property(row => row.RecordedAt).HasColumnName("recorded_at");
         map.Property(row => row.EffectiveDate).HasColumnName("effective_date");
         map.Property(row => row.Reason).HasColumnName("reason").HasMaxLength(CatalogueText.NotesLength);
+        map.Property(row => row.IssueMovementId).HasColumnName("issue_movement_id");
 
         map.HasOne<Reservation>().WithMany().HasForeignKey(row => row.ReservationId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_reservation_events_reservation");
+        map.HasOne<StockMovement>().WithMany().HasForeignKey(row => row.IssueMovementId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_reservation_events_issue_movement");
         map.HasOne<OperationReceipt>().WithMany().HasForeignKey(row => row.OperationReceiptId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_reservation_events_receipt");
         map.HasOne<InventoryUser>().WithMany().HasForeignKey(row => row.ActorId)
@@ -90,6 +96,10 @@ internal sealed class JobReservationConfiguration :
             .HasDatabaseName("ux_reservation_events_receipt_no");
         map.HasIndex(row => row.ReservationId).IsUnique().HasFilter("kind = 'allocated'")
             .HasDatabaseName("ux_reservation_events_allocated");
+        map.HasIndex(row => new { row.IssueMovementId, row.ReservationId }).IsUnique().HasFilter("kind = 'consumed'")
+            .HasDatabaseName("ux_reservation_events_issue_reservation");
+        map.HasIndex(row => row.IssueMovementId, "ix_reservation_events_issue_movement")
+            .HasFilter("issue_movement_id IS NOT NULL");
         map.HasIndex(row => new { row.ReservationId, row.RecordedAt, row.EventNo, row.Id })
             .HasDatabaseName("ix_reservation_events_reservation");
         map.HasIndex(row => new { row.PositionVersion, row.ReservationId })

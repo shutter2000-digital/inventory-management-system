@@ -186,4 +186,23 @@ public sealed class StockPosition
         Version = transition.After.Version;
         UpdatedAt = recordedAt;
     }
+
+    public void ApplyIssue(StockTransition transition, DateTimeOffset recordedAt)
+    {
+        if (transition.Before != State
+            || !OpeningEstablished || !transition.After.OpeningEstablished
+            || transition.After.OnHand >= OnHand
+            || transition.After.Reserved > Reserved
+            || transition.After.PhysicalVersion != PhysicalVersion + 1
+            || transition.After.Version != Version + 1)
+        {
+            throw new InvalidOperationException("The issue transition does not match the locked position.");
+        }
+
+        OnHand = transition.After.OnHand;
+        Reserved = transition.After.Reserved;
+        PhysicalVersion = transition.After.PhysicalVersion;
+        Version = transition.After.Version;
+        UpdatedAt = recordedAt;
+    }
 }

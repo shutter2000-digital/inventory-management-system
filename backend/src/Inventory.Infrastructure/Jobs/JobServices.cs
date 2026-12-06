@@ -10,10 +10,11 @@ public static class JobServices
         .AddScoped<IJobReservationStore, JobReservationRepository>()
         .AddScoped<JobCommands>()
         .AddScoped<JobReservationCommands>()
+        .AddScoped<JobActivationCommands>()
         .AddSingleton(JobCommands.CreateAction)
         .AddSingleton(JobCommands.SetRequirementAction)
         .AddSingleton(JobReservationCommands.ReserveAction)
         .AddSingleton(JobReservationCommands.ReleaseAction)
-        .AddSingleton(JobReservationCommands.ReallocateAction);
-    // JobActivationCandidate and its BusinessAction remain intentionally unregistered pending Q-05 review.
+        .AddSingleton(JobReservationCommands.ReallocateAction)
+        .AddSingleton(JobActivationCommands.Action);
 }

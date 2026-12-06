@@ -178,7 +178,7 @@ public static class ApiOpenApi
         }
         else if (type == typeof(CommittedReservationLineDto) && schema.Properties?.ContainsKey("eventKind") == true)
         {
-            schema.Properties["eventKind"] = JobReservationEndpoints.EventKindSchema();
+            schema.Properties["eventKind"] = JobReservationEndpoints.MutationEventKindSchema();
         }
         else if (type == typeof(StockBalanceDto) && schema.Properties?.ContainsKey("lowStockStatus") == true)
         {
@@ -187,6 +187,15 @@ public static class ApiOpenApi
         else if ((type == typeof(StockPostingDto) || type == typeof(StockMovementDto)) && schema.Properties?.ContainsKey("kind") == true)
         {
             schema.Properties["kind"] = StockOpenApi.Choices(StockQueries.MovementKinds);
+            if (type == typeof(StockMovementDto) && schema.Properties.ContainsKey("issueSource"))
+            {
+                schema.Properties["issueSource"] = StockOpenApi.NullableChoices(StockQueries.IssueSources);
+            }
+        }
+        else if ((type == typeof(StockIssueLineRequest) || type == typeof(CommittedIssueLineDto))
+            && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = StockOpenApi.Choices(StockQueries.IssueLineKinds);
         }
         else if (type == typeof(ReceiptRequest) && schema.Properties?["notes"] is OpenApiSchema notes)
         {

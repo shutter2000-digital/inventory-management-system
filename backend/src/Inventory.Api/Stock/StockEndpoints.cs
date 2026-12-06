@@ -20,6 +20,12 @@ internal static class StockEndpoints
             .WithMetadata(new IdempotentOperationContract()).Accepts<ReceiptRequest>("application/json")
             .Produces<OperationResultDto>(201).ProducesApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 503)
             .DescribeReceipt();
+        stock.MapPost("/issues", PostIssueAsync).WithName(IssueCommands.Post)
+            .RequirePermissions(PermissionKeys.StockIssuePost, PermissionKeys.StockBalanceRead,
+                PermissionKeys.MaterialsRead, PermissionKeys.StockMovementsRead)
+            .WithMetadata(new IdempotentOperationContract()).Accepts<StockIssueRequest>("application/json")
+            .Produces<StockIssueResultDto>(201).ProducesApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 503)
+            .DescribeIssue();
         stock.MapGet("/balances", ListBalancesAsync).WithName("ListStockBalances")
             .RequirePermissions(BalancePermissions).Produces<PageResponse<StockBalanceDto>>().ProducesApiProblems(400, 401, 403)
             .DescribeStockList(balances: true);
@@ -46,6 +52,22 @@ internal static class StockEndpoints
 
         var result = await commands.PostAsync(key, input, ct);
         return BusinessMutationTransport.Write(http, result, receipt => OperationResultDto.From(receipt, key, result.CommittedAt!.Value));
+    }
+
+    private static async Task<IResult> PostIssueAsync(HttpContext http, IssueCommands commands, CancellationToken ct)
+    {
+        var (_, key, request, failure) = await BusinessMutationTransport.ReadAsync<StockIssueRequest>(
+            http, create: true, MaximumRequestBytes, "stock issue", ct);
+        if (failure is not null) return failure;
+        if (!request!.TryToInput(out var input, out var fieldError))
+        {
+            return fieldError!.Code == "validation.failed"
+                ? ApiProblems.Create(422, fieldError.Code, fieldError.Message, errors: [fieldError])
+                : ApiProblems.InvalidRequest(fieldError);
+        }
+
+        var result = await commands.PostAsync(key, input!, ct);
+        return BusinessMutationTransport.Write(http, result, issue => StockIssueResultDto.From(issue, key, result.CommittedAt!.Value));
     }
 
     private static async Task<IResult> ListBalancesAsync(HttpContext http, StaffAuthorization authorization,
@@ -90,9 +112,12 @@ internal static class StockEndpoints
         var supplierScope = authorization.HasPermission(PermissionKeys.SuppliersRead);
         if (!supplierScope && (http.Request.Query.ContainsKey("supplierId") || http.Request.Query.ContainsKey("search")))
             return ApiProblems.ForStatus(403);
+        var jobScope = authorization.HasPermission(PermissionKeys.JobsRead);
+        if (!jobScope && http.Request.Query.ContainsKey("jobId"))
+            return ApiProblems.ForStatus(403);
         var failure = StockQueries.ReadMovements(http.Request.Query, out var list, out var query);
         if (failure is not null) return failure;
-        var page = await reader.MovementsAsync(query!, supplierScope, ct);
+        var page = await reader.MovementsAsync(query!, supplierScope, jobScope, ct);
         return Results.Ok(Page(page, list!, StockMovementDto.From));
     }
 
@@ -101,7 +126,8 @@ internal static class StockEndpoints
     {
         if (!InventoryReadVisibility.StockHistory(authorization.Actor)) return ApiProblems.ForStatus(404);
         if (!BusinessMutationTransport.TryUuid(id, out var key)) return BusinessMutationTransport.InvalidId();
-        return await reader.MovementAsync(key, authorization.HasPermission(PermissionKeys.SuppliersRead), ct) is { } item
+        return await reader.MovementAsync(key, authorization.HasPermission(PermissionKeys.SuppliersRead),
+            authorization.HasPermission(PermissionKeys.JobsRead), ct) is { } item
             ? Results.Ok(StockMovementDto.From(item)) : ApiProblems.ForStatus(404);
     }
 
@@ -110,7 +136,8 @@ internal static class StockEndpoints
     {
         if (!InventoryReadVisibility.StockHistory(authorization.Actor)) return ApiProblems.ForStatus(404);
         if (!BusinessMutationTransport.TryUuid(id, out var key)) return BusinessMutationTransport.InvalidId();
-        return await reader.PostingAsync(key, authorization.HasPermission(PermissionKeys.SuppliersRead), ct) is { } item
+        return await reader.PostingAsync(key, authorization.HasPermission(PermissionKeys.SuppliersRead),
+            authorization.HasPermission(PermissionKeys.JobsRead), ct) is { } item
             ? Results.Ok(StockPostingDto.From(item)) : ApiProblems.ForStatus(404);
     }
 

@@ -121,6 +121,13 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
                 return BusinessResult<T>.Reject(KeyConflict);
             }
 
+            if (receipt.ResultMetadata is { } metadataJson
+                && ReceiptMetadata.ContainsJobReferences(metadataJson, definition.TargetType)
+                && StaffAuthorization.Check(actor, [PermissionKeys.JobsRead]) != AccessDecision.Allowed)
+            {
+                return BusinessResult<T>.Reject(BusinessFailure.Denied(AccessDecision.Forbidden));
+            }
+
             var committed = receipt.ResultMetadata is { } stored && receipt.CommittedAt.HasValue
                 ? JsonSerializer.Deserialize<BusinessOutcome<T>>(stored, ReceiptMetadata.Json)
                 : null;
