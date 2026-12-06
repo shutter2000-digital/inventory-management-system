@@ -135,6 +135,14 @@ Open <http://localhost:8080>. The web container serves the SPA and proxies `/api
 
 Use `docker compose --env-file .env -f infra/compose.yaml --profile app down` to stop and remove containers while retaining local data.
 
+## Production planning
+
+Use company-owned and funded infrastructure accounts and an authorized IMS subdomain. Cloud hosting is preferred. Management approves provider, recurring budget, private PostgreSQL connectivity and the named internal or external IT support owner. The proposed topology uses HTTPS on one origin with separate runtime and migration accounts, protected persistent keys/state and encrypted backups. Use authorized staging to rehearse migrations and access controls with synthetic records.
+
+Automate daily PostgreSQL backups and perform an isolated restore rehearsal. Record the recovered backup point, restore start, service and integrity verification times, owner, and ledger/projection, grant and operation-recovery checks. Measure RPO against a maximum of 24 hours and RTO against the agreed target within 4–8 business hours. Rotate backups separately from retaining operational, audit and operation receipt records. Company expectation is approximately 5–7 years minimum pending record-class policy. Approve retention and access before introducing data pruning.
+
+IMS-042 owns deployment and restore evidence, IMS-043 owns device/workflow UAT, and IMS-044/045 own training and handover. Obtain company authorization, signed physical count and approved opening, named roles and documented support before live use. [Company decisions](../docs/requirements/company-validation.md#q-11--production-ownership-and-recovery)
+
 ## Isolated Playwright smoke test
 
 The harness pins Playwright **1.65.1** and uses its matching Chromium build.

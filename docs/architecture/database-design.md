@@ -1,16 +1,16 @@
 # IMS — Database Design and ERD
 
-**Version:** 0.1.0  
-**Date:** 2026-12-01  
-**Status:** Proposed physical design; review and company validation pending  
+**Version:** 0.2.0\
+**Date:** 2026-12-06\
+**Status:** Gate 1 persistence and proposed extensions aligned with company requirements\
 **Canonical path:** `docs/architecture/database-design.md`  
 **Project:** Shutter 2000 Plus Inventory Management System (NexaDigital, IS3200)
 
 ## 1. Purpose and design authority
 
-This specification maps the approved direction and proposed domain baseline into a PostgreSQL relational design for EF Core/Npgsql. It is the implementation reference for mappings, migrations, persistence adapters and database integration tests. It does not claim that a database has been provisioned or migrations executed.
+This specification covers existing Gate 1 persistence and planned PostgreSQL extensions. The [Gate 1 record](../testing/gate-1.md) identifies verified migrations. Job, reservation, count, correction and new approval tables below describe design. The [company decision register](../requirements/company-validation.md) identifies policy gates for future migration.
 
-Read together with the [SRS](../requirements/SRS.md), [business rules](../requirements/business-rules.md), [roles and permissions](../requirements/roles-and-permissions.md), [use cases](../requirements/use-cases.md), [system architecture](system-architecture.md) and [domain model](domain-model.md). Preserve their FR, BR, UC, AT, WF, RBAC-T and DM-T identifiers. This document refines persistence decisions; conflicting business decisions must be reviewed in the parent documents before implementation. The company requested consolidated stock movement and balance visibility, job-related usage and reporting. Reservation, independent approval, single-location, opening and correction controls remain proposed, not established company procedures.
+Read with the [SRS](../requirements/SRS.md), [business rules](../requirements/business-rules.md), [roles and permissions](../requirements/roles-and-permissions.md), [use cases](../requirements/use-cases.md), [system architecture](system-architecture.md) and [domain model](domain-model.md). Keep IDs stable. Company confirms one usable-stock position per material, verified manual opening, independent opening/count approval and immediate reservations. Changes to affected schema and migration scope require reviewed decisions.
 
 ## 2. Physical design conventions
 
@@ -21,14 +21,14 @@ Read together with the [SRS](../requirements/SRS.md), [business rules](../requir
 | Identity | Application-generated UUID primary keys; domain typed GUID wrappers converted at mapping boundary. Human references are separate. |
 | Naming | Lowercase snake_case; explicit table, column, FK, check and index names in mappings. |
 | Quantities | Unconstrained PostgreSQL `numeric` with explicit range and scale checks; C# `decimal`. Proposed max absolute quantity 999999999999.999999, up to six decimal places. |
-| Time | `timestamptz` server UTC instants; `date` for local business date in Asia/Colombo. Normal postings use current local date. |
+| Time | `timestamptz` server UTC instants and `date` for Colombo business date. Capture real observation/recorded/approval/commit evidence under the approved workflow. Current-day-only posting stays until Q-12 is implemented. |
 | State | Bounded `text` values with named CHECK constraints; persist explicit stable codes, not enum ordinals. |
 | Concurrency | Explicit `bigint` revisions and row locks; do not use wall clock timestamps as stock revisions. |
 | History | Restrict deletion of historical records; catalogue/user lifecycle through status. No cascading deletion of business evidence. |
 | Nullability | NOT NULL unless explicitly marked `?` in the dictionary; optional relationships validated by command type. |
 | Text | Explicit maximum lengths (codes 64, names 200, reasons/notes 1000, references 128 unless specified); reject whitespace-only required values. |
 
-Use exact quantities without silent rounding. A column declared `numeric(18,6)` can round excessive scale on assignment before a CHECK sees it; the proposed unconstrained numeric plus finite bounded checks avoids that behavior. Check `abs(q) <= 999999999999.999999` and `q = trunc(q,6)` for every stored quantity (reject special non-finite values via the finite range); apply nonnegative/positive/nonzero rules as appropriate. Reject input exceeding the material's permitted decimal places before writing, including excessive submitted fractional digits according to the API contract. Use `decimal`, not `double`; report aggregates must remain representable or return a controlled error. Confirm capacity and precision with actual slat, paint and piece examples (Q-01/Q-06). Unit policy is immutable after any opening, movement, reservation, requirement or count history uses it.
+Gate 1 persists unconstrained `numeric` with range and scale checks to reject extra precision rather than round it. Validate material precision and input scale before writing. Preserve the six-place generic storage range. Q-01 company precision is applied through approved catalogue configuration, normally integer counts and at most two places for continuous measurements. Preserve historical unit interpretation. Keep common quantities exact end-to-end using C# `decimal`.
 
 ### Dictionary notation
 
@@ -167,12 +167,15 @@ IMS-012 adds the nullable, restrictive `stock_postings.supplier_id` foreign key.
 
 | Table | Columns | Keys and rules |
 |---|---|---|
-| `ims.jobs` | `id uuid`, `job_card_reference str(128)`, `job_card_key str(128)`, `description str(1000)?`, `planned_date date?`, `status str(16)`, `created_by uuid`, `created_at ts`, `updated_by uuid`, `updated_at ts`, `activated_by uuid?`, `activated_at ts?`, `closed_by uuid?`, `closed_at ts?`, `closure_reason str(1000)?`, `version i64` | PK; UQ job_card_key; status draft/active/completed/cancelled; pair actor/time fields; closed status requires closure reason and actor/time; completed requires prior activation. No direct delete or reopen. |
-| `ims.job_requirements` | `id uuid`, `job_id uuid`, `material_id uuid`, `required_quantity q`, `created_by uuid`, `created_at ts`, `updated_by uuid`, `updated_at ts`, `version i64` | PK; FK job/material; UQ(job_id,material_id); UQ(id,material_id) for movement integrity; quantity >=0 (zero only for an authorized retained requirement after change; new line >0). |
+| `ims.jobs` | Stable UUID, external reference and stable lookup key, short title, lifecycle status and revision, original approved revision pointer, current approved revision pointer, sign-off/closure actor/time and reason or evidence links | Unique external key. Attach both revision references to the same job with reviewed constraints. Draft may have no approved version. Completed requires activation, handover evidence and closure record. No direct delete or reopen. |
+| `ims.job_requirements` | Stable requirement ID, job ID, material ID, and current required quantity or projection reference | Unique job/material. Preserve material identity for movement and reservation links. Current mutable work must never replace the original approved BOM. |
+| Proposed requirement revisions and lines | Job-scoped revision number and immutable line snapshots with stable requirement IDs, exact quantities, unit identity, actor/time/reason and approval metadata | Unique (job, revision) and unique (revision, requirement). First approved revision stays fixed. Retain later approved versions and their attribution. Finalize physical table and FK shape in IMS-019. |
 | `ims.reservations` | `id uuid`, `requirement_id uuid`, `allocated_quantity q`, `remaining_quantity q`, `created_by uuid`, `created_at ts`, `version i64` | PK; FK requirement; CHECK allocated >0 and remaining between zero and allocated. Keep zero-remaining history. Multiple reservations per requirement allowed. |
 | `ims.reservation_events` | `id uuid`, `reservation_id uuid`, `operation_receipt_id uuid`, `event_no int`, `kind str(32)`, `quantity q`, `issue_movement_id uuid?`, `correction_line_id uuid?`, `recorded_at ts`, `effective_date date`, `actor_id uuid`, `reason str(1000)?` | PK; FK reservation/receipt/movement/correction/actor; UQ(operation_receipt_id,event_no); qty >0; types allocated/released/consumed/compensating_restore/compensating_release; consumed requires issue link. Partial unique index on reservation_id where kind=allocated. |
 
-A reservation row is a current projection of its events: allocated − released − consumed + approved restoration − approved compensating release. Restoration cannot exceed valid original allocation. Normal reserve after return creates a new reservation, not a history edit. A movement may consume several reservations via several events; all must belong to the same requirement and the sum must equal the reserved component of issue. Explicit unreserved component may be represented by its own line; never consume another job's allocations. Domain handlers enforce demand limits, job state and closure release. A job requirement change and closure exception are captured in immutable audit records with reason and before/after quantities; no extra workflow table is needed for MVP unless company requires it.
+A reservation row projects allocated minus released and consumed, plus approved restoration and minus compensating release. Its events are durable. Consume only that job's reservation and keep explicit unreserved issue lines. Requirement changes preserve commitments and approved revisions. Replacement or overrun authorizes an exact quantity against a job/material/revision through the IMS-028 request contract. Store bound proposal and decision evidence with enforceable one-decision uniqueness before enabling any exceptional operation.
+
+IMS-019 establishes job identity, draft persistence, revisions and job locking. IMS-020 adds reservation rows, events and runtime projection grants in reviewed migrations. Keep activation and reserved writes disabled until both are integrated with the Q-05 interaction. The proposed initial allocation and status change commit together. The explicit separate step alternative requires a reviewed pending state and guarded completion.
 
 ### 5.3 Issue disposition
 
@@ -227,7 +230,7 @@ Use predefined permission mappings as the sole business permission source, with 
 
 `control.audit_events`: `id uuid PK`, `actor_id uuid? FK`, `operation_receipt_id uuid? FK`, `scope str(16)` (business/security), `action str(128)`, `target_type str(64)`, `target_id str(128)?`, `recorded_at ts`, `reason str(1000)?`, `before_data jsonb?`, `after_data jsonb?`, `related_refs jsonb?`, `correlation_id uuid?`. Actor nullable only for explicitly identified system/security events; successful business events require actor and associated operation where applicable. JSON is a restricted versioned audit snapshot, not authoritative stock or permissions. Append-only; no ordinary update/delete privileges. Business audit and outcome commit with business operation; separate security logs for denied requests or errors do not imply posting. Retention, authorized export and privileged maintenance require company agreement. Audit is not claimed tamper-proof against database administrators.
 
-IMS-007 creates the initial audit table. IMS-008 adds `correlation_id`, `before_data`, `after_data` and `related_refs` for the security events. Account role and status evidence commits with the change. A bounded, deduplicated denial event uses its own write, with a safe permission category and no request body or resource identifier. Runtime remains insert-only. IMS-036 owns the scoped audit readers and the remaining audit fields.
+IMS-007 creates audit storage. IMS-008 records grant/status changes in the same transaction and safe denial events separately. Runtime remains insert-only for audit. IMS-036/037 own typed queries. Use distinct business and security permissions with proposed Management-only business audit pending Q-03f.
 
 Business receipts from IMS-014 require a successful outcome and matching audit event before commit. Runtime can insert only claim columns and can complete the claim once. New business audit events reference a pending receipt with matching actor and action. The narrowly scoped receipt trigger checks audit linkage as the owner, using a fixed search path and qualified tables. Runtime audit remains insert-only. The operation reader projects safe references and supports the older IMS-011 receipt envelope.
 
@@ -238,9 +241,9 @@ Default isolation READ COMMITTED with explicit row locks. All write paths (inclu
 1. Authenticate, parse and validate command shape; determine full affected actor/job/material/approval set from references without treating pre-lock reads as authoritative.
 2. Start the transaction. For identity administration, take the security coordination advisory lock first. Lock the relevant account rows sorted by UUID and revalidate session state and current permission grants. Grant and status changes use the same account locks. Acquire security locks before the receipt's actor FK and before business locks.
 3. Claim the actor-scoped operation key with `INSERT ... ON CONFLICT (actor_id, client_operation_id) DO NOTHING`. On conflict, use a subsequent statement to read the committed receipt with a new READ COMMITTED snapshot. Matching action and hash return the previous result after current resource visibility checks. A mismatched key returns conflict. A rolled-back claim leaves no receipt and an unhandled unique violation requires rollback.
-4. Lock referenced job rows in ascending UUID order, then all affected pre-created stock_positions rows in ascending UUID order. Catalogue writes affecting a material coordinate here, not via a competing lock order. For material creation insert catalogue + position in one transaction; normalized uniqueness prevents duplicate records. Category/unit/supplier metadata changes and use checks lock their relevant rows in a consistent later order, with no inverse acquisition.
+4. Lock referenced jobs in ascending UUID order, then affected stock position rows in ascending UUID order. Writers share this order. Create material and position in one transaction. Take category/unit/supplier locks in their later groups so archive and posting serialize.
 5. Lock dependents in this fixed order: materials, categories, units, suppliers, job_requirements, reservations, original stock_movements, issue_dispositions, stock_counts, opening_batches/lines, adjustment_requests, correction_requests/lines. Within each group sort by UUID. Lock mutable rows or immutable source rows where needed for serialization; position/job locks are the primary consistency boundary. All paths using dependent locks must respect order. Re-read dependent set; if changed, rollback and recompute. Avoid lazy loading during writes that acquires unexpected locks.
-6. Validate material precision, active state and opening evidence, request state and actor, current physical revision, demand and dispositions. Verify the active supplier and source evidence for a receipt under its lock. Simulate all multi-line effects and enforce H >= R >= 0 and projected reservation consistency. Append events and movements, update affected projections and revisions, complete approval or closure and record the audit and receipt outcome. Commit all effects together before responding.
+6. Validate active state, material precision, opening evidence, approver and request status, physical revision, demand and disposition capacity. Verify supplier and reviewed duplicate evidence under its lock for new receipts. Recheck authorization and present stock capacity for any permitted late entry. Stage all effects under the same coordinator, including H ≥ R ≥ 0, and write approval, balance, immutable movements/events, audit and operation result atomically.
 7. Retry only transient contention (`40P01`, `40001` where applicable) by restarting whole transaction with bounded backoff and same operation ID; no retries for insufficient stock or stale approvals. Unknown commit result: recover via same key or authorized operation-status query. Never generate a fresh key automatically for same logical posting.
 
 Example position invariant (illustrative SQL, not migration):
@@ -272,7 +275,7 @@ Every FK uses restrictive deletion unless a documented Identity-only relationshi
 | stock_movements | (material_id,position_physical_version,line_no); (posting_id,line_no) UQ; (requirement_id); (original_movement_id); (correction_line_id) | Ledger replay, job usage, corrections. |
 | stock_postings | (effective_date,id); (recorded_at,id); (supplier_id,effective_date); unique source links | Movement history and deliveries. |
 | job_requirements | UQ(job_id,material_id); (material_id,job_id) | Demand lookup and catalogue eligibility. |
-| jobs | UQ(job_card_key); (status,planned_date,id) | Active jobs and schedule filtering. |
+| jobs | Unique external job key and scoped lifecycle/reference filters | Lookup of confirmed jobs with minimal identity. |
 | reservations | (requirement_id,id); partial (requirement_id) WHERE remaining_quantity > 0 | Allocation history and outstanding demand. |
 | reservation_events | (reservation_id,recorded_at,id); (issue_movement_id) | Replay and issue traceability. |
 | issue_dispositions | (issue_movement_id,recorded_at,id); (original_disposition_id) | Effective returns/waste and correction bounds. |
@@ -289,11 +292,13 @@ Use parameterized SQL and bounded pagination; order by a stable unique tiebreake
 
 - `stock_status`: H, R, H−R, threshold, material/unit and opening/active state. Low-stock alert uses the agreed available-quantity threshold; label uninitialized stock separately.
 - `movement_history`: physical posting/line, signed delta, effective date, recorded instant, actor and allowed source references. For a ledger period, opening plus in/out changes must equal closing, per material.
-- `job_material_status`: requirement, effective issues, returns, outstanding reservations, waste, unallocated requirement and exception flags; no inferred installation completion.
+- `job_material_status`: original approved BOM, later approved revision, effective issues, usable returns, R, waste, authorized replacements/overruns and shortages. Preserve readiness and installation/handover as distinct concepts.
 - `stock_reconciliation`: observed/expected count, physical revision, request/decision state and resulting movement.
-- `stock_as_of`: reconstruct H from physical lines and R from reservation event effects for a clearly defined recorded-time or business-date cutoff. Use a consistent statement/transaction snapshot; do not mix current reservations with historic H. Business date is not guaranteed exact commit timestamp. MVP can offer end-of-business-day historical reporting rather than claiming precise historical intra-transaction state; define late-commit semantics and verify test cases.
+- `stock_as_of`: reconstruct H and R with the same effective-date and recorded cutoff/snapshot policy, including the establishment state at cutoff. If no reservation history exists for that period, show historical on-hand only. Q-09/Q-12 decide month-end and restatement behavior. Preserve original recorded chronology and test late-entry cases.
 
-Never aggregate raw quantities across unlike materials/units. For stock usage summaries group by material and unit; value/cost reports are deferred until costs and valuation method are approved. Report pagination and exports enforce the same RBAC/data scope as interactive queries.
+Group quantities by material and unit. Keep report rows and print/export scope consistent. Current stock, low stock, date-range receipts/issues, job usage/shortages, returns/wastage and discrepancy/adjustment views use the same authorized basis.
+
+Existing migrations protect exact scale, one position per material, approved opening evidence and receipt references. Q-01/Q-02/Q-07 need no schema narrowing, location entities or opening rewrite. Q-08 should start with a supplier-scoped locked lookup for the reviewed normalized reference policy. Review historical collisions, archived and supplier-less cases before indexing or adding any unique constraint. Q-12 may require occurrence-time and approval evidence, gated by the selected calendar or elapsed policy. No speculative columns or global unique delivery reference.
 
 ## 11. EF Core mapping and migration plan
 
@@ -325,7 +330,7 @@ backend/tests/Inventory.IntegrationTests/
 
 One context/connection for business data and Identity where practical; use `IdentityDbContext` with UUID keys and explicit schema mappings, or share the same connection and transaction if contexts are deliberately separated. Domain entities stay framework-independent. Use `IEntityTypeConfiguration<T>` for keys, relationships, conversions, precision, checks, indexes and concurrency tokens. Map typed UUIDs via value converters (with appropriate comparers where necessary). Configure numeric without precision typmod and add range/scale checks; inspect generated DDL to verify no hidden rounding. Use UTC DateTime or DateTimeOffset mapped with Npgsql's UTC requirements. Map projections for reading only, do not attach view DTOs for update. Use explicit original-version checks for mutable entities; EF concurrency tokens supplement locks, not replace stock availability validation.
 
-Suggested migration sequence (one reviewed baseline migration is acceptable for a fresh database):
+The following is a conceptual dependency order. Preserve verified migrations and use focused new ones only when the reviewed feature requires them.
 
 1. Schemas, Identity tables, permissions/role mappings and security coordination singleton; controlled bootstrap administrator process (no default password).
 2. Control operation receipts and audit tables; business catalogue, supplier and stock-position tables.
@@ -333,7 +338,7 @@ Suggested migration sequence (one reviewed baseline migration is acceptable for 
 4. Stock postings/movements, reservation events, dispositions, opening establishments; add deferred-order FKs for cyclic optional references after all referenced tables exist. Ensure FK insertion order is feasible; insert requests before outputs, original movement before dependent return, receipt claim before events. No mandatory circular insert dependencies.
 5. Named constraints and indexes, append-only privilege restrictions, read views and seeded reference data. Test generated migration against a clean PostgreSQL instance.
 
-Keep migration files in source control, review generated SQL, and never edit an already deployed migration. CI tests both fresh migration and supported upgrade path using disposable real PostgreSQL. Deployment uses a controlled migration job with dedicated DDL credentials; runtime credentials are non-owner and cannot perform schema changes or destructive ledger/audit mutations. Disable unrestricted automatic migration on application startup in production. Use environment secrets, separate development/test/production DBs, private connections and backups. Record restore tests (SRS NFR-05), compare ledger/projections after restore, and verify receipt replay across recovery. A migration that changes historical semantics must have explicit data migration, reconciliation and rollback/recovery plan; do not assume down migration is safe for populated production.
+Keep migrations versioned and forward compatible. Test fresh and supported upgrade paths on disposable PostgreSQL, including previously committed receipts and exact historical quantities. Use separate DDL/runtime roles, private connectivity and an explicit release step. Restore isolates must reconcile ledger/projection, approvals and replay keys. Company-owned daily backups and per-record retention policy are distinct. See NFR-05, Q-11 and the infrastructure guide.
 
 ## 12. Planned database verification
 
@@ -362,20 +367,20 @@ These are planned integration cases, not test results. Run on PostgreSQL, not an
 | DB-T19 | Fresh migration, supported upgrade and backup restoration preserve FK/check constraints, history and operation uniqueness. | AT-10; NFR-05/07 |
 | DB-T20 | Synthetic 1,000-material/50,000-movement workload, 10 concurrent users: measure SRS p95 target of 2 s for routine search/balance and posting in a documented environment. | NFR-03 |
 
-## 13. Decisions to validate before schema freeze
+## 13. Decisions before schema extensions
 
-| ID | Proposed design / outstanding concern | Validation gate |
-|---|---|---|
-| DB-D01 | One position per material, no bins, batches or serial tracking. | Q-02/Q-12: confirm storeroom and remnant needs; multi-location changes affect keys and locking. |
-| DB-D02 | Bounded exact numeric with six-place maximum, per-material precision. | Q-01/Q-06: verify actual slat lengths, paint quantities and permissible remnants. |
-| DB-D03 | Global normalized catalogue/job/supplier codes, UUID identities. | Confirm real job references and duplicate policy. |
-| DB-D04 | Independent adjustment/correction/opening approval; explicit correction plans. | Q-03/Q-05/Q-06/Q-07: confirm staffing and supported exception cases. |
-| DB-D05 | New materials require independently approved opening, including zero. | Q-07: validate operational burden and cutover before real use. |
-| DB-D06 | Server-side sessions, authorization revision, predefined permissions. | Review security ADR, session expiry, recovery and maintenance ownership. |
-| DB-D07 | Historical reservation history, current local business date, no normal backdating. | Q-09/Q-12: confirm report cutoffs and date policy. |
-| DB-D08 | PostgreSQL deployment, backup and retention. | Confirm hosting/provider, credentials, access, restore and audit retention with company. |
+| ID | Current disposition |
+|---|---|
+| DB-D01 | One position per material confirmed, without warehouses, bins, serial or batch tracking. |
+| DB-D02 | Gate 1 bounded exact numeric retained. Company precision uses configuration. |
+| DB-D03 | Stable keys for material, supplier and external job identity. Q-08 duplicate evidence is a separate supplier-scoped policy. |
+| DB-D04 | Independent Director opening/count approval confirmed. Review exact write-off, late-date and exceptional job decision storage before migration. |
+| DB-D05 | Verified zero and signed opening batch confirmed. Rehearse cutover dates, category limits and evidence. |
+| DB-D06 | Live grant union and scoped session retained. New bundles require review, migration plan and projection tests. |
+| DB-D07 | Retain current-day posting, original replay and immutable history. Agree Q-09/Q-12 report and date semantics before extending. |
+| DB-D08 | Company-owned deployment and daily backup with 24-hour maximum data loss and 4–8 business-hour restore target. Final retention stays under review. |
 
-All design choices above are provisional engineering defaults; schema spikes and synthetic implementation may proceed, but production migration and use require review of these gates. Do not expose real inventory, customer information, credentials or employee records in the public repo or fixtures.
+See the [Gate 1 impact matrix](../requirements/company-validation.md#gate-1-implementation-impact) for changes requiring new contracts or migrations and their regression checks.
 
 ## 14. Next deliverable
 
@@ -386,3 +391,4 @@ All design choices above are provisional engineering defaults; schema spikes and
 | Version | Date | Summary |
 |---|---|---|
 | 0.1.0 | 2026-12-01 | Initial PostgreSQL logical/physical schema proposal, split ERDs, transaction protocol, indexes, migration and test plan. |
+| 0.2.0 | 2026-12-06 | Reconciled job versioning, receipt and date policy gates, scoped data and restore requirements. |

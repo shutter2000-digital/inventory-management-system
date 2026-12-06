@@ -2,6 +2,8 @@
 
 **Status** — Proposed for review in IMS-011. Engineering defaults apply to synthetic, single-location development. IMS-001 and API-D04 remain open for company review.
 
+**IMS-001 follow-up.** The company confirmed unique material codes by specification, configured units, at most two decimal places for continuous operation and a single position per material. Configuration preserves the existing six-place engineering capacity and history. See [Q-01](../requirements/company-validation.md#q-01--materials-and-measurement).
+
 The catalogue requires atomic creation of a material and its pending stock position, plus durable replay and audit evidence for every successful write. IMS-014 owns the stock transaction kernel and operation-status API and depends on IMS-011 in the backlog. Implement its receipt table and transactional write boundary with the catalogue so both issues can use the same records and fingerprint format.
 
 Use the existing PostgreSQL database and scoped EF Core context. In a READ COMMITTED transaction, lock and revalidate the session's account before claiming the actor-scoped UUID key. The receipt references that account. Look up a committed result only after validating current permission and response scope. For a new operation lock existing positions before their materials, then categories and units, with UUID order within a group. Lock an active category and unit before binding them to a material. Category or unit archive takes the same option lock before checking for active references. Use guarded optimistic revisions on edits and archives.
