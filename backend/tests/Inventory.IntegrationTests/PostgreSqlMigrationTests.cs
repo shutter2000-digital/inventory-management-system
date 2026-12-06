@@ -25,6 +25,8 @@ public sealed class PostgreSqlMigrationTests
     private const string SupplierMigration = "20261204151344_SupplierCatalogue";
     private const string StockReceiptMigration = "20261204200547_StockReceipts";
     private const string JobDraftMigration = "20261206070826_JobDraftFoundation";
+    private const string StockReservationsMigration = "20261206082217_StockReservations";
+    private const string StockIssuesMigration = "20261206093515_StockIssues";
 
     [Theory]
     [InlineData(null, 0)]
@@ -38,6 +40,8 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(SupplierMigration, 8)]
     [InlineData(StockReceiptMigration, 9)]
     [InlineData(JobDraftMigration, 10)]
+    [InlineData(StockReservationsMigration, 11)]
+    [InlineData(StockIssuesMigration, 12)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -94,7 +98,7 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(11, reader.GetInt64(2));
+            Assert.Equal(13, reader.GetInt64(2));
             Assert.Equal(18, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
@@ -131,9 +135,16 @@ public sealed class PostgreSqlMigrationTests
             "DELETE FROM ims.suppliers",
             "TRUNCATE TABLE ims.suppliers",
             "UPDATE ims.suppliers SET created_by = gen_random_uuid()",
-            "UPDATE ims.jobs SET status = 'active'",
-            "UPDATE ims.jobs SET original_approved_revision = 1",
-            "UPDATE ims.jobs SET current_approved_revision = 1",
+            "UPDATE ims.jobs SET external_reference = 'hack'",
+            "UPDATE ims.jobs SET title = 'hack'",
+            "INSERT INTO ims.jobs (status) VALUES ('active')",
+            "INSERT INTO ims.jobs (original_approved_revision) VALUES (1)",
+            "INSERT INTO ims.jobs (current_approved_revision) VALUES (1)",
+            "UPDATE ims.job_requirement_revisions SET reason = 'hack'",
+            "UPDATE ims.job_requirement_revisions SET sign_off_reference = 'hack'",
+            "DELETE FROM ims.job_requirement_revisions",
+            "UPDATE ims.job_requirements SET quantity_precision = 0",
+            "DELETE FROM ims.job_requirements",
             "DELETE FROM ims.jobs",
             "DELETE FROM ims.reservations",
             "TRUNCATE TABLE ims.reservations",
@@ -177,6 +188,8 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(SupplierMigration)]
     [InlineData(StockReceiptMigration)]
     [InlineData(JobDraftMigration)]
+    [InlineData(StockReservationsMigration)]
+    [InlineData(StockIssuesMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -469,16 +482,22 @@ public sealed class PostgreSqlMigrationTests
             .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(StockReceiptMigration, ct);
-        await using var host = new InventoryTestHost("Development", runtime);
+        await using var host = new InventoryTestHost("Development", runtime, configureServices: services =>
+            services.AddSingleton(new BusinessAction(SyntheticReceiptHistory.Action, PermissionKeys.StockReceiptPost,
+                "stock_posting", BusinessResponseScope.StandardMaterial)));
         using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
-        var material = await OpeningTestSupport.CreateItemAsync(manager, precision: 2);
-        var batch = await EstablishAsync(manager, approver, OpeningTestSupport.OpeningLine(material, "2.50"));
+        var material = await OpeningTestSupport.CreateItemAsync(manager, precision: 3);
+        var batch = await EstablishAsync(manager, approver, OpeningTestSupport.OpeningLine(material, "0"));
         var supplier = Id(await SupplierCatalogueTests.CreateAsync(manager, SupplierCatalogueTests.Sample("Synthetic-ims019-upgrade")));
         var key = Guid.NewGuid();
-        var delivery = Delivery(material, "1.25") with { SupplierId = supplier, Notes = null };
-        var before = await PostResultAsync(manager, delivery, key);
-        var originalHistory = await GetAsync(manager, $"{Postings}/{PostingId(before)}");
+        await using (var preConn = new NpgsqlConnection(runtime))
+        {
+            await preConn.OpenAsync(ct);
+            await using var preTx = await preConn.BeginTransactionAsync(ct);
+            await SyntheticReceiptHistory.StageAsync(preConn, preTx, key, manager.Staff.Id, material, supplier, ct);
+            await preTx.CommitAsync(ct);
+        }
 
         var sql = migrator.GenerateScript(StockReceiptMigration, options: MigrationsSqlGenerationOptions.Idempotent);
         await using (var owner = new NpgsqlConnection(migration))
@@ -490,23 +509,30 @@ public sealed class PostgreSqlMigrationTests
         Assert.Empty(await context.Database.GetPendingMigrationsAsync(ct));
         Assert.False(context.Database.HasPendingModelChanges());
 
-        using var replay = await PostAsync(manager, delivery, key);
-        Assert.Equal("true", Assert.Single(replay.Headers.GetValues("Idempotency-Replayed")));
-        Assert.Equal(before.GetRawText(), (await OpeningTestSupport.RequireJsonAsync(replay, HttpStatusCode.Created)).GetRawText());
-        Assert.Equal(originalHistory.GetRawText(), (await GetAsync(manager, $"{Postings}/{PostingId(before)}")).GetRawText());
+        var preserved = await GetAsync(manager, $"{Postings}/{key}");
+        Assert.Equal(supplier, preserved.GetProperty("supplierId").GetGuid());
+        Assert.Equal("Synthetic delivery reference", preserved.GetProperty("deliveryReference").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, preserved.GetProperty("issueReference").ValueKind);
+        var recovered = await GetAsync(manager, $"/api/v1/operations/{key}");
+        Assert.Equal(key, Id(Assert.Single(recovered.GetProperty("resultReferences").EnumerateArray())));
         Assert.Equal("posted", (await OpeningTestSupport.ReadBatchAsync(approver, batch)).GetProperty("status").GetString());
         Assert.Equal(supplier, Id(await GetAsync(manager, $"/api/v1/suppliers/{supplier}")));
         Assert.Equal(material.Material, Id(await GetAsync(manager, $"/api/v1/materials/{material.Material}")));
         await using var app = new NpgsqlConnection(runtime);
         await app.OpenAsync(ct);
-        // IMS-020 grants reserved UPDATE only when backed by matching committed reservation events.
+        // Reserved and activation lifecycle columns allow UPDATE only when backed by matching committed operations.
         await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.stock_positions SET reserved = 1");
         await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.reservation_events SET quantity = 1");
-        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.jobs SET status = 'active'");
-        var next = await PostResultAsync(manager, Delivery(material, "0.75"));
-        Assert.Equal(4.50m, Quantity(Assert.Single(next.GetProperty("balances").EnumerateArray()), "onHand"));
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.jobs SET external_reference = 'hack'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.stock_postings SET issue_reference = 'hack'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.stock_movements SET issue_source = 'reserved'");
+        var next = await PostResultAsync(manager, Delivery(material, "0.750"));
+        Assert.Equal(2.875m, Quantity(Assert.Single(next.GetProperty("balances").EnumerateArray()), "onHand"));
         await JobDraftTestSupport.CreateDraftAsync(manager,
-            JobDraftTestSupport.NewDraft(new JobDraftTestSupport.DraftLine(material.Material, "1.00")));
+            JobDraftTestSupport.NewDraft(new JobDraftTestSupport.DraftLine(material.Material, "1.000")));
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.jobs SET status = 'active'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.jobs SET status = 'completed'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.jobs SET status = 'cancelled'");
     }
 
     private static async Task RequireConstraintAsync(NpgsqlConnection owner, CancellationToken ct, string sqlState, string sql)

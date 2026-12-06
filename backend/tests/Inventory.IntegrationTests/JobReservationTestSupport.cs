@@ -1,12 +1,5 @@
 using System.Net;
 using System.Text.Json;
-using Inventory.Api.Auth;
-using Inventory.Api.Contracts;
-using Inventory.Application.Authorization;
-using Inventory.Application.Jobs;
-using Microsoft.AspNetCore.Builder;
-using Microsoft.AspNetCore.Http;
-using Microsoft.Extensions.DependencyInjection;
 using Xunit;
 using static Inventory.IntegrationTests.AuthenticationTests;
 using static Inventory.IntegrationTests.CatalogueTests;
@@ -18,7 +11,6 @@ namespace Inventory.IntegrationTests;
 
 internal static class JobReservationTestSupport
 {
-    internal const string TestActivatePrefix = "/api/v1/test-jobs";
     internal const string ReallocatePath = "/api/v1/jobs/reservations/reallocate";
 
     internal sealed record ReserveLine(Guid RequirementId, Guid MaterialId, string Quantity, string? ExpectedStockVersion = null);
@@ -33,105 +25,16 @@ internal static class JobReservationTestSupport
     internal sealed record ActivationLine(Guid RequirementId, Guid MaterialId, string RequiredQuantity,
         string ProposedAllocation, string ExpectedStockVersion);
     internal sealed record ActivationBody(string ExpectedJobVersion, string ExpectedRequirementRevision,
-        string Reason, string SignOffReference, ActivationLine[] Allocations);
+        string Reason, ActivationLine[] Allocations, string? SignOffReference = null);
 
-    internal static InventoryTestHost CreateActivationCandidateHost(AuthenticationDatabaseFixture database, TimeProvider? clock = null,
-        Action<IServiceCollection>? configureServices = null) =>
-        // Owner connection is used strictly inside isolated tests to verify the gated atomic activation candidate
-        // while ims_runtime stays without job lifecycle or approval column write privileges pending Q-05 review.
-        new("Development", database.Migration, timeProvider: clock,
-            mapTestEndpoints: endpoints => endpoints.MapPost(TestActivatePrefix + "/{id}/activate", ExecuteCandidateAsync)
-                .RequirePermissions(PermissionKeys.JobsActivate, PermissionKeys.JobsReserve, PermissionKeys.JobsRead),
-            configureServices: services =>
-            {
-                services.AddScoped<JobActivationCandidate>();
-                services.AddSingleton(JobActivationCandidate.Action);
-                configureServices?.Invoke(services);
-            });
-
-    private static async Task<IResult> ExecuteCandidateAsync(HttpContext http, JobActivationCandidate candidate, CancellationToken ct)
-    {
-        if (!Guid.TryParseExact(http.Request.RouteValues["id"] as string, "D", out var id) || id == Guid.Empty)
-            return ApiProblems.InvalidRequest(new ApiFieldError("id", ApiErrorCodes.InvalidRequest, "Supply a valid UUID."));
-        var keys = http.Request.Headers[IdempotentOperationContract.KeyHeader];
-        if (keys.Count == 0)
-            return ApiProblems.Create(400, ApiErrorCodes.OperationKeyRequired, "Supply an Idempotency-Key header.");
-        if (keys.Count != 1 || !Guid.TryParseExact(keys[0], "D", out var key) || key == Guid.Empty)
-            return ApiProblems.Create(400, ApiErrorCodes.InvalidOperationKey, "Supply one nonempty operation UUID.");
-        var request = await http.Request.ReadFromJsonAsync<ActivationBody>(ct);
-        if (request is null || request.Allocations is null || request.Allocations.Any(line => line is null))
-            return ApiProblems.InvalidRequest(new ApiFieldError("allocations", ApiErrorCodes.InvalidRequest, "Supply allocation lines."));
-        if (!RevisionString.TryParse(request.ExpectedJobVersion, out var jobVer)
-            || !RevisionString.TryParse(request.ExpectedRequirementRevision, out var reqRev))
-            return ApiProblems.InvalidRequest(new ApiFieldError("expectedJobVersion", ApiErrorCodes.InvalidRequest, "Supply valid revision tokens."));
-
-        var lines = new ActivationAllocationLineInput[request.Allocations.Length];
-        for (var i = 0; i < lines.Length; i++)
-        {
-            var item = request.Allocations[i];
-            if (!DecimalString.TryParse(item.RequiredQuantity, out var required)
-                || !DecimalString.TryParse(item.ProposedAllocation, out var proposed)
-                || !RevisionString.TryParse(item.ExpectedStockVersion, out var stockVer))
-                return ApiProblems.InvalidRequest(new ApiFieldError($"allocations[{i}]", ApiErrorCodes.InvalidRequest, "Supply exact decimal and revision strings."));
-            lines[i] = new ActivationAllocationLineInput(item.RequirementId, item.MaterialId, required.Value, proposed.Value, stockVer.Value);
-        }
-
-        var result = await candidate.ActivateAsync(key, id,
-            new ActivateJobInput(jobVer.Value, reqRev.Value, request.Reason, request.SignOffReference, lines), ct);
-        if (result.Failure is { } error)
-        {
-            return ApiProblems.Create(error.Status, error.Code, error.Title,
-                errors: error.Field is null ? null : [new ApiFieldError(error.Field, error.Code, error.Title)]);
-        }
-        var outcome = result.Outcome!;
-        var view = outcome.Body;
-        if (result.Replayed) http.Response.Headers[IdempotentOperationContract.ReplayHeader] = "true";
-        return Results.Ok(new
-        {
-            operationId = key,
-            committedAt = result.CommittedAt!.Value,
-            reviewedDraftRevision = view.ReviewedDraftRevision.ToString(),
-            effectiveDate = view.EffectiveDate,
-            reason = view.Reason,
-            signOffReference = view.SignOffReference,
-            approvedBy = view.ApprovedBy,
-            approvedAt = view.ApprovedAt,
-            job = new
-            {
-                id = view.Job.Job.Id,
-                status = view.Job.Job.Status.ToString().ToLowerInvariant(),
-                version = view.Job.Job.Version.ToString(),
-                currentRequirementRevision = view.Job.Job.CurrentRequirementRevision.ToString(),
-                originalApprovedRevision = view.Job.Job.OriginalApprovedRevision?.ToString(),
-                currentApprovedRevision = view.Job.Job.CurrentApprovedRevision?.ToString(),
-            },
-            allocations = view.Allocations.Select(line => new
-            {
-                requirementId = line.RequirementId,
-                materialId = line.MaterialId,
-                baseUnitId = line.BaseUnitId,
-                unitSymbol = line.UnitSymbol,
-                quantityPrecision = line.QuantityPrecision,
-                requiredQuantity = new DecimalString(line.RequiredQuantity).ToString(),
-                allocatedQuantity = new DecimalString(line.AllocatedQuantity).ToString(),
-                shortage = new DecimalString(line.Shortage).ToString(),
-                reservationId = line.ReservationId,
-                eventId = line.EventId,
-                positionVersion = line.PositionVersion.ToString(),
-                positionPhysicalVersion = line.PositionPhysicalVersion.ToString()
-            }).ToArray(),
-            resultReferences = view.ResultReferences
-        });
-    }
-
-    internal static Task<HttpResponseMessage> CallCandidateActivateAsync(SignedIn actor, Guid jobId, ActivationBody body, Guid? key = null) =>
-        WriteAsync(actor, HttpMethod.Post, $"{TestActivatePrefix}/{jobId}/activate", body, key);
+    internal static Task<HttpResponseMessage> ActivateAsync(SignedIn actor, Guid jobId, object body, Guid? key = null, bool omitKey = false) =>
+        WriteAsync(actor, HttpMethod.Post, $"{Jobs}/{jobId}/activate", body, key, omitKey: omitKey);
 
     internal static async Task<JsonElement> PreviewAsync(SignedIn actor, Guid jobId) =>
         await GetAsync(actor, $"{Jobs}/{jobId}/allocation-plan");
 
     internal static ActivationBody BuildPlanFromPreview(JsonElement preview, Func<JsonElement, string>? overrideProposed = null,
-        string reason = "Synthetic Factory Manager BOM sign-off", string signOffReference = "SYN-FM-001")
+        string reason = "Synthetic Factory Manager BOM sign-off", string? signOffReference = "SYN-FM-001")
     {
         var lines = preview.GetProperty("lines").EnumerateArray().Select(line => new ActivationLine(
             line.GetProperty("requirementId").GetGuid(),
@@ -144,17 +47,17 @@ internal static class JobReservationTestSupport
             preview.GetProperty("jobVersion").GetString()!,
             preview.GetProperty("requirementRevision").GetString()!,
             reason,
-            signOffReference,
-            lines);
+            lines,
+            signOffReference);
     }
 
-    internal static async Task<JsonElement> ActivateFromPreviewAsync(SignedIn candidateActor, Guid jobId,
+    internal static async Task<JsonElement> ActivateFromPreviewAsync(SignedIn actor, Guid jobId,
         Func<JsonElement, string>? overrideProposed = null, Guid? key = null,
-        string reason = "Synthetic Factory Manager BOM sign-off", string signOffReference = "SYN-FM-001")
+        string reason = "Synthetic Factory Manager BOM sign-off", string? signOffReference = "SYN-FM-001")
     {
-        var preview = await PreviewAsync(candidateActor, jobId);
+        var preview = await PreviewAsync(actor, jobId);
         var plan = BuildPlanFromPreview(preview, overrideProposed, reason, signOffReference);
-        using var response = await CallCandidateActivateAsync(candidateActor, jobId, plan, key);
+        using var response = await ActivateAsync(actor, jobId, plan, key);
         return await RequireJsonAsync(response, HttpStatusCode.OK);
     }
 
@@ -208,7 +111,7 @@ internal static class JobReservationTestSupport
                     SELECT 1 FROM ims.reservations r
                     WHERE r.material_id = p.material_id
                       AND r.remaining_quantity <> r.allocated_quantity - coalesce(
-                          (SELECT sum(e.quantity) FROM ims.reservation_events e WHERE e.reservation_id = r.id AND e.kind = 'released'), 0)
+                          (SELECT sum(e.quantity) FROM ims.reservation_events e WHERE e.reservation_id = r.id AND e.kind IN ('released', 'consumed')), 0)
                 )
             )::text
             FROM ims.stock_positions p WHERE p.material_id = $1

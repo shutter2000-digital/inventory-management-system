@@ -146,11 +146,23 @@ public sealed class JobPersistenceTests(AuthenticationDatabaseFixture database) 
         var line = Id(LineFor(Snapshot(draft), material.Material));
         await using var runtime = new NpgsqlConnection(database.Runtime);
         await runtime.OpenAsync();
-        foreach (var sql in new[]
+        // Unbacked lifecycle and approval pointer updates are blocked by hardened triggers (23514) under ims_runtime.
+        foreach (var triggerBlocked in new[]
         {
             "UPDATE ims.jobs SET status = 'active' WHERE id = $1",
             "UPDATE ims.jobs SET original_approved_revision = 1 WHERE id = $1",
-            "UPDATE ims.jobs SET current_approved_revision = 1 WHERE id = $1",
+            "UPDATE ims.jobs SET current_approved_revision = 1 WHERE id = $1"
+        })
+        {
+            await using var command = new NpgsqlCommand(triggerBlocked, runtime);
+            command.Parameters.AddWithValue(job);
+            Assert.Equal(PostgresErrorCodes.CheckViolation,
+                (await Assert.ThrowsAsync<PostgresException>(() => command.ExecuteNonQueryAsync())).SqlState);
+        }
+
+        foreach (var sql in new[]
+        {
+            "UPDATE ims.jobs SET external_reference = 'rewritten' WHERE id = $1",
             "DELETE FROM ims.jobs WHERE id = $1",
             "UPDATE ims.job_requirement_revisions SET approved_by = created_by WHERE job_id = $1",
             "UPDATE ims.job_requirement_revision_lines SET required_quantity = 99 WHERE job_id = $1",

@@ -21,32 +21,31 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
     public async Task ScenarioA_BasicAllocationAndMultipleReservationsPreservePhysicalStockAndGateOneReads()
     {
         await using var runtimeHost = database.CreateHost();
-        await using var candidateHost = CreateActivationCandidateHost(database);
         using var manager = await SignInAsync(runtimeHost, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(runtimeHost, StaffRoles.ManagementApprover);
         using var operational = await SignInAsync(runtimeHost, StaffRoles.OperationalViewer);
-        using var activator = await SignInAsync(candidateHost, StaffRoles.FactoryManager, manager.Staff);
 
-        // Establish H = 10 through real independent opening (6) + verified receipt (4), threshold = 7.
+        // Establish verified zero opening, activate job with 0 available (Q05-D3/D4), then receive 6 + 4 = 10, threshold = 7.
         var setup = await CreateOptionsAsync(manager, 0);
         var matJson = await CreateMaterialAsync(manager, new MaterialWrite($"{setup.Prefix}-mot", "Synthetic motor",
             setup.Category, setup.Unit, 0, LowStockThreshold: "7"));
         var motorCode = matJson.GetProperty("code").GetString()!;
         var motor = new Item(Id(matJson), setup.Unit);
-        await EstablishAsync(manager, approver, OpeningLine(motor, "6"));
-        await PostResultAsync(manager, Delivery(motor, "4"));
-        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 0m, physicalVersion: 2, version: 2);
+        await EstablishAsync(manager, approver, OpeningLine(motor, "0"));
 
-        // Activate job with deliberate 0 initial allocation to test ordinary allocation H10/R0/A10 -> H10/R3/A7.
         var draft = await CreateDraftAsync(manager, NewDraft(new DraftLine(motor.Material, "8")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), motor.Material));
-        await ActivateFromPreviewAsync(activator, jobId, overrideProposed: _ => "0");
-        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 0m, physicalVersion: 2, version: 2);
+        await ActivateFromPreviewAsync(manager, jobId);
+        await AssertReconciledAsync(database, motor.Material, onHand: 0m, reserved: 0m, physicalVersion: 0, version: 1);
+
+        await PostResultAsync(manager, Delivery(motor, "6"));
+        await PostResultAsync(manager, Delivery(motor, "4"));
+        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 0m, physicalVersion: 2, version: 3);
 
         var reserveKey = Guid.NewGuid();
         var reserved = await ReserveOkAsync(manager, jobId, new ReserveBody("1", "2",
-            [new ReserveLine(reqId, motor.Material, "3", "2")], "Stage 1 shutter assembly"), reserveKey);
+            [new ReserveLine(reqId, motor.Material, "3", "3")], "Stage 1 shutter assembly"), reserveKey);
         var line = Assert.Single(reserved.GetProperty("reservations").EnumerateArray());
         var firstResId = line.GetProperty("reservationId").GetGuid();
         Assert.Equal("3", line.GetProperty("allocatedQuantity").GetString());
@@ -54,11 +53,11 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Assert.Equal("3", line.GetProperty("remainingQuantity").GetString());
         Assert.Equal("0", line.GetProperty("reservationVersion").GetString());
         Assert.Equal("allocated", line.GetProperty("eventKind").GetString());
-        Assert.Equal("3", line.GetProperty("positionVersion").GetString());
+        Assert.Equal("4", line.GetProperty("positionVersion").GetString());
         Assert.Equal("2", line.GetProperty("positionPhysicalVersion").GetString());
         Assert.Equal("5", line.GetProperty("requirementRemainingUnallocated").GetString());
 
-        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 3m, physicalVersion: 2, version: 3);
+        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 3m, physicalVersion: 2, version: 4);
         await AssertReservationOperationEvidenceAsync(database, reserveKey, jobId, JobReservationCommands.Reserve, 1, "Stage 1 shutter assembly");
         Assert.Equal(2, (await GetAsync(manager, $"{Movements}?materialId={motor.Material}")).GetProperty("totalCount").GetInt32());
 
@@ -69,7 +68,7 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Assert.Equal("7", balance.GetProperty("available").GetString());
         Assert.Equal("low", balance.GetProperty("lowStockStatus").GetString());
         Assert.Equal("2", balance.GetProperty("physicalVersion").GetString());
-        Assert.Equal("3", balance.GetProperty("version").GetString());
+        Assert.Equal("4", balance.GetProperty("version").GetString());
 
         var lookup = await GetAsync(operational, $"{Stock}/lookup?code={Uri.EscapeDataString(motorCode)}");
         Assert.Equal("7", lookup.GetProperty("available").GetString());
@@ -81,11 +80,11 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
             [new ReserveLine(reqId, motor.Material, "2")], "Stage 2 motors"));
         var secondResId = Assert.Single(second.GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
         Assert.NotEqual(firstResId, secondResId);
-        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 5m, physicalVersion: 2, version: 4);
+        await AssertReconciledAsync(database, motor.Material, onHand: 10m, reserved: 5m, physicalVersion: 2, version: 5);
 
         // Receiving stock while reservations exist increases H and A while preserving R.
         await PostResultAsync(manager, Delivery(motor, "4"));
-        await AssertReconciledAsync(database, motor.Material, onHand: 14m, reserved: 5m, physicalVersion: 3, version: 5);
+        await AssertReconciledAsync(database, motor.Material, onHand: 14m, reserved: 5m, physicalVersion: 3, version: 6);
         Assert.Equal("9", (await GetAsync(operational, $"{Stock}/lookup?code={Uri.EscapeDataString(motorCode)}")).GetProperty("available").GetString());
 
         // Job reservation read separates shortage (3) from free stock (9).
@@ -96,6 +95,7 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Assert.Equal("0", commitment.GetProperty("effectiveNetIssued").GetString());
         Assert.Equal("5", commitment.GetProperty("allocatedTotal").GetString());
         Assert.Equal("0", commitment.GetProperty("releasedTotal").GetString());
+        Assert.Equal("0", commitment.GetProperty("consumedTotal").GetString());
         Assert.Equal("5", commitment.GetProperty("outstandingReserved").GetString());
         Assert.Equal("3", commitment.GetProperty("unallocatedDemand").GetString());
         Assert.Equal("3", commitment.GetProperty("shortage").GetString());
@@ -105,13 +105,12 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
     }
 
     [Fact]
-    public async Task ScenarioB_PartialInitialAllocationOmitZeroReservationsPreservesOriginalBomAndStaysPubliclyGated()
+    public async Task ScenarioB_PartialInitialAllocationOmitsZeroReservationsPreservesOriginalBomAndRunsViaPublicRuntime()
     {
         await using var runtimeHost = database.CreateHost();
-        await using var candidateHost = CreateActivationCandidateHost(database);
         using var manager = await SignInAsync(runtimeHost, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(runtimeHost, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidateHost, StaffRoles.FactoryManager, manager.Staff);
+        using var viewer = await SignInAsync(runtimeHost, StaffRoles.StaffViewer);
 
         var slat = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "90.00");
         var zeroStock = await EstablishWithReceiptAsync(manager, approver, precision: 0, openingQty: "0");
@@ -130,9 +129,17 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Assert.Empty(draftRes.GetProperty("requirements").EnumerateArray());
         Assert.Empty(draftRes.GetProperty("reservations").GetProperty("items").EnumerateArray());
 
-        // Read-only allocation preview does not create any stock change, reservation or receipt.
+        // Read-only allocation preview separates activationEnabled, actorCanActivate, planEligible and canActivate.
+        var viewerPreview = await PreviewAsync(viewer, jobId);
+        Assert.True(viewerPreview.GetProperty("activationEnabled").GetBoolean());
+        Assert.False(viewerPreview.GetProperty("actorCanActivate").GetBoolean());
+        Assert.True(viewerPreview.GetProperty("planEligible").GetBoolean());
+        Assert.False(viewerPreview.GetProperty("canActivate").GetBoolean());
+
         var preview = await PreviewAsync(manager, jobId);
-        Assert.False(preview.GetProperty("activationEnabled").GetBoolean());
+        Assert.True(preview.GetProperty("activationEnabled").GetBoolean());
+        Assert.True(preview.GetProperty("actorCanActivate").GetBoolean());
+        Assert.True(preview.GetProperty("planEligible").GetBoolean());
         Assert.True(preview.GetProperty("canActivate").GetBoolean());
         Assert.False(preview.GetProperty("emptyBom").GetBoolean());
         Assert.Equal("0", preview.GetProperty("jobVersion").GetString());
@@ -151,19 +158,20 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         await AssertReconciledAsync(database, slat.Material, 90.00m, 0m, 1, 1);
         await AssertReconciledAsync(database, zeroStock.Material, 0m, 0m, 0, 1);
 
-        // Public activation endpoint remains unmapped (Q-05 review gate).
-        using var publicActivate = await WriteAsync(manager, HttpMethod.Post, $"{Jobs}/{jobId}/activate",
-            new { expectedJobVersion = "0", expectedRequirementRevision = "1" });
-        await AssertProblemAsync(publicActivate, HttpStatusCode.NotFound, "resource.notFound");
-
-        // Internal atomic activation candidate commits approved BOM, partial allocation (90.00) and shortage (60.00).
-        var activateKey = Guid.NewGuid();
+        // Unauthorized staff viewer cannot activate via public endpoint.
         var plan = BuildPlanFromPreview(preview, reason: "Approved initial BOM with partial slat stock", signOffReference: "FM-SO-2026-01");
-        using var activatedResp = await CallCandidateActivateAsync(activator, jobId, plan, activateKey);
+        using (var viewerActivate = await ActivateAsync(viewer, jobId, plan))
+            await AssertProblemAsync(viewerActivate, HttpStatusCode.Forbidden, "auth.forbidden");
+
+        // Confirmed public atomic activation commits approved BOM, partial allocation (90.00) and shortage (60.00) as ims_runtime.
+        var activateKey = Guid.NewGuid();
+        using var activatedResp = await ActivateAsync(manager, jobId, plan, activateKey);
         var activated = await RequireJsonAsync(activatedResp, HttpStatusCode.OK);
-        Assert.Equal("active", activated.GetProperty("job").GetProperty("status").GetString());
-        Assert.Equal("2", activated.GetProperty("job").GetProperty("originalApprovedRevision").GetString());
-        Assert.Equal("2", activated.GetProperty("job").GetProperty("currentApprovedRevision").GetString());
+        var jobSummary = Summary(activated.GetProperty("job"));
+        Assert.Equal("active", jobSummary.GetProperty("status").GetString());
+        Assert.Equal("2", jobSummary.GetProperty("originalApprovedRevision").GetString());
+        Assert.Equal("2", jobSummary.GetProperty("currentApprovedRevision").GetString());
+        Assert.Equal("FM-SO-2026-01", Snapshot(activated.GetProperty("job")).GetProperty("signOffReference").GetString());
         var slatAlloc = Assert.Single(activated.GetProperty("allocations").EnumerateArray(),
             l => l.GetProperty("materialId").GetGuid() == slat.Material);
         Assert.Equal(90.00m, Quantity(slatAlloc, "allocatedQuantity"));
@@ -181,17 +189,17 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         await AssertReconciledAsync(database, zeroStock.Material, 0m, 0m, physicalVersion: 0, version: 1);
         Assert.Equal(0L, await database.ReadScalarAsMigratorAsync<long>(
             "SELECT count(*) FROM ims.reservations WHERE job_id = $1 AND material_id = $2", jobId, zeroStock.Material));
-        await AssertReservationOperationEvidenceAsync(database, activateKey, jobId, JobActivationCandidate.ActionName,
+        await AssertReservationOperationEvidenceAsync(database, activateKey, jobId, JobActivationCommands.ActionName,
             1, "Approved initial BOM with partial slat stock");
 
         // Preview on active job rejects with job.draftRequired; repeat activation with new key rejects with job.invalidState.
         using var activePreview = await manager.Client.GetAsync($"{Jobs}/{jobId}/allocation-plan");
         await AssertProblemAsync(activePreview, HttpStatusCode.Conflict, "job.draftRequired");
-        using var repeat = await CallCandidateActivateAsync(activator, jobId, plan, Guid.NewGuid());
+        using var repeat = await ActivateAsync(manager, jobId, plan, Guid.NewGuid());
         await AssertProblemAsync(repeat, HttpStatusCode.Conflict, "job.invalidState");
 
         // Same-key replay of activation returns the exact original result.
-        using var replay = await CallCandidateActivateAsync(activator, jobId, plan, activateKey);
+        using var replay = await ActivateAsync(manager, jobId, plan, activateKey);
         Assert.Equal("true", Assert.Single(replay.Headers.GetValues(IdempotentOperationContract.ReplayHeader)));
         Assert.Equal(activated.GetRawText(), (await RequireJsonAsync(replay, HttpStatusCode.OK)).GetRawText());
 
@@ -199,8 +207,9 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         var emptyId = JobId(await CreateDraftAsync(manager, NewDraft()));
         var emptyPreview = await PreviewAsync(manager, emptyId);
         Assert.True(emptyPreview.GetProperty("emptyBom").GetBoolean());
+        Assert.False(emptyPreview.GetProperty("planEligible").GetBoolean());
         Assert.False(emptyPreview.GetProperty("canActivate").GetBoolean());
-        using var emptyAct = await CallCandidateActivateAsync(activator, emptyId, BuildPlanFromPreview(emptyPreview));
+        using var emptyAct = await ActivateAsync(manager, emptyId, BuildPlanFromPreview(emptyPreview));
         await AssertProblemAsync(emptyAct, HttpStatusCode.Conflict, "job.emptyBom");
 
         var pendingId = JobId(await CreateDraftAsync(manager, NewDraft(new DraftLine(pending.Material, "5.00"))));
@@ -208,7 +217,7 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Assert.False(pendingPreview.GetProperty("canActivate").GetBoolean());
         Assert.Equal("opening_required", Assert.Single(pendingPreview.GetProperty("lines").EnumerateArray())
             .GetProperty("ineligibilityReason").GetString());
-        using var pendingAct = await CallCandidateActivateAsync(activator, pendingId, BuildPlanFromPreview(pendingPreview, _ => "0"));
+        using var pendingAct = await ActivateAsync(manager, pendingId, BuildPlanFromPreview(pendingPreview, _ => "0"));
         await AssertProblemAsync(pendingAct, HttpStatusCode.Conflict, "stock.openingRequired");
 
         var archivedId = JobId(await CreateDraftAsync(manager, NewDraft(new DraftLine(archived.Material, "2.00"))));
@@ -218,7 +227,7 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         var archivedPreview = await PreviewAsync(manager, archivedId);
         Assert.Equal("material_inactive", Assert.Single(archivedPreview.GetProperty("lines").EnumerateArray())
             .GetProperty("ineligibilityReason").GetString());
-        using var archivedAct = await CallCandidateActivateAsync(activator, archivedId, BuildPlanFromPreview(archivedPreview, _ => "0"));
+        using var archivedAct = await ActivateAsync(manager, archivedId, BuildPlanFromPreview(archivedPreview, _ => "0"));
         await AssertProblemAsync(archivedAct, HttpStatusCode.Conflict, "job.materialInactive");
 
         // Stale stock projection version between preview and activation rejects even when availability increased.
@@ -226,7 +235,7 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         var staleId = JobId(await CreateDraftAsync(manager, NewDraft(new DraftLine(staleMat.Material, "10"))));
         var stalePreview = await PreviewAsync(manager, staleId);
         await PostResultAsync(manager, Delivery(staleMat, "3"));
-        using var staleAct = await CallCandidateActivateAsync(activator, staleId, BuildPlanFromPreview(stalePreview));
+        using var staleAct = await ActivateAsync(manager, staleId, BuildPlanFromPreview(stalePreview));
         await AssertProblemAsync(staleAct, HttpStatusCode.Conflict, "job.staleAllocationPlan");
         Assert.Equal("draft", Summary(await GetAsync(manager, $"{Jobs}/{staleId}")).GetProperty("status").GetString());
     }
@@ -235,22 +244,21 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
     public async Task ScenarioC_PartialAndCompleteReleaseRetainHistoryAndAggregateSameMaterialVersionOnce()
     {
         await using var runtimeHost = database.CreateHost();
-        await using var candidateHost = CreateActivationCandidateHost(database);
         using var manager = await SignInAsync(runtimeHost, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(runtimeHost, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidateHost, StaffRoles.FactoryManager, manager.Staff);
 
-        var mat = await EstablishWithReceiptAsync(manager, approver, precision: 0, openingQty: "10");
+        var mat = await EstablishWithReceiptAsync(manager, approver, precision: 0, openingQty: "0");
         var draft = await CreateDraftAsync(manager, NewDraft(new DraftLine(mat.Material, "10")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(manager, jobId);
+        await PostResultAsync(manager, Delivery(mat, "10"));
 
         var alloc1 = await ReserveOkAsync(manager, jobId, new ReserveBody("1", "2", [new ReserveLine(reqId, mat.Material, "3")]));
         var res1 = Assert.Single(alloc1.GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
         var alloc2 = await ReserveOkAsync(manager, jobId, new ReserveBody("1", "2", [new ReserveLine(reqId, mat.Material, "2")]));
         var res2 = Assert.Single(alloc2.GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
-        await AssertReconciledAsync(database, mat.Material, 10m, 5m, physicalVersion: 1, version: 3);
+        await AssertReconciledAsync(database, mat.Material, 10m, 5m, physicalVersion: 1, version: 4);
 
         // Partial release 1 of res1 -> remaining 2, H=10, R=4, A=6.
         var relKey1 = Guid.NewGuid();
@@ -262,17 +270,17 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Assert.Equal("-1", relLine.GetProperty("deltaQuantity").GetString());
         Assert.Equal("1", relLine.GetProperty("reservationVersion").GetString());
         Assert.Equal("released", relLine.GetProperty("eventKind").GetString());
-        await AssertReconciledAsync(database, mat.Material, 10m, 4m, physicalVersion: 1, version: 4);
+        await AssertReconciledAsync(database, mat.Material, 10m, 4m, physicalVersion: 1, version: 5);
         await AssertReservationOperationEvidenceAsync(database, relKey1, jobId, JobReservationCommands.Release, 1, "Priority shifted to urgent repair");
 
-        // Release remaining 2 of res1 AND 2 of res2 together -> single stock projection version bump (4 -> 5).
+        // Release remaining 2 of res1 AND 2 of res2 together -> single stock projection version bump (5 -> 6).
         var relKey2 = Guid.NewGuid();
         await ReleaseOkAsync(manager, jobId, new ReleaseBody("1", "Customer deferred installation",
         [
             new ReleaseLine(res1, reqId, mat.Material, "2", "1"),
             new ReleaseLine(res2, reqId, mat.Material, "2", "0")
         ]), relKey2);
-        await AssertReconciledAsync(database, mat.Material, 10m, 0m, physicalVersion: 1, version: 5);
+        await AssertReconciledAsync(database, mat.Material, 10m, 0m, physicalVersion: 1, version: 6);
         await AssertReservationOperationEvidenceAsync(database, relKey2, jobId, JobReservationCommands.Release, 2, "Customer deferred installation");
 
         // Zero-remaining rows remain retained history and filter cleanly.
@@ -297,13 +305,11 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
     public async Task ScenarioD_RejectsInvalidCommandsWithZeroPartialEffects()
     {
         await using var runtimeHost = database.CreateHost();
-        await using var candidateHost = CreateActivationCandidateHost(database);
         using var manager = await SignInAsync(runtimeHost, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(runtimeHost, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidateHost, StaffRoles.FactoryManager, manager.Staff);
 
-        var countMat = await EstablishWithReceiptAsync(manager, approver, precision: 0, openingQty: "10");
-        var lengthMat = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "5.00");
+        var countMat = await EstablishWithReceiptAsync(manager, approver, precision: 0, openingQty: "0");
+        var lengthMat = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "0.00");
         var pendingMat = await CreateItemAsync(manager, precision: 2);
 
         var draftJob = await CreateDraftAsync(manager, NewDraft(new DraftLine(countMat.Material, "5")));
@@ -314,12 +320,14 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         var jobAId = JobId(jobA);
         var reqACount = Id(LineFor(Snapshot(jobA), countMat.Material));
         var reqALength = Id(LineFor(Snapshot(jobA), lengthMat.Material));
-        await ActivateFromPreviewAsync(activator, jobAId, _ => "0");
+        await ActivateFromPreviewAsync(manager, jobAId);
 
         var jobB = await CreateDraftAsync(manager, NewDraft(new DraftLine(countMat.Material, "5")));
         var jobBId = JobId(jobB);
         var reqBCount = Id(LineFor(Snapshot(jobB), countMat.Material));
-        await ActivateFromPreviewAsync(activator, jobBId, _ => "0");
+        await ActivateFromPreviewAsync(manager, jobBId);
+        await PostResultAsync(manager, Delivery(countMat, "10"));
+        await PostResultAsync(manager, Delivery(lengthMat, "5.00"));
         var resB = Assert.Single((await ReserveOkAsync(manager, jobBId,
             new ReserveBody("1", "2", [new ReserveLine(reqBCount, countMat.Material, "2")])))
             .GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
@@ -450,29 +458,28 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
             await AssertProblemAsync(inactResp, HttpStatusCode.Conflict, "job.materialInactive");
 
         // Confirm countMat retained only jobB's initial 2 reserved and lengthMat stayed untouched at 0.
-        await AssertReconciledAsync(database, countMat.Material, 10m, 2m, physicalVersion: 1, version: 2);
-        await AssertReconciledAsync(database, lengthMat.Material, 5.00m, 0m, physicalVersion: 1, version: 1);
+        await AssertReconciledAsync(database, countMat.Material, 10m, 2m, physicalVersion: 1, version: 3);
+        await AssertReconciledAsync(database, lengthMat.Material, 5.00m, 0m, physicalVersion: 1, version: 2);
     }
 
     [Fact]
     public async Task ScenarioE_AtomicReallocationConservesTotalStockAndAdvancesProjectionVersionOnce()
     {
         await using var runtimeHost = database.CreateHost();
-        await using var candidateHost = CreateActivationCandidateHost(database);
         using var manager = await SignInAsync(runtimeHost, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(runtimeHost, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidateHost, StaffRoles.FactoryManager, manager.Staff);
 
-        var slat = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "10.00");
+        var slat = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "0.00");
         var delayed = await CreateDraftAsync(manager, NewDraft(new DraftLine(slat.Material, "10.00")));
         var delayedId = JobId(delayed);
         var delayedReq = Id(LineFor(Snapshot(delayed), slat.Material));
-        await ActivateFromPreviewAsync(activator, delayedId, _ => "0");
+        await ActivateFromPreviewAsync(manager, delayedId);
 
         var urgent = await CreateDraftAsync(manager, NewDraft(new DraftLine(slat.Material, "6.00")));
         var urgentId = JobId(urgent);
         var urgentReq = Id(LineFor(Snapshot(urgent), slat.Material));
-        await ActivateFromPreviewAsync(activator, urgentId, _ => "0");
+        await ActivateFromPreviewAsync(manager, urgentId);
+        await PostResultAsync(manager, Delivery(slat, "10.00"));
 
         var res1 = Assert.Single((await ReserveOkAsync(manager, delayedId,
             new ReserveBody("1", "2", [new ReserveLine(delayedReq, slat.Material, "4.00")])))
@@ -480,7 +487,7 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         var res2 = Assert.Single((await ReserveOkAsync(manager, delayedId,
             new ReserveBody("1", "2", [new ReserveLine(delayedReq, slat.Material, "3.00")])))
             .GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
-        await AssertReconciledAsync(database, slat.Material, 10.00m, 7.00m, physicalVersion: 1, version: 3);
+        await AssertReconciledAsync(database, slat.Material, 10.00m, 7.00m, physicalVersion: 1, version: 4);
 
         // Excess cumulative destination demand (4.00 + 3.00 = 7.00 > 6.00) rejects atomically with no changes.
         using (var over = await ReallocateAsync(manager, new ReallocateBody(delayedId, "1", urgentId, "1", "2",
@@ -506,8 +513,8 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
 
         Assert.Equal(2, result.GetProperty("released").GetArrayLength());
         Assert.Equal(2, result.GetProperty("allocated").GetArrayLength());
-        // Total H=10.00, total R=7.00 unchanged, physicalVersion=1 unchanged, projection version incremented once (3 -> 4)!
-        await AssertReconciledAsync(database, slat.Material, 10.00m, 7.00m, physicalVersion: 1, version: 4);
+        // Total H=10.00, total R=7.00 unchanged, physicalVersion=1 unchanged, projection version incremented once (4 -> 5)!
+        await AssertReconciledAsync(database, slat.Material, 10.00m, 7.00m, physicalVersion: 1, version: 5);
         await AssertReservationOperationEvidenceAsync(database, reallocKey, delayedId, JobReservationCommands.Reallocate,
             4, "Reprioritize urgent hospital shutter");
 
@@ -520,10 +527,10 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         // Separate release + reserve returns stock to general availability between requests (not an atomic transfer).
         await ReleaseOkAsync(manager, delayedId, new ReleaseBody("1", "Return to free stock",
             [new ReleaseLine(res1, delayedReq, slat.Material, "1.50", "1")]));
-        await AssertReconciledAsync(database, slat.Material, 10.00m, 5.50m, physicalVersion: 1, version: 5);
+        await AssertReconciledAsync(database, slat.Material, 10.00m, 5.50m, physicalVersion: 1, version: 6);
         await ReserveOkAsync(manager, urgentId, new ReserveBody("1", "2",
             [new ReserveLine(urgentReq, slat.Material, "1.50")]));
-        await AssertReconciledAsync(database, slat.Material, 10.00m, 7.00m, physicalVersion: 1, version: 6);
+        await AssertReconciledAsync(database, slat.Material, 10.00m, 7.00m, physicalVersion: 1, version: 7);
     }
 
     [Fact]
@@ -540,7 +547,6 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
         Item item;
 
         await using (var runtimeHost = database.CreateHost(clock))
-        await using (var candidateHost = CreateActivationCandidateHost(database, clock))
         {
             using var manager = await SignInAsync(runtimeHost, StaffRoles.FactoryManager);
             using var approver = await SignInAsync(runtimeHost, StaffRoles.ManagementApprover);
@@ -548,15 +554,15 @@ public sealed class JobReservationTests(AuthenticationDatabaseFixture database) 
             using var operational = await SignInAsync(runtimeHost, StaffRoles.OperationalViewer);
             using var admin = await SignInAsync(runtimeHost, StaffRoles.SystemAdmin);
             using var anonymous = runtimeHost.CreateClient();
-            using var activator = await SignInAsync(candidateHost, StaffRoles.FactoryManager, manager.Staff);
             managerStaff = manager.Staff;
             approverStaff = approver.Staff;
 
-            item = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "10.00");
+            item = await EstablishWithReceiptAsync(manager, approver, precision: 2, openingQty: "0.00");
             var draft = await CreateDraftAsync(manager, NewDraft(new DraftLine(item.Material, "8.00")));
             jobId = JobId(draft);
             reqId = Id(LineFor(Snapshot(draft), item.Material));
-            await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+            await ActivateFromPreviewAsync(manager, jobId);
+            await PostResultAsync(manager, Delivery(item, "10.00"));
 
             // Auth, CSRF, key checks
             using (var unauth = await anonymous.GetAsync($"{Jobs}/{jobId}/reservations"))

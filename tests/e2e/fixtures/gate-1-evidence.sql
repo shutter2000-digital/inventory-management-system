@@ -125,10 +125,13 @@ BEGIN
         OR has_table_privilege('ims_runtime', 'ims.reservation_events', 'DELETE, TRUNCATE')
         OR has_table_privilege('ims_runtime', 'ims.reservations', 'DELETE, TRUNCATE')
         OR has_column_privilege('ims_runtime', 'ims.reservations', 'allocated_quantity', 'UPDATE')
-        OR has_column_privilege('ims_runtime', 'ims.jobs', 'status', 'UPDATE')
-        OR has_column_privilege('ims_runtime', 'ims.jobs', 'original_approved_revision', 'UPDATE')
-        OR has_column_privilege('ims_runtime', 'ims.job_requirement_revisions', 'approved_by', 'INSERT') THEN
-        RAISE EXCEPTION 'Runtime can write protected evidence, approval columns or immutable reservation history';
+        OR has_table_privilege('ims_runtime', 'ims.jobs', 'DELETE, TRUNCATE')
+        OR has_column_privilege('ims_runtime', 'ims.jobs', 'external_reference', 'UPDATE')
+        OR has_column_privilege('ims_runtime', 'ims.jobs', 'status', 'INSERT')
+        OR has_any_column_privilege('ims_runtime', 'ims.job_requirement_revisions', 'UPDATE')
+        OR has_table_privilege('ims_runtime', 'ims.job_requirement_revisions', 'DELETE, TRUNCATE')
+        OR has_any_column_privilege('ims_runtime', 'ims.job_requirements', 'UPDATE') THEN
+        RAISE EXCEPTION 'Runtime can write protected evidence, job identity or immutable revision/reservation history';
     END IF;
 END
 $gate$;
