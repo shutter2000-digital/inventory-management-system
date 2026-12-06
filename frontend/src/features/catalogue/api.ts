@@ -15,6 +15,7 @@ import {
 } from "@/lib/auth/permissions"
 import { protectedQueryKey, type IdentityScope, type SessionState } from "@/lib/auth/session"
 import { batchPath, movementPath, postingPath } from "@/lib/navigation/inventory-paths"
+import { jobPath } from "@/lib/navigation/job-paths"
 
 type CatalogueRecords = {
   materials: MaterialDto
@@ -116,6 +117,7 @@ export function catalogueReference(reference: OperationReference) {
 
 export function referencePath(reference: OperationReference, session: SessionState) {
   if (session.status !== "authenticated") return null
+  if (reference.type === "job") return hasPermission(session.account, p.jobsRead) ? jobPath(reference.id) : null
   if (reference.type === "opening_batch") return meetsRequirement(session.account, openingAccess) ? batchPath(reference.id) : null
   if (reference.type === "stock_posting") return canReadStockHistory(session.account) ? postingPath(reference.id) : null
   if (reference.type === "stock_movement") return canReadStockHistory(session.account) ? movementPath(reference.id) : null

@@ -19,6 +19,11 @@ export const permissions = {
   stockMovementsRead: "stock.movements.read",
   stockReceiptPost: "stock.receipt.post",
   jobsRead: "jobs.read",
+  jobsCreate: "jobs.create",
+  jobsUpdate: "jobs.update",
+  jobsActivate: "jobs.activate",
+  jobsReserve: "jobs.reserve",
+  jobsRelease: "jobs.release",
   countsRead: "counts.read",
   adjustmentsRead: "adjustments.read",
   openingPrepare: "opening.prepare",
@@ -77,6 +82,20 @@ export const stockBalanceAccess = { all: [permissions.stockBalanceRead, permissi
 export const stockHistoryAccess = { all: [permissions.stockMovementsRead] } as const
 export const receiptAccess = { all: [permissions.stockReceiptPost, ...stockBalanceAccess.all, permissions.stockMovementsRead] } as const
 export const openingAccess = { any: [permissions.openingPrepare, permissions.openingApprove] } as const
+export const jobAccess = {
+  read: { all: [permissions.jobsRead] },
+  create: { all: [permissions.jobsRead, permissions.jobsCreate] },
+  update: { all: [permissions.jobsRead, permissions.jobsUpdate] },
+  preview: { all: [permissions.jobsRead, ...stockBalanceAccess.all] },
+  activate: { all: [permissions.jobsRead, permissions.jobsActivate, permissions.jobsReserve] },
+  reserve: { all: [permissions.jobsRead, permissions.jobsReserve] },
+  release: { all: [permissions.jobsRead, permissions.jobsRelease] },
+  reallocate: { all: [permissions.jobsRead, permissions.jobsRelease, permissions.jobsReserve] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canPreviewJobAllocation(account: SessionDto) {
+  return meetsRequirement(account, jobAccess.preview) && canReadStockDetail(account)
+}
 
 export function canReadStock(account: SessionDto) {
   return meetsRequirement(account, stockBalanceAccess)

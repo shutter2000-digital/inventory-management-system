@@ -6,9 +6,10 @@ import {
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
-  canPostReceipt, canReadStock, canReadStockDetail, canReadStockHistory, hasPermission, hasStandardMaterialScope,
-  meetsRequirement, openingAccess, permissions as p, receiptAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
+  canPostReceipt, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, hasPermission, hasStandardMaterialScope,
+  jobAccess, meetsRequirement, openingAccess, permissions as p, receiptAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
 } from "@/lib/auth/permissions"
+import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
 type Group = typeof groups[number]
@@ -35,7 +36,7 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "balances", label: "Stock balances", icon: PackageCheck, route: "/app/inventory/balances", group: "Operations", access: stockBalanceAccess, scope: canReadStock, availability: "implemented" },
   { id: "receive", label: "Receive stock", icon: PackageCheck, route: "/app/inventory/receive", group: "Operations", access: receiptAccess, scope: canPostReceipt, availability: "implemented", contextual: true },
   { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: stockHistoryAccess, scope: canReadStockHistory, availability: "implemented" },
-  { id: "jobs", label: "Jobs", icon: Wrench, route: "/app/jobs", group: "Operations", access: { all: [p.jobsRead] }, availability: "planned" },
+  { id: "jobs", label: "Jobs", icon: Wrench, route: jobsPath, group: "Operations", access: jobAccess.read, availability: "implemented" },
   { id: "counts", label: "Counts", icon: ClipboardList, route: "/app/reconciliation/counts", group: "Control", access: { all: [p.countsRead] }, availability: "planned" },
   { id: "adjustments", label: "Adjustments", icon: ClipboardCheck, route: "/app/reconciliation/adjustments", group: "Control", access: { all: [p.adjustmentsRead] }, availability: "planned" },
   { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
@@ -64,7 +65,7 @@ export function visibleNavigation(account: SessionDto) {
 }
 
 export function isDeniedDestination(account: SessionDto, path: string) {
-  const allowed = inventoryDetailAccess(account, path)
+  const allowed = jobDetailAccess(account, path) ?? inventoryDetailAccess(account, path)
   if (allowed !== undefined) return !allowed
   const entry = navigation.find((item) => matchPath({ path: item.route, end: item.route === "/app" }, path))
   return !!entry && !canVisit(account, entry)
@@ -75,8 +76,8 @@ export function safeDestination(value: unknown, account: SessionDto) {
   const entry = navigation.find((item) => item.route === value && item.availability !== "planned")
   if (entry && canVisit(account, entry)) return entry.route
   if (typeof value !== "string") return "/app"
-  const inventory = inventoryDetailAccess(account, value)
-  if (inventory !== undefined) return inventory ? value : "/app"
+  const allowed = jobDetailAccess(account, value) ?? inventoryDetailAccess(account, value)
+  if (allowed !== undefined) return allowed ? value : "/app"
   const newOrRecord = "(?:new|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:/edit)?)"
   const catalogue = new RegExp(`^/app/(materials|suppliers|catalogue)/(?:categories/|units/)?${newOrRecord}$`, "i").exec(value)
   if (!catalogue) return "/app"
@@ -93,6 +94,21 @@ const balanceDetail = new RegExp(`^/app/inventory/balances/${recordId}$`)
 const historyDetail = new RegExp(`^/app/inventory/movements/(?:postings/)?${recordId}$`)
 const openingDetail = new RegExp(`^/app/opening-stock/${recordId}$`)
 const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
+const jobRecord = new RegExp(`^${jobsPath}/${recordId}(?:/(.*))?$`)
+const jobRequirement = new RegExp(`^requirements/(?:new|${recordId})$`)
+
+function jobDetailAccess(account: SessionDto, path: string) {
+  if (path === newJobPath) return meetsRequirement(account, jobAccess.create)
+  const match = jobRecord.exec(path)
+  if (!match) return
+  const section = match[1]
+  if (!section || section === "reservations") return meetsRequirement(account, jobAccess.read)
+  if (section === "allocation") return canPreviewJobAllocation(account)
+  if (jobRequirement.test(section)) return meetsRequirement(account, jobAccess.update)
+  if (section.startsWith("revisions/") && isJobRevision(section.slice("revisions/".length))) {
+    return meetsRequirement(account, jobAccess.read)
+  }
+}
 
 function inventoryDetailAccess(account: SessionDto, path: string) {
   if (balanceDetail.test(path)) return canReadStockDetail(account)

@@ -158,6 +158,7 @@ export function createBusinessOperations(scope: IdentityScope) {
     const status = wasIdempotencyReplayed(reply.headers) ? "replayed" : "committed"
     const reference = z.object({ id: z.uuid() }).safeParse(reply.data).data
       ?? z.object({ batch: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.batch
+      ?? z.object({ job: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.job
     const references = z.object({ resultReferences: z.array(zOperationReference) }).safeParse(reply.data).data?.resultReferences
       ?? (reference && operation.referenceType ? [{ type: operation.referenceType, id: reference.id }] : [])
     clearMarker(operationMarker)
