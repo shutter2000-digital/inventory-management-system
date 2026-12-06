@@ -8,13 +8,18 @@ public static class JobServices
     public static IServiceCollection AddInventoryJobs(this IServiceCollection services) => services
         .AddScoped<IJobStore, JobRepository>()
         .AddScoped<IJobReservationStore, JobReservationRepository>()
+        .AddScoped<IJobReadinessStore, JobReadinessRepository>()
         .AddScoped<JobCommands>()
         .AddScoped<JobReservationCommands>()
         .AddScoped<JobActivationCommands>()
+        .AddScoped<JobReadiness>()
+        .AddScoped<JobClosureCommands>()
         .AddSingleton(JobCommands.CreateAction)
         .AddSingleton(JobCommands.SetRequirementAction)
         .AddSingleton(JobReservationCommands.ReserveAction)
         .AddSingleton(JobReservationCommands.ReleaseAction)
         .AddSingleton(JobReservationCommands.ReallocateAction)
-        .AddSingleton(JobActivationCommands.Action);
+        .AddSingleton(JobActivationCommands.Action)
+        .AddSingleton(JobClosureCommands.CompleteAction)
+        .AddSingleton(JobClosureCommands.CancelAction);
 }

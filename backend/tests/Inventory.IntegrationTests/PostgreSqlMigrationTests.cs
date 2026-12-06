@@ -28,6 +28,7 @@ public sealed class PostgreSqlMigrationTests
     private const string StockReservationsMigration = "20261206082217_StockReservations";
     private const string StockIssuesMigration = "20261206093515_StockIssues";
     private const string JobActivationMigration = "20261206095045_JobActivationRuntime";
+    private const string StockReturnsMigration = "20261206140859_StockReturns";
 
     [Theory]
     [InlineData(null, 0)]
@@ -44,6 +45,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StockReservationsMigration, 11)]
     [InlineData(StockIssuesMigration, 12)]
     [InlineData(JobActivationMigration, 13)]
+    [InlineData(StockReturnsMigration, 14)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -100,8 +102,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(14, reader.GetInt64(2));
-            Assert.Equal(19, reader.GetInt64(3));
+            Assert.Equal(15, reader.GetInt64(2));
+            Assert.Equal(20, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -148,6 +150,9 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE ims.job_requirements SET quantity_precision = 0",
             "DELETE FROM ims.job_requirements",
             "DELETE FROM ims.jobs",
+            "UPDATE ims.job_closures SET reason = 'changed'",
+            "DELETE FROM ims.job_closures",
+            "TRUNCATE TABLE ims.job_closures",
             "DELETE FROM ims.reservations",
             "TRUNCATE TABLE ims.reservations",
             "UPDATE ims.reservations SET allocated_quantity = 99",
@@ -196,6 +201,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StockReservationsMigration)]
     [InlineData(StockIssuesMigration)]
     [InlineData(JobActivationMigration)]
+    [InlineData(StockReturnsMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();

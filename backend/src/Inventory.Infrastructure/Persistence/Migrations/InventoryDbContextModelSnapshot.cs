@@ -1960,6 +1960,122 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Infrastructure.Jobs.JobClosureRecord", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<long?>("ApprovedRevision")
+                        .HasColumnType("bigint")
+                        .HasColumnName("approved_revision");
+
+                    b.Property<bool>("CustomerHandoverConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("customer_handover_confirmed");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_date");
+
+                    b.Property<string>("ExternalHandoverReference")
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)")
+                        .HasColumnName("external_handover_reference");
+
+                    b.Property<bool>("InstallationConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("installation_confirmed");
+
+                    b.Property<Guid>("JobId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("job_id");
+
+                    b.Property<bool>("MaterialReconciliationConfirmed")
+                        .HasColumnType("boolean")
+                        .HasColumnName("material_reconciliation_confirmed");
+
+                    b.Property<Guid>("OperationReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_receipt_id");
+
+                    b.Property<string>("Outcome")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("outcome");
+
+                    b.Property<long>("PreviousJobVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("previous_job_version");
+
+                    b.Property<string>("PreviousStatus")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("previous_status");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<long>("ResultingJobVersion")
+                        .HasColumnType("bigint")
+                        .HasColumnName("resulting_job_version");
+
+                    b.Property<string>("ReviewedMaterials")
+                        .IsRequired()
+                        .HasColumnType("jsonb")
+                        .HasColumnName("reviewed_materials");
+
+                    b.Property<string>("ReviewedStateToken")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("reviewed_state_token");
+
+                    b.Property<string>("SupervisorConfirmation")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("supervisor_confirmation");
+
+                    b.HasKey("Id")
+                        .HasName("pk_job_closures");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("JobId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_job_closures_job");
+
+                    b.HasIndex("OperationReceiptId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_job_closures_receipt");
+
+                    b.HasIndex("JobId", "ApprovedRevision");
+
+                    b.ToTable("job_closures", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_job_closures_confirmation", "(outcome = 'completed' AND installation_confirmed AND customer_handover_confirmed\n    AND material_reconciliation_confirmed AND supervisor_confirmation IS NOT NULL\n    AND supervisor_confirmation !~ '^[[:space:][:punct:]]*$'\n    AND (external_handover_reference IS NULL OR btrim(external_handover_reference) <> ''))\nOR (outcome = 'cancelled' AND NOT installation_confirmed AND NOT customer_handover_confirmed\n    AND NOT material_reconciliation_confirmed AND supervisor_confirmation IS NULL AND external_handover_reference IS NULL)");
+
+                            t.HasCheckConstraint("ck_job_closures_effective_date", "effective_date = (recorded_at AT TIME ZONE 'Asia/Colombo')::date");
+
+                            t.HasCheckConstraint("ck_job_closures_review", "reason !~ '^[[:space:][:punct:]]*$' AND reviewed_state_token ~ '^[0-9a-f]{64}$'\nAND jsonb_typeof(reviewed_materials) = 'array'");
+
+                            t.HasCheckConstraint("ck_job_closures_transition", "((previous_status = 'draft' AND outcome = 'cancelled' AND approved_revision IS NULL)\n OR (previous_status = 'active' AND outcome IN ('completed', 'cancelled') AND approved_revision IS NOT NULL))\nAND previous_job_version >= 0 AND resulting_job_version = previous_job_version + 1");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Opening.OpeningEstablishment", b =>
                 {
                     b.Property<Guid>("MaterialId")
@@ -2826,6 +2942,36 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_identity_sessions_users");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Jobs.JobClosureRecord", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_closures_actor");
+
+                    b.HasOne("Inventory.Domain.Jobs.Job", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Infrastructure.Jobs.JobClosureRecord", "JobId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_closures_job");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Infrastructure.Jobs.JobClosureRecord", "OperationReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_job_closures_receipt");
+
+                    b.HasOne("Inventory.Domain.Jobs.JobRequirementRevision", null)
+                        .WithMany()
+                        .HasForeignKey("JobId", "ApprovedRevision")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_job_closures_approved_revision");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Opening.OpeningEstablishment", b =>

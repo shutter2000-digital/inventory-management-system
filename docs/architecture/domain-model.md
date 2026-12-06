@@ -223,10 +223,13 @@ For each requirement:
 
 - Effective net issued I = effective issue quantity − usable returns (incorporating approved issue/return reversals exactly once).
 - Unallocated U = max(0, RequiredQuantity − I − RemainingReservation).
+- Remaining issue demand D = max(0, RequiredQuantity − I). D includes units still held in reservation. IMS-023 exposes both U and D per approved material.
 - Show remaining unallocated shortage after initial allocation. Show any currently coverable amount as a separate availability indicator, because multiple jobs can compete for the same free stock.
 - Show `Covered`, `PartiallyCovered`, or `Unallocated` as derived demand indicators, not persistent lifecycle states. Distinguish fully issued from merely reserved.
 - Post-issue waste stays in I and is shown separately from usable returns. Compare the first approved BOM, later approved revisions, issues, returns, waste and separately approved replacement/overrun. Waste requires staff readiness review even when U = 0. Missing Q-06 approvals keep applicable exceptional commands disabled.
 - A requirement reduction below committed quantity is blocked unless excess reservations are released or a documented, specifically authorized exception addresses the excess. Exceptions never bypass H >= R >= 0.
+
+Draft readiness has no approved commitments. Active readiness uses the current approval and preserves the first approval for comparison. Terminal readiness reports historical consumption from current issue and return evidence with inactive obligations. Closure keeps a separate immutable reviewed snapshot. IMS-023 ordinary completion uses net issues equal to approved demand and digital handover evidence. Ordinary Active cancellation requires zero net issued per material. Q05-D6 settles all outstanding reservations in the same transaction. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 Trace: FR-JOB-01–06, BR-02–04/14, UC-02/03/10/11, WF-01/02/06.
 

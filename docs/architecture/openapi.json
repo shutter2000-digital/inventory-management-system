@@ -399,6 +399,34 @@
         ],
         "type": "object"
       },
+      "CancelJobRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedApprovedRevision": {
+            "description": "Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "type": "string"
+          },
+          "expectedJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reviewToken": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedJobVersion",
+          "reviewToken",
+          "reason"
+        ],
+        "type": "object"
+      },
       "CatalogueArchiveRequest": {
         "additionalProperties": false,
         "properties": {
@@ -478,6 +506,131 @@
         "required": [
           "currentPassword",
           "newPassword"
+        ],
+        "type": "object"
+      },
+      "ClosureMaterialDto": {
+        "properties": {
+          "approvedQuantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effectiveNetIssued": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "grossIssued": {
+            "pattern": "^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$",
+            "type": "string"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originalApprovedQuantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "outstandingReserved": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "quantityPrecision": {
+            "format": "int16",
+            "type": "integer"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reusableReturned": {
+            "pattern": "^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$",
+            "type": "string"
+          },
+          "unitSymbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirementId",
+          "materialId",
+          "baseUnitId",
+          "unitSymbol",
+          "quantityPrecision",
+          "originalApprovedQuantity",
+          "approvedQuantity",
+          "grossIssued",
+          "reusableReturned",
+          "effectiveNetIssued",
+          "outstandingReserved"
+        ],
+        "type": "object"
+      },
+      "ClosureReleaseDto": {
+        "properties": {
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eventNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantityPrecision": {
+            "format": "int16",
+            "type": "integer"
+          },
+          "releasedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reservationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reservationVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "unitSymbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reservationId",
+          "requirementId",
+          "materialId",
+          "baseUnitId",
+          "unitSymbol",
+          "quantityPrecision",
+          "releasedQuantity",
+          "reservationVersion",
+          "eventId",
+          "eventNo"
         ],
         "type": "object"
       },
@@ -746,6 +899,59 @@
         ],
         "type": "object"
       },
+      "CompleteJobRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "customerHandoverConfirmed": {
+            "type": "boolean"
+          },
+          "expectedApprovedRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "expectedJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "externalHandoverReference": {
+            "maxLength": 128,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "installationConfirmed": {
+            "type": "boolean"
+          },
+          "materialReconciliationConfirmed": {
+            "type": "boolean"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reviewToken": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "supervisorConfirmation": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedJobVersion",
+          "expectedApprovedRevision",
+          "reviewToken",
+          "reason",
+          "installationConfirmed",
+          "customerHandoverConfirmed",
+          "materialReconciliationConfirmed",
+          "supervisorConfirmation"
+        ],
+        "type": "object"
+      },
       "CreateJobRequest": {
         "additionalProperties": false,
         "properties": {
@@ -915,6 +1121,135 @@
         ],
         "type": "object"
       },
+      "JobClosureEvidenceDto": {
+        "properties": {
+          "actorId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "approvedRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "confirmation": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobHandoverConfirmationDto"
+              }
+            ]
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "previousJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "previousStatus": {
+            "enum": [
+              "draft",
+              "active"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resultingJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "reviewedMaterials": {
+            "items": {
+              "$ref": "#/components/schemas/ClosureMaterialDto"
+            },
+            "type": "array"
+          },
+          "reviewedStateToken": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "completed",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "jobId",
+          "previousStatus",
+          "status",
+          "previousJobVersion",
+          "resultingJobVersion",
+          "approvedRevision",
+          "actorId",
+          "recordedAt",
+          "effectiveDate",
+          "reason",
+          "confirmation",
+          "reviewedStateToken",
+          "reviewedMaterials"
+        ],
+        "type": "object"
+      },
+      "JobClosureResultDto": {
+        "properties": {
+          "closure": {
+            "$ref": "#/components/schemas/JobClosureEvidenceDto"
+          },
+          "committedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "releasedReservations": {
+            "items": {
+              "$ref": "#/components/schemas/ClosureReleaseDto"
+            },
+            "type": "array"
+          },
+          "resultReferences": {
+            "items": {
+              "$ref": "#/components/schemas/OperationReference"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "operationId",
+          "committedAt",
+          "closure",
+          "releasedReservations",
+          "resultReferences"
+        ],
+        "type": "object"
+      },
       "JobDetailDto": {
         "properties": {
           "job": {
@@ -927,6 +1262,36 @@
         "required": [
           "job",
           "requirementRevision"
+        ],
+        "type": "object"
+      },
+      "JobHandoverConfirmationDto": {
+        "properties": {
+          "customerHandoverConfirmed": {
+            "type": "boolean"
+          },
+          "externalHandoverReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "installationConfirmed": {
+            "type": "boolean"
+          },
+          "materialReconciliationConfirmed": {
+            "type": "boolean"
+          },
+          "supervisorConfirmation": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "installationConfirmed",
+          "customerHandoverConfirmed",
+          "materialReconciliationConfirmed",
+          "supervisorConfirmation",
+          "externalHandoverReference"
         ],
         "type": "object"
       },
@@ -986,6 +1351,278 @@
           "quantityPrecision",
           "active",
           "openingEstablished"
+        ],
+        "type": "object"
+      },
+      "JobMaterialReadinessDto": {
+        "properties": {
+          "approvedQuantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "coverage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "enum": [
+                  "covered",
+                  "partiallyCovered",
+                  "unallocated"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "currentAvailable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "currentlyCoverableShortage": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "effectiveNetIssued": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "fullyNetIssued": {
+            "type": "boolean"
+          },
+          "grossIssued": {
+            "pattern": "^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$",
+            "type": "string"
+          },
+          "material": {
+            "$ref": "#/components/schemas/JobMaterialDto"
+          },
+          "originalApprovedQuantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "outstandingReserved": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "remainingIssueDemand": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requirementVersion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "reusableReturned": {
+            "pattern": "^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$",
+            "type": "string"
+          },
+          "stockPhysicalVersion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "stockVersion": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "unallocatedDemand": {
+            "$ref": "#/components/schemas/DecimalString"
+          }
+        },
+        "required": [
+          "requirementId",
+          "requirementVersion",
+          "material",
+          "originalApprovedQuantity",
+          "approvedQuantity",
+          "grossIssued",
+          "reusableReturned",
+          "effectiveNetIssued",
+          "outstandingReserved",
+          "unallocatedDemand",
+          "remainingIssueDemand",
+          "coverage",
+          "fullyNetIssued",
+          "currentAvailable",
+          "currentlyCoverableShortage",
+          "stockVersion",
+          "stockPhysicalVersion"
+        ],
+        "type": "object"
+      },
+      "JobReadinessDto": {
+        "properties": {
+          "actorCanClose": {
+            "type": "boolean"
+          },
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canComplete": {
+            "type": "boolean"
+          },
+          "cancellationBlocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "closure": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobClosureEvidenceDto"
+              }
+            ]
+          },
+          "completionBlocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "currentApprovedRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "currentAvailabilityDisclosed": {
+            "type": "boolean"
+          },
+          "currentRequirementRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "hasApprovedRequirements": {
+            "type": "boolean"
+          },
+          "jobCardReference": {
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "materialObligationsActionable": {
+            "type": "boolean"
+          },
+          "originalApprovedRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "postIssueWasteRecordingSupported": {
+            "type": "boolean"
+          },
+          "replacementApprovalSupported": {
+            "type": "boolean"
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/JobMaterialReadinessDto"
+            },
+            "type": "array"
+          },
+          "reviewToken": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "active",
+              "completed",
+              "cancelled"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "jobCardReference",
+          "status",
+          "jobVersion",
+          "currentRequirementRevision",
+          "originalApprovedRevision",
+          "currentApprovedRevision",
+          "hasApprovedRequirements",
+          "materialObligationsActionable",
+          "currentAvailabilityDisclosed",
+          "postIssueWasteRecordingSupported",
+          "replacementApprovalSupported",
+          "actorCanClose",
+          "canComplete",
+          "canCancel",
+          "completionBlocker",
+          "cancellationBlocker",
+          "reviewToken",
+          "closure",
+          "requirements",
+          "asOf"
         ],
         "type": "object"
       },
@@ -6603,6 +7240,492 @@
                 "jobs.read",
                 "stock.balance.read",
                 "materials.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/cancel": {
+      "post": {
+        "description": "Cancels a draft or an active job with no outstanding issued material. Supply the current readiness review token and a reason. Unused reservations are released atomically.",
+        "operationId": "CancelJob",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobClosureResultDto"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.close",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/complete": {
+      "post": {
+        "description": "Completes an active, reconciled job using current readiness review evidence and authenticated digital handover confirmation. Any unused reservations are released in the same operation.",
+        "operationId": "CompleteJob",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CompleteJobRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobClosureResultDto"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.close",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/readiness": {
+      "get": {
+        "description": "Reads approved material coverage, remaining issue demand and closure review evidence in one snapshot. Stock availability requires standard stock scope. Drafts have no approved commitments. Terminal jobs show historical consumption.",
+        "operationId": "GetJobReadiness",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReadinessDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.read"
               ],
               "mode": "all"
             }
