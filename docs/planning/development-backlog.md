@@ -217,6 +217,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: FR-JOB-03; BR-02/03; API-T10.
 - Acceptance. Persist reservation rows and events, projection changes and key/replay evidence atomically after acquiring job locks before position locks. Integrate immediate partial initialization with the reviewed activation interaction and expose shortage. Explicit release/reallocation records actor and reason. Test concurrent activation/reserve, stale plans and rollback without activation or partial R.
+- Implementation boundary and handoff. Reservation persistence, immutable `allocated`/`released` events, deferred projection triggers, read-only allocation preview, bounded reservation/event reads, explicit reserve/release, atomic two-job reallocation and the internal `JobActivationCandidate` are recorded in [ADR-020](../adr/020-stock-reservations-and-activation-gate.md). Public runtime activation acceptance for both IMS-019 and IMS-020 stays gated until company Q-05 workflow interaction and Q-04 sign-off evidence are recorded.
 
 **IMS-021 — Reserved and unreserved stock issues**
 

@@ -186,7 +186,7 @@ Retain Gate 1 reproducibility for its historical commit. Each behavioral follow-
 
 ## Gate 2 transaction readiness
 
-**IMS-019 implements draft persistence, versioned requirements and job locks. Activation is gated.** The [job foundation ADR](../adr/019-job-draft-revisions.md) records stable job/requirement identities, approved history constraints and the IMS-020 integration path. Runtime activation, job issues and writes to R require the reviewed sign-off/allocation policy and complete integrated path.
+**IMS-019 implements draft persistence, versioned requirements and job locks. IMS-020 implements durable reservations, immutable allocation/release events, trigger-guarded `reserved` projection updates, explicit release, atomic two-job reallocation, read-only draft allocation previews, and an internal atomic activation candidate. Public runtime activation remains gated pending Q-05 and Q-04 sign-off review.** See [ADR-019](../adr/019-job-draft-revisions.md) and [ADR-020](../adr/020-stock-reservations-and-activation-gate.md). Job-linked physical issues remain gated for IMS-021.
 
 1. Review the sign-off and allocation interaction with the Factory Manager. IMS-020 depends on the IMS-019 draft persistence and real job locks. IMS-019 activation acceptance depends on the integrated IMS-020 result.
 2. Add durable reservation rows and events, with the chosen activation interaction and atomic H/R/A projection changes. The shared executor already checks actor/key claims, live authorization and rollback. The writer locks existing jobs before sorted material positions and supports retry after affected-set changes. Keep source and evidence locks in the reviewed order.

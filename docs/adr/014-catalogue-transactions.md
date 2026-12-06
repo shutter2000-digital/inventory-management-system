@@ -4,6 +4,8 @@
 
 **IMS-019 follow-up.** Requirement history protects material base-unit changes, precision and unit meaning. Archive checks active approved demand and existing stock/opening guards. A draft-only reference can survive archive. [ADR-019](019-job-draft-revisions.md)
 
+**IMS-020 follow-up.** Material archive replaces the unreviewed reservation table guard with explicit `HasOutstandingReservationsAsync` checks and the `protect_reserved_material_archive` trigger, while keeping unreviewed count, adjustment, disposition and correction tables fail-closed. [ADR-020](020-stock-reservations-and-activation-gate.md)
+
 **IMS-001 follow-up.** The company confirmed unique material codes by specification, configured units, at most two decimal places for continuous operation and a single position per material. Configuration preserves the existing six-place engineering capacity and history. See [Q-01](../requirements/company-validation.md#q-01--materials-and-measurement).
 
 The catalogue requires atomic creation of a material and its pending stock position, plus durable replay and audit evidence for every successful write. IMS-014 owns the stock transaction kernel and operation-status API and depends on IMS-011 in the backlog. Implement its receipt table and transactional write boundary with the catalogue so both issues can use the same records and fingerprint format.

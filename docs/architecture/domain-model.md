@@ -215,6 +215,8 @@ Reservation: ReservationId, RequirementId, MaterialId (consistent with requireme
 
 Remaining equals allocated minus consumed minus released plus approved compensations. Bounds apply to the original valid allocation and the current state. For initial or later allocation under locks, q ≤ A and the approved unallocated requirement. Factory Manager chooses priorities and explicitly delegates release/reallocation. Allow partial allocation with shortage visibility. Only the same job's reservation can be consumed by an issue. Explicit mixed lines are atomic. Usable returns restore general availability.
 
+IMS-020 implements `Reservation` and `ReservationEvent` with `allocated` and `released` enabled (`consumed`, `compensating_restore` and `compensating_release` remain reserved and fail closed until IMS-021 and IMS-029). In IMS-020, `EffectiveNetIssued` is `0` until IMS-021 adds source-aware job issues; `Reservation` carries `JobId` and `MaterialId` constrained to its immutable `JobRequirement`, and `ReservationEvent` carries `PositionVersion` matching `StockPosition.Version` (see [ADR-020](../adr/020-stock-reservations-and-activation-gate.md)).
+
 ### 8.3 Job readiness read model
 
 For each requirement:

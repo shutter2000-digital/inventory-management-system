@@ -228,6 +228,23 @@ Use the [job HTTP contract](../docs/architecture/api-design.md#7-jobs-and-alloca
 
 The IMS-019 migration adds only job and requirement snapshot tables. Use the existing isolated PostgreSQL tests to verify archive/unit rules, act on actual locks, and verify the staged writes and pending/committed receipt boundary. Pending opening is visible in planning and must be established before future allocation. The shared writer locks jobs before positions. See the [ADR and IMS-020 handoff](../docs/adr/019-job-draft-revisions.md) for pointer, grant, activation and reservation rules.
 
+## Durable stock reservations and activation gate (IMS-020)
+
+IMS-020 adds `ims.reservations` and `ims.reservation_events`, wired through `IBusinessOperations` and `IStockWriter.StageReservations`. Runtime routes cover read-only draft allocation previews (`GET /api/v1/jobs/{id}/allocation-plan`), bounded reservation and event reads (`GET /api/v1/jobs/{id}/reservations`, `GET /api/v1/jobs/{id}/reservations/{reservationId}/events`), exact active-job allocation (`POST /api/v1/jobs/{id}/reservations`), explicit release (`POST /api/v1/jobs/{id}/reservations/release`), and atomic two-job reallocation (`POST /api/v1/jobs/reservations/reallocate`). Separate release and reserve return stock to general availability between requests and are not an atomic transfer.
+
+Every reservation mutation locks actor account, claims the actor-scoped key, locks affected `ims.jobs` in ascending UUID order, then `ims.stock_positions`, `ims.materials`, `ims.material_categories`, `ims.units_of_measure`, reads immutable `ims.job_requirements` under those locked job roots (preserving `SELECT, INSERT`-only privileges on `ims.job_requirements`), and locks owned `ims.reservations` (`FOR NO KEY UPDATE`). Reservation-only transitions preserve `on_hand` and `physical_version`, create no physical movements, and advance `stock_positions.version` once per affected material (including net-zero cross-job reallocations). Deferred constraint triggers reconcile `remaining_quantity = allocated_quantity - sum(released)` and `stock_positions.reserved = sum(remaining_quantity)` at commit. `JobActivationCandidate` implements the proposed atomic `ActivateJob` flow for internal PostgreSQL verification but remains unmapped at runtime, absent from OpenAPI, and blocked for `ims_runtime` on job lifecycle and approval columns until company Q-05 and Q-04 reviews are recorded.
+
+### IMS-021 handoff (source-aware stock issues)
+
+1. Retain stable `job_requirements.id` and `reservations.id`, composite FK `(requirement_id, job_id, material_id)`, immutable `reservation_events`, `position_version`, and global job-before-position lock order.
+2. Add `ims.stock_movements.requirement_id` (composite FK to `ims.job_requirements`) and `ims.reservation_events.issue_movement_id` (FK to `ims.stock_movements`); widen `ck_reservation_events_kind` to allow `consumed`.
+3. Extend `require_reservation_consistency` and `require_physical_position_effect` to accept combined physical+reservation transitions (`H -= q, R -= q, A unchanged`, incrementing both `physical_version` and `version` once per material) and unreserved issues (`H -= q, R unchanged, A -= q`), subtracting `EffectiveNetIssued` (`effective issued - usable returns`) from requirement capacity `U = max(0, RequiredQuantity - EffectiveNetIssued - RemainingReservation)`.
+4. Keep `IStockWriter.StagePhysical`'s job-plan guard until the complete reviewed source-aware issue command enforces same-job reservation ownership, explicit mixed lines, approved non-job purposes, atomic rollback, and durable recovery. See [ADR-020](../docs/adr/020-stock-reservations-and-activation-gate.md).
+
+```sh
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~JobReservation|FullyQualifiedName~JobActivation|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
 ## Author migrations
 
 ```sh
