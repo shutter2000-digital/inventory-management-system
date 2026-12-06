@@ -51,12 +51,20 @@ public sealed record StagedOpening(Guid? PostingId, DateOnly EffectiveDate, IRea
 
 public sealed record OpeningStageResult(StagedOpening? Opening = null, BusinessFailure? Failure = null);
 
+public sealed record ReservationStockEffect(Guid MaterialId, decimal ReservationDelta);
+
+public sealed record StagedReservationPositions(DateOnly EffectiveDate, IReadOnlyList<PostedPosition> Positions);
+
+public sealed record ReservationStageResult(StagedReservationPositions? Staged = null, BusinessFailure? Failure = null,
+    bool RecomputeResources = false);
+
 public interface IStockWriter
 {
     Task<StockLockResult> LockAsync(StockLockPlan plan, CancellationToken ct);
     Task<ReceiptStockLockResult> LockReceiptAsync(StockLockPlan plan, CancellationToken ct);
     StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft);
     OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines);
+    ReservationStageResult StageReservations(BusinessTransaction transaction, IReadOnlyList<ReservationStockEffect> effects);
 }
 
 public static class StockBusinessDate

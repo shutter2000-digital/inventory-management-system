@@ -65,6 +65,7 @@ internal sealed class JobConfiguration :
             table.HasCheckConstraint("ck_job_requirements_precision", "quantity_precision BETWEEN 0 AND 6"));
         map.HasKey(row => row.Id).HasName("pk_job_requirements");
         map.HasAlternateKey(row => new { row.JobId, row.Id }).HasName("ak_job_requirements_job_id_id");
+        map.HasAlternateKey(row => new { row.Id, row.JobId, row.MaterialId }).HasName("ak_job_requirements_identity_scope");
         map.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
         map.Property(row => row.JobId).HasColumnName("job_id");
         map.Property(row => row.MaterialId).HasColumnName("material_id");

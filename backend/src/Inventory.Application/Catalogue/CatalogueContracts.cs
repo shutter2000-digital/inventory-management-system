@@ -59,6 +59,7 @@ public interface ICatalogueWriter
     Task<bool> HasOpeningHistoryAsync(Guid id, CancellationToken ct);
     Task<bool> HasJobRequirementHistoryAsync(Guid id, CancellationToken ct);
     Task<bool> HasActiveApprovedJobDemandAsync(Guid id, CancellationToken ct);
+    Task<bool> HasOutstandingReservationsAsync(Guid id, CancellationToken ct);
     Task<bool> HasUnresolvedOpeningAsync(Guid id, CancellationToken ct);
     Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct);
 }

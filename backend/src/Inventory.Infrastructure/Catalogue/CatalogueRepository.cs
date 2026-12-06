@@ -203,6 +203,9 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
          where requirement.MaterialId == id && job.Status == JobStatus.Active && line.Revision == job.CurrentApprovedRevision
          select line.RequirementId).AnyAsync(ct);
 
+    public Task<bool> HasOutstandingReservationsAsync(Guid id, CancellationToken ct) =>
+        db.Reservations.AnyAsync(row => row.MaterialId == id && row.RemainingQuantity > 0, ct);
+
     public Task<bool> HasUnresolvedOpeningAsync(Guid id, CancellationToken ct) =>
         (from line in db.OpeningLines
          join batch in db.OpeningBatches on line.BatchId equals batch.Id
@@ -211,8 +214,7 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
 
     public Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<bool>("""
-            SELECT (to_regclass('ims.reservations') IS NOT NULL
-                OR to_regclass('ims.reservation_events') IS NOT NULL OR to_regclass('ims.stock_counts') IS NOT NULL
+            SELECT (to_regclass('ims.stock_counts') IS NOT NULL
                 OR to_regclass('ims.adjustment_requests') IS NOT NULL OR to_regclass('ims.issue_dispositions') IS NOT NULL
                 OR to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
             """).SingleAsync(ct);

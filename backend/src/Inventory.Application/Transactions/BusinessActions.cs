@@ -13,11 +13,15 @@ public enum BusinessResponseScope
 }
 
 public sealed record BusinessAction(string Name, string Permission, string TargetType,
-    BusinessResponseScope ResponseScope = BusinessResponseScope.PermissionOnly)
+    BusinessResponseScope ResponseScope = BusinessResponseScope.PermissionOnly,
+    IReadOnlyList<string>? AdditionalPermissions = null)
 {
     public AccessDecision Check(StaffActor? actor)
     {
-        var decision = StaffAuthorization.Check(actor, [Permission]);
+        var required = AdditionalPermissions is { Count: > 0 } extra
+            ? new[] { Permission }.Concat(extra).ToArray()
+            : [Permission];
+        var decision = StaffAuthorization.Check(actor, required);
         if (decision != AccessDecision.Allowed)
             return decision;
 

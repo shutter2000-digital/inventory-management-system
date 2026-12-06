@@ -171,4 +171,19 @@ public sealed class StockPosition
         OpeningEstablished = true;
         UpdatedAt = recordedAt;
     }
+
+    public void ApplyReservation(StockTransition transition, DateTimeOffset recordedAt)
+    {
+        if (transition.Before != State || transition.After.OnHand != OnHand
+            || transition.After.PhysicalVersion != PhysicalVersion
+            || transition.After.Version != Version + 1
+            || !OpeningEstablished || !transition.After.OpeningEstablished)
+        {
+            throw new InvalidOperationException("The reservation transition does not match the locked position.");
+        }
+
+        Reserved = transition.After.Reserved;
+        Version = transition.After.Version;
+        UpdatedAt = recordedAt;
+    }
 }

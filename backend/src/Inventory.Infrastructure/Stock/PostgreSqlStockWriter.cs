@@ -269,6 +269,63 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
     }
 
+    public ReservationStageResult StageReservations(BusinessTransaction transaction, IReadOnlyList<ReservationStockEffect> effects)
+    {
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
+        {
+            throw new InvalidOperationException("Reservation staging requires one complete lock set in the active transaction.");
+        }
+        if (resources.Plan.JobIds.Length == 0 || effects.Count == 0)
+        {
+            return new ReservationStageResult(Failure: BusinessFailure.Invalid("lines", "Supply at least one locked job and reservation effect."));
+        }
+
+        foreach (var effect in effects)
+        {
+            if (!resources.Rows.ContainsKey(effect.MaterialId))
+            {
+                return new ReservationStageResult(RecomputeResources: true);
+            }
+            if (effect.ReservationDelta == 0)
+            {
+                return new ReservationStageResult(Failure: BusinessFailure.Invalid("lines",
+                    "Reservation effects must be nonzero.", "quantity.invalid"));
+            }
+        }
+
+        var transitions = new Dictionary<Guid, StockTransition>();
+        var affectedSet = effects.Select(effect => effect.MaterialId).ToHashSet();
+        var affectedMaterials = resources.Plan.MaterialIds.Where(affectedSet.Contains).ToArray();
+        foreach (var materialId in affectedMaterials)
+        {
+            var row = resources.Rows[materialId];
+            var materialEffects = effects.Where(effect => effect.MaterialId == materialId)
+                .Select(effect => new StockEffect(0m, effect.ReservationDelta)).ToArray();
+            if (materialEffects.Any(effect => effect.ReservationDelta > 0) && !row.Material.IsActive)
+            {
+                return new ReservationStageResult(Failure: new BusinessFailure(409, "job.materialInactive",
+                    "Choose an active material with an active category and base unit."));
+            }
+
+            var result = row.Position.State.Plan(materialEffects, row.Material.AllowedDecimalPlaces, out var transition);
+            if (result != StockFailure.None)
+            {
+                return new ReservationStageResult(Failure: MapFailure(result));
+            }
+            transitions.Add(materialId, transition!);
+        }
+
+        foreach (var materialId in affectedMaterials)
+        {
+            resources.Rows[materialId].Position.ApplyReservation(transitions[materialId], transaction.RecordedAt);
+        }
+
+        staged = true;
+        var effectiveDate = StockBusinessDate.At(transaction.RecordedAt);
+        return new ReservationStageResult(new StagedReservationPositions(effectiveDate,
+            affectedMaterials.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
+    }
+
     private static BusinessFailure? ValidateDraft(PhysicalPostingDraft draft, DateOnly today, out string? kind)
     {
         kind = draft.Kind switch

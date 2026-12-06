@@ -115,6 +115,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
                 }
                 if (position.OnHand != 0 || position.Reserved != 0 || await store.HasUnresolvedOpeningAsync(id, token)
                     || await store.HasActiveApprovedJobDemandAsync(id, token)
+                    || await store.HasOutstandingReservationsAsync(id, token)
                     || await store.HasUnreviewedDependentsAsync(token))
                 {
                     return BusinessResult<MaterialView>.Reject(ArchivingBlocked);
