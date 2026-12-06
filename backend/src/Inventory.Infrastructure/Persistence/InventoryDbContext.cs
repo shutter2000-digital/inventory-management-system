@@ -28,6 +28,8 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<JobRequirement> JobRequirements => Set<JobRequirement>();
     internal DbSet<JobRequirementRevision> JobRequirementRevisions => Set<JobRequirementRevision>();
     internal DbSet<JobRequirementRevisionLine> JobRequirementRevisionLines => Set<JobRequirementRevisionLine>();
+    internal DbSet<Reservation> Reservations => Set<Reservation>();
+    internal DbSet<ReservationEvent> ReservationEvents => Set<ReservationEvent>();
     internal DbSet<OpeningBatch> OpeningBatches => Set<OpeningBatch>();
     internal DbSet<OpeningLine> OpeningLines => Set<OpeningLine>();
     internal DbSet<OpeningEstablishment> OpeningEstablishments => Set<OpeningEstablishment>();

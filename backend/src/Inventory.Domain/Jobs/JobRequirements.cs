@@ -44,6 +44,20 @@ public sealed class JobRequirementRevision
         LineCount = lineCount;
     }
 
+    public static JobRequirementRevision Approved(Job job, Guid receiptId, string reason, int lineCount)
+    {
+        if (job.Status != JobStatus.Active || job.CurrentApprovedRevision != job.CurrentRequirementRevision)
+            throw new InvalidOperationException("An approved snapshot requires an active job pointing to that revision.");
+        if (string.IsNullOrWhiteSpace(reason) || lineCount is <= 0 or > Job.MaximumRequirements)
+            throw new InvalidOperationException("An approved snapshot requires a reason and between 1 and 100 lines.");
+
+        return new JobRequirementRevision(job, receiptId, reason.Trim(), lineCount)
+        {
+            ApprovedBy = job.UpdatedBy,
+            ApprovedAt = job.UpdatedAt
+        };
+    }
+
     public Guid JobId { get; private set; }
     public long Revision { get; private set; }
     public Guid OperationReceiptId { get; private set; }

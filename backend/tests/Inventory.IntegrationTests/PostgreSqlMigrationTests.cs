@@ -24,6 +24,7 @@ public sealed class PostgreSqlMigrationTests
     private const string OpeningMigration = "20261204135603_OpeningStock";
     private const string SupplierMigration = "20261204151344_SupplierCatalogue";
     private const string StockReceiptMigration = "20261204200547_StockReceipts";
+    private const string JobDraftMigration = "20261206070826_JobDraftFoundation";
 
     [Theory]
     [InlineData(null, 0)]
@@ -36,6 +37,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(OpeningMigration, 7)]
     [InlineData(SupplierMigration, 8)]
     [InlineData(StockReceiptMigration, 9)]
+    [InlineData(JobDraftMigration, 10)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -92,8 +94,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(10, reader.GetInt64(2));
-            Assert.Equal(16, reader.GetInt64(3));
+            Assert.Equal(11, reader.GetInt64(2));
+            Assert.Equal(18, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -129,7 +131,20 @@ public sealed class PostgreSqlMigrationTests
             "DELETE FROM ims.suppliers",
             "TRUNCATE TABLE ims.suppliers",
             "UPDATE ims.suppliers SET created_by = gen_random_uuid()",
-            "UPDATE ims.stock_positions SET reserved = 1",
+            "UPDATE ims.jobs SET status = 'active'",
+            "UPDATE ims.jobs SET original_approved_revision = 1",
+            "UPDATE ims.jobs SET current_approved_revision = 1",
+            "DELETE FROM ims.jobs",
+            "DELETE FROM ims.reservations",
+            "TRUNCATE TABLE ims.reservations",
+            "UPDATE ims.reservations SET allocated_quantity = 99",
+            "UPDATE ims.reservations SET requirement_id = gen_random_uuid()",
+            "UPDATE ims.reservations SET job_id = gen_random_uuid()",
+            "UPDATE ims.reservations SET material_id = gen_random_uuid()",
+            "UPDATE ims.reservations SET created_by = gen_random_uuid()",
+            "UPDATE ims.reservation_events SET quantity = 99",
+            "DELETE FROM ims.reservation_events",
+            "TRUNCATE TABLE ims.reservation_events",
             "UPDATE ims.opening_batches SET prepared_by = gen_random_uuid()",
             "DELETE FROM ims.opening_batches",
             "UPDATE ims.opening_establishments SET established_at = now()",
@@ -161,6 +176,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(OpeningMigration)]
     [InlineData(SupplierMigration)]
     [InlineData(StockReceiptMigration)]
+    [InlineData(JobDraftMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -483,7 +499,10 @@ public sealed class PostgreSqlMigrationTests
         Assert.Equal(material.Material, Id(await GetAsync(manager, $"/api/v1/materials/{material.Material}")));
         await using var app = new NpgsqlConnection(runtime);
         await app.OpenAsync(ct);
-        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.stock_positions SET reserved = reserved");
+        // IMS-020 grants reserved UPDATE only when backed by matching committed reservation events.
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.stock_positions SET reserved = 1");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.reservation_events SET quantity = 1");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.jobs SET status = 'active'");
         var next = await PostResultAsync(manager, Delivery(material, "0.75"));
         Assert.Equal(4.50m, Quantity(Assert.Single(next.GetProperty("balances").EnumerateArray()), "onHand"));
         await JobDraftTestSupport.CreateDraftAsync(manager,

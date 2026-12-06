@@ -741,6 +741,7 @@ public sealed class AuthenticationDatabaseFixture : IAsyncLifetime
 {
     private readonly PostgreSqlContainer database = PostgreSqlTestDatabase.Create();
     private string migration = string.Empty;
+    internal string Migration => migration;
     internal string Runtime { get; private set; } = string.Empty;
 
     public async Task InitializeAsync()

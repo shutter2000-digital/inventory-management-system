@@ -63,4 +63,18 @@ public sealed class Job
         UpdatedBy = actorId;
         UpdatedAt = now;
     }
+
+    public void Activate(Guid actorId, DateTimeOffset now)
+    {
+        if (Status != JobStatus.Draft || OriginalApprovedRevision is not null || CurrentApprovedRevision is not null)
+            throw new InvalidOperationException("Only an unapproved draft job can be activated.");
+
+        Version = checked(Version + 1);
+        CurrentRequirementRevision = checked(CurrentRequirementRevision + 1);
+        OriginalApprovedRevision = CurrentRequirementRevision;
+        CurrentApprovedRevision = CurrentRequirementRevision;
+        Status = JobStatus.Active;
+        UpdatedBy = actorId;
+        UpdatedAt = now;
+    }
 }

@@ -4,6 +4,33 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AllocationPlanDto = {
+    activationEnabled: boolean;
+    asOf: string;
+    canActivate: boolean;
+    emptyBom: boolean;
+    jobCardReference: string;
+    jobId: string;
+    jobStatus: 'draft' | 'active' | 'completed' | 'cancelled';
+    jobVersion: RevisionString;
+    lines: Array<AllocationPlanLineDto>;
+    requirementRevision: RevisionString;
+};
+
+export type AllocationPlanLineDto = {
+    availableQuantity: null | DecimalString;
+    eligible: boolean;
+    ineligibilityReason: null | 'material_inactive' | 'opening_required';
+    material: JobMaterialDto;
+    proposedAllocation: DecimalString;
+    proposedShortage: DecimalString;
+    requiredQuantity: DecimalString;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    stockPhysicalVersion: RevisionString;
+    stockVersion: RevisionString;
+};
+
 export type ApiFieldError = {
     code: string;
     message: string;
@@ -39,6 +66,26 @@ export type CategoryUpdateRequest = {
 export type ChangePasswordRequest = {
     currentPassword: string;
     newPassword: string;
+};
+
+export type CommittedReservationLineDto = {
+    allocatedQuantity: DecimalString;
+    baseUnitId: string;
+    deltaQuantity: DecimalString;
+    eventId: string;
+    eventKind: 'allocated' | 'released';
+    eventNo: number;
+    materialId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    previousRemainingQuantity: DecimalString;
+    quantityPrecision: number;
+    remainingQuantity: DecimalString;
+    requirementId: string;
+    requirementRemainingUnallocated: DecimalString;
+    reservationId: string;
+    reservationVersion: RevisionString;
+    unitSymbol: string;
 };
 
 export type CreateJobRequest = {
@@ -81,6 +128,37 @@ export type JobMaterialDto = {
     unitSymbol: string;
 };
 
+export type JobReallocationOperationDto = {
+    allocated: Array<CommittedReservationLineDto>;
+    committedAt: string;
+    destinationApprovedRevision: RevisionString;
+    destinationJobId: string;
+    destinationJobVersion: RevisionString;
+    effectiveDate: string;
+    operation: string;
+    operationId: string;
+    reason: string;
+    released: Array<CommittedReservationLineDto>;
+    resultReferences: Array<OperationReference>;
+    sourceJobId: string;
+    sourceJobVersion: RevisionString;
+};
+
+export type JobRequirementCommitmentDto = {
+    allocatedTotal: DecimalString;
+    approvedQuantity: DecimalString;
+    currentAvailable: null | DecimalString;
+    currentAvailableDisclosed: boolean;
+    effectiveNetIssued: DecimalString;
+    material: JobMaterialDto;
+    outstandingReserved: DecimalString;
+    releasedTotal: DecimalString;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    shortage: DecimalString;
+    unallocatedDemand: DecimalString;
+};
+
 export type JobRequirementDto = {
     id: string;
     material: JobMaterialDto;
@@ -97,6 +175,45 @@ export type JobRequirementRevisionDto = {
     lines: Array<JobRequirementDto>;
     reason: null | string;
     revision: RevisionString;
+};
+
+export type JobReservationDto = {
+    allocatedQuantity: DecimalString;
+    createdAt: string;
+    createdBy: string;
+    eventCount: number;
+    id: string;
+    material: JobMaterialDto;
+    releasedQuantity: DecimalString;
+    remainingQuantity: DecimalString;
+    requirementId: string;
+    version: RevisionString;
+};
+
+export type JobReservationOperationDto = {
+    approvedRevision: RevisionString;
+    committedAt: string;
+    effectiveDate: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    operation: string;
+    operationId: string;
+    reason: null | string;
+    reservations: Array<CommittedReservationLineDto>;
+    resultReferences: Array<OperationReference>;
+};
+
+export type JobReservationsResponseDto = {
+    currentApprovedRevision: null | RevisionString;
+    currentRequirementRevision: RevisionString;
+    hasApprovedRequirements: boolean;
+    jobCardReference: string;
+    jobId: string;
+    originalApprovedRevision: null | RevisionString;
+    requirements: Array<JobRequirementCommitmentDto>;
+    reservations: PageResponseOfJobReservationDto;
+    status: 'draft' | 'active' | 'completed' | 'cancelled';
+    version: RevisionString;
 };
 
 export type JobSummaryDto = {
@@ -323,6 +440,13 @@ export type OperationalMaterialLookup = {
     unit: string;
 };
 
+export type PageResponseOfJobReservationDto = {
+    items: Array<JobReservationDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfJobSummaryDto = {
     items: Array<JobSummaryDto>;
     page: number;
@@ -346,6 +470,13 @@ export type PageResponseOfMaterialDto = {
 
 export type PageResponseOfOpeningBatchSummaryDto = {
     items: Array<OpeningBatchSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfReservationEventDto = {
+    items: Array<ReservationEventDto>;
     page: number;
     pageSize: number;
     totalCount: number;
@@ -383,6 +514,25 @@ export type PasswordChangeResponse = {
     requiresSignIn: boolean;
 };
 
+export type ReallocateJobStockLineRequest = {
+    destinationRequirementId: string;
+    expectedSourceReservationVersion: RevisionString;
+    materialId: string;
+    quantity: DecimalString;
+    sourceRequirementId: string;
+    sourceReservationId: string;
+};
+
+export type ReallocateJobStockRequest = {
+    destinationJobId: string;
+    expectedDestinationApprovedRevision: RevisionString;
+    expectedDestinationJobVersion: RevisionString;
+    expectedSourceJobVersion: RevisionString;
+    lines: Array<ReallocateJobStockLineRequest>;
+    reason: string;
+    sourceJobId: string;
+};
+
 export type ReceiptLineRequest = {
     materialId: string;
     quantity: DecimalString;
@@ -401,6 +551,51 @@ export type ReceiptRequest = ({
      */
     notes?: null | string;
     supplierId?: null | string;
+};
+
+export type ReleaseJobReservationLineRequest = {
+    expectedReservationVersion: RevisionString;
+    materialId: string;
+    quantity: DecimalString;
+    requirementId: string;
+    reservationId: string;
+};
+
+export type ReleaseJobReservationRequest = {
+    expectedJobVersion: RevisionString;
+    lines: Array<ReleaseJobReservationLineRequest>;
+    reason: string;
+};
+
+export type ReservationEventDto = {
+    actorDisplayName: string;
+    actorId: string;
+    effectiveDate: string;
+    eventNo: number;
+    id: string;
+    kind: 'allocated' | 'released';
+    positionVersion: RevisionString;
+    quantity: DecimalString;
+    reason: null | string;
+    recordedAt: string;
+    reservationId: string;
+};
+
+export type ReserveJobStockLineRequest = {
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedStockVersion?: string;
+    materialId: string;
+    quantity: DecimalString;
+    requirementId: string;
+};
+
+export type ReserveJobStockRequest = {
+    expectedApprovedRevision: RevisionString;
+    expectedJobVersion: RevisionString;
+    lines: Array<ReserveJobStockLineRequest>;
+    reason?: null | string;
 };
 
 /**
@@ -1214,6 +1409,77 @@ export type CreateJobDraftResponses = {
 
 export type CreateJobDraftResponse = CreateJobDraftResponses[keyof CreateJobDraftResponses];
 
+export type ReallocateJobStockData = {
+    body: ReallocateJobStockRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/jobs/reservations/reallocate';
+};
+
+export type ReallocateJobStockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReallocateJobStockError = ReallocateJobStockErrors[keyof ReallocateJobStockErrors];
+
+export type ReallocateJobStockResponses = {
+    /**
+     * OK
+     */
+    200: JobReallocationOperationDto;
+};
+
+export type ReallocateJobStockResponse = ReallocateJobStockResponses[keyof ReallocateJobStockResponses];
+
 export type GetJobData = {
     body?: never;
     path: {
@@ -1256,6 +1522,53 @@ export type GetJobResponses = {
 };
 
 export type GetJobResponse = GetJobResponses[keyof GetJobResponses];
+
+export type PreviewJobAllocationPlanData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/allocation-plan';
+};
+
+export type PreviewJobAllocationPlanErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type PreviewJobAllocationPlanError = PreviewJobAllocationPlanErrors[keyof PreviewJobAllocationPlanErrors];
+
+export type PreviewJobAllocationPlanResponses = {
+    /**
+     * OK
+     */
+    200: AllocationPlanDto;
+};
+
+export type PreviewJobAllocationPlanResponse = PreviewJobAllocationPlanResponses[keyof PreviewJobAllocationPlanResponses];
 
 export type GetJobRequirementRevisionData = {
     body?: never;
@@ -1374,6 +1687,285 @@ export type SetDraftJobRequirementResponses = {
 };
 
 export type SetDraftJobRequirementResponse = SetDraftJobRequirementResponses[keyof SetDraftJobRequirementResponses];
+
+export type GetJobReservationsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Optional stable requirement UUID filter.
+         */
+        requirementId?: string;
+        /**
+         * Optional material UUID filter.
+         */
+        materialId?: string;
+        /**
+         * Filter by whether remaining quantity is positive.
+         */
+        onlyOutstanding?: 'true' | 'false';
+        /**
+         * Defaults to createdAt.
+         */
+        sort?: 'createdAt';
+        /**
+         * Defaults to descending on creation timestamp and UUID.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/jobs/{id}/reservations';
+};
+
+export type GetJobReservationsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobReservationsError = GetJobReservationsErrors[keyof GetJobReservationsErrors];
+
+export type GetJobReservationsResponses = {
+    /**
+     * OK
+     */
+    200: JobReservationsResponseDto;
+};
+
+export type GetJobReservationsResponse = GetJobReservationsResponses[keyof GetJobReservationsResponses];
+
+export type ReserveJobStockData = {
+    body: ReserveJobStockRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/reservations';
+};
+
+export type ReserveJobStockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReserveJobStockError = ReserveJobStockErrors[keyof ReserveJobStockErrors];
+
+export type ReserveJobStockResponses = {
+    /**
+     * Created
+     */
+    201: JobReservationOperationDto;
+};
+
+export type ReserveJobStockResponse = ReserveJobStockResponses[keyof ReserveJobStockResponses];
+
+export type ReleaseJobReservationData = {
+    body: ReleaseJobReservationRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/reservations/release';
+};
+
+export type ReleaseJobReservationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReleaseJobReservationError = ReleaseJobReservationErrors[keyof ReleaseJobReservationErrors];
+
+export type ReleaseJobReservationResponses = {
+    /**
+     * OK
+     */
+    200: JobReservationOperationDto;
+};
+
+export type ReleaseJobReservationResponse = ReleaseJobReservationResponses[keyof ReleaseJobReservationResponses];
+
+export type ListJobReservationEventsData = {
+    body?: never;
+    path: {
+        id: string;
+        reservationId: string;
+    };
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Defaults to recordedAt.
+         */
+        sort?: 'recordedAt';
+        /**
+         * Defaults to ascending on recorded time, operation event sequence and UUID.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/jobs/{id}/reservations/{reservationId}/events';
+};
+
+export type ListJobReservationEventsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListJobReservationEventsError = ListJobReservationEventsErrors[keyof ListJobReservationEventsErrors];
+
+export type ListJobReservationEventsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfReservationEventDto;
+};
+
+export type ListJobReservationEventsResponse = ListJobReservationEventsResponses[keyof ListJobReservationEventsResponses];
 
 export type ListMaterialsData = {
     body?: never;

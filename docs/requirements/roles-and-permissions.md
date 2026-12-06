@@ -37,7 +37,7 @@ Combine legitimate role grants and enforce resource scope and independent actors
 
 **Gate 1 catalogue.** Y means granted, — means absent. M = `MANAGEMENT_APPROVER`, F = `FACTORY_MANAGER`, S = `STAFF_VIEWER`, O = `OPERATIONAL_VIEWER`, A = `SYSTEM_ADMIN`. The contract test compares these exact keys, descriptions and grants to the seeded definitions. Handler and resource checks further restrict access. A key may be present while its endpoint remains planned.
 
-IMS-019 uses the existing standard `jobs.read` grant for draft list/detail/history. Draft mutations and recovery also require their corresponding create/update permission. The company Supervisor projection and activation remain gated.
+IMS-019 uses the existing standard `jobs.read` grant for draft list/detail/history. Draft mutations and recovery also require their corresponding create/update permission. IMS-020 uses `jobs.read` for reservation/event reads (disclosing `currentAvailable` only with standard `stock.balance.read` + `materials.read` scope), `jobs.read` + standard `stock.balance.read` + `materials.read` for read-only draft allocation previews, `jobs.reserve` + `jobs.read` for active-job allocation, `jobs.release` + `jobs.read` for explicit release, and `jobs.release` + `jobs.reserve` + `jobs.read` for atomic two-job reallocation; replay and recovery enforce all required permissions. The company Supervisor projection and public activation (`jobs.activate` + `jobs.reserve` + `jobs.read`) remain gated.
 
 ### 4.1 Identity and administration
 
