@@ -80,8 +80,9 @@ public sealed class JobDraftTests(AuthenticationDatabaseFixture database) : ICla
         await AssertPositionAsync(database, unit, 4, opened: true, physical: 1, version: 1);
         Assert.Empty(Items(await GetAsync(viewer, $"{Movements}?materialId={length.Material}")));
         Assert.True(await database.ReadScalarAsMigratorAsync<bool>("""
-            SELECT to_regclass('ims.reservations') IS NULL
-                AND NOT has_column_privilege('ims_runtime', 'ims.stock_positions', 'reserved', 'UPDATE')
+            SELECT NOT EXISTS (SELECT 1 FROM ims.reservations WHERE job_id = $1)
+                AND NOT has_column_privilege('ims_runtime', 'ims.jobs', 'status', 'UPDATE')
+                AND NOT has_any_column_privilege('ims_runtime', 'ims.reservation_events', 'UPDATE')
                 AND NOT EXISTS (SELECT 1 FROM ims.stock_postings WHERE operation_receipt_id IN
                     (SELECT operation_receipt_id FROM ims.job_requirement_revisions WHERE job_id = $1))
             """, id));

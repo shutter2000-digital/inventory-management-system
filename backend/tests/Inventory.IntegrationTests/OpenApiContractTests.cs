@@ -44,8 +44,10 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
-            "/api/v1/jobs", "/api/v1/jobs/{id}", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
-            "/api/v1/jobs/{id}/requirements/{materialId}",
+            "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
+            "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
+            "/api/v1/jobs/{id}/requirements/{materialId}", "/api/v1/jobs/{id}/reservations",
+            "/api/v1/jobs/{id}/reservations/release", "/api/v1/jobs/{id}/reservations/{reservationId}/events",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
@@ -57,8 +59,9 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(47, ids.Length);
+        Assert.Equal(53, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
+        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
         Assert.Equal("cookie", cookie.GetProperty("in").GetString());
@@ -158,6 +161,58 @@ public sealed class OpenApiContractTests
             Assert.Equal(new[] { "draft", "active", "completed", "cancelled" },
                 summary.GetProperty("status").GetProperty("enum").EnumerateArray().Select(value => value.GetString()));
             Assert.Equal(RevisionString.Pattern, Resolve(root, summary.GetProperty("version")).GetProperty("pattern").GetString());
+        }
+
+        // Q-05 review gate: activation must not be advertised publicly.
+        Assert.False(paths.TryGetProperty(jobs + "/{id}/activate", out _));
+
+        var preview = paths.GetProperty(jobs + "/{id}/allocation-plan").GetProperty("get");
+        AssertAccess(preview, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal("PreviewJobAllocationPlan", preview.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { PermissionKeys.JobsRead, PermissionKeys.MaterialsRead, PermissionKeys.StockBalanceRead },
+            SupplierPermissionKeys(preview).Order(StringComparer.Ordinal));
+        var previewBody = ResponseSchema(root, preview, "200", "application/json").GetProperty("properties");
+        Assert.True(previewBody.TryGetProperty("activationEnabled", out _));
+        Assert.True(previewBody.TryGetProperty("canActivate", out _));
+
+        var resRead = paths.GetProperty(jobs + "/{id}/reservations").GetProperty("get");
+        AssertAccess(resRead, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal("GetJobReservations", resRead.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { PermissionKeys.JobsRead }, SupplierPermissionKeys(resRead));
+        Assert.Equal(new[] { "direction", "id", "materialId", "onlyOutstanding", "page", "pageSize", "requirementId", "sort" },
+            resRead.GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
+
+        var eventRead = paths.GetProperty(jobs + "/{id}/reservations/{reservationId}/events").GetProperty("get");
+        AssertAccess(eventRead, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal("ListJobReservationEvents", eventRead.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { PermissionKeys.JobsRead }, SupplierPermissionKeys(eventRead));
+        var eventItem = Resolve(root, ResponseSchema(root, eventRead, "200", "application/json")
+            .GetProperty("properties").GetProperty("items").GetProperty("items")).GetProperty("properties");
+        Assert.Equal(new[] { "allocated", "released" },
+            eventItem.GetProperty("kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+
+        foreach (var (path, status, requiredFields, permissions, expectLocation) in new[]
+        {
+            (jobs + "/{id}/reservations", "201", new[] { "expectedApprovedRevision", "expectedJobVersion", "lines" },
+                new[] { PermissionKeys.JobsRead, PermissionKeys.JobsReserve }, true),
+            (jobs + "/{id}/reservations/release", "200", new[] { "expectedJobVersion", "lines", "reason" },
+                new[] { PermissionKeys.JobsRead, PermissionKeys.JobsRelease }, false),
+            (jobs + "/reservations/reallocate", "200",
+                new[] { "destinationJobId", "expectedDestinationApprovedRevision", "expectedDestinationJobVersion", "expectedSourceJobVersion", "lines", "reason", "sourceJobId" },
+                new[] { PermissionKeys.JobsRead, PermissionKeys.JobsRelease, PermissionKeys.JobsReserve }, false)
+        })
+        {
+            var write = paths.GetProperty(path).GetProperty("post");
+            AssertAccess(write, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+            Assert.Equal(permissions.Order(StringComparer.Ordinal), SupplierPermissionKeys(write).Order(StringComparer.Ordinal));
+            Assert.Contains(write.GetProperty("parameters").EnumerateArray(), value =>
+                value.GetProperty("name").GetString() == IdempotentOperationContract.KeyHeader && value.GetProperty("required").GetBoolean());
+            var headers = write.GetProperty("responses").GetProperty(status).GetProperty("headers");
+            Assert.True(headers.TryGetProperty(IdempotentOperationContract.ReplayHeader, out _));
+            Assert.Equal(expectLocation, headers.TryGetProperty("Location", out _));
+            var body = Resolve(root, write.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+            Assert.False(body.GetProperty("additionalProperties").GetBoolean());
+            Assert.Equal(requiredFields, body.GetProperty("required").EnumerateArray().Select(f => f.GetString()).Order(StringComparer.Ordinal));
         }
     }
 
