@@ -1996,6 +1996,86 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.ToTable("opening_establishments", "ims");
                 });
 
+            modelBuilder.Entity("Inventory.Infrastructure.Stock.IssueDisposition", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<DateOnly>("EffectiveDate")
+                        .HasColumnType("date")
+                        .HasColumnName("effective_date");
+
+                    b.Property<int>("EventNo")
+                        .HasColumnType("integer")
+                        .HasColumnName("event_no");
+
+                    b.Property<Guid>("IssueMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issue_movement_id");
+
+                    b.Property<string>("Kind")
+                        .IsRequired()
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("kind");
+
+                    b.Property<Guid>("OperationReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_receipt_id");
+
+                    b.Property<decimal>("QuantityDelta")
+                        .HasColumnType("numeric")
+                        .HasColumnName("quantity_delta");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<Guid>("ReturnMovementId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("return_movement_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_issue_dispositions");
+
+                    b.HasIndex("ActorId");
+
+                    b.HasIndex("ReturnMovementId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_issue_dispositions_return");
+
+                    b.HasIndex("OperationReceiptId", "EventNo")
+                        .IsUnique()
+                        .HasDatabaseName("ux_issue_dispositions_event");
+
+                    b.HasIndex("IssueMovementId", "RecordedAt", "EventNo", "Id")
+                        .HasDatabaseName("ix_issue_dispositions_history");
+
+                    b.ToTable("issue_dispositions", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_issue_dispositions_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
+
+                            t.HasCheckConstraint("ck_issue_dispositions_kind", "kind = 'reusable_return'");
+
+                            t.HasCheckConstraint("ck_issue_dispositions_quantity", "quantity_delta > 0 AND quantity_delta <= 999999999999.999999 AND scale(quantity_delta) <= 6");
+
+                            t.HasCheckConstraint("ck_issue_dispositions_reason", "reason !~ '^[[:space:][:punct:]]*$'");
+
+                            t.HasCheckConstraint("ck_issue_dispositions_references", "event_no > 0 AND issue_movement_id <> return_movement_id");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Stock.StockMovement", b =>
                 {
                     b.Property<Guid>("Id")
@@ -2072,11 +2152,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_stock_movements_opening", "(kind = 'opening') = (opening_line_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_stock_movements_quantity", "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND ((kind IN ('receipt', 'opening') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
+                            t.HasCheckConstraint("ck_stock_movements_quantity", "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND ((kind IN ('receipt', 'opening', 'reusable_return') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
 
                             t.HasCheckConstraint("ck_stock_movements_revisions", "line_no > 0 AND position_physical_version > 0");
 
-                            t.HasCheckConstraint("ck_stock_movements_source", "(kind <> 'issue' AND issue_source IS NULL AND requirement_id IS NULL AND non_job_purpose IS NULL) OR (kind = 'issue' AND issue_source IN ('reserved', 'unreserved_job') AND requirement_id IS NOT NULL AND non_job_purpose IS NULL) OR (kind = 'issue' AND issue_source = 'non_job' AND requirement_id IS NULL AND coalesce(btrim(non_job_purpose), '') <> '')");
+                            t.HasCheckConstraint("ck_stock_movements_source", "(kind <> 'issue' AND issue_source IS NULL AND (requirement_id IS NULL OR kind = 'reusable_return') AND non_job_purpose IS NULL) OR (kind = 'issue' AND issue_source IN ('reserved', 'unreserved_job') AND requirement_id IS NOT NULL AND non_job_purpose IS NULL) OR (kind = 'issue' AND issue_source = 'non_job' AND requirement_id IS NULL AND coalesce(btrim(non_job_purpose), '') <> '')");
                         });
                 });
 
@@ -2158,11 +2238,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_stock_postings_issue_reference", "issue_reference IS NULL OR (kind = 'issue' AND btrim(issue_reference) <> '')");
 
-                            t.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening')");
+                            t.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening', 'reusable_return')");
 
                             t.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_stock_postings_reason", "kind = 'issue' OR (kind = 'receipt' AND supplier_id IS NOT NULL) OR coalesce(btrim(reason), '') <> ''");
+                            t.HasCheckConstraint("ck_stock_postings_reason", "(kind = 'reusable_return' AND reason IS NULL) OR kind = 'issue' OR (kind = 'receipt' AND supplier_id IS NOT NULL) OR (kind <> 'reusable_return' AND coalesce(btrim(reason), '') <> '')");
 
                             t.HasCheckConstraint("ck_stock_postings_receipt_delivery", "kind <> 'receipt' OR coalesce(btrim(delivery_reference), '') <> ''");
 
@@ -2776,6 +2856,37 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_opening_establishments_receipt");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Stock.IssueDisposition", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("ActorId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_issue_dispositions_actor");
+
+                    b.HasOne("Inventory.Infrastructure.Stock.StockMovement", null)
+                        .WithMany()
+                        .HasForeignKey("IssueMovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_issue_dispositions_issue");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithMany()
+                        .HasForeignKey("OperationReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_issue_dispositions_receipt");
+
+                    b.HasOne("Inventory.Infrastructure.Stock.StockMovement", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Infrastructure.Stock.IssueDisposition", "ReturnMovementId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_issue_dispositions_return");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Stock.StockMovement", b =>

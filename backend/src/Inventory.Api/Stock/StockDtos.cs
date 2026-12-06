@@ -99,15 +99,15 @@ internal sealed record StockMovementDto(
     Guid? SupplierId, string? Reference, string? Reason, Guid? OpeningBatchId, Guid? OpeningLineId,
     Guid? JobId = null, Guid? RequirementId = null, Guid? OriginalMovementId = null,
     string? JobCardReference = null, string? IssueSource = null,
-    IReadOnlyList<StockMovementConsumptionDto>? ConsumedReservations = null)
+    IReadOnlyList<StockMovementConsumptionDto>? ConsumedReservations = null, Guid? DispositionId = null)
 {
     internal static StockMovementDto From(StockMovementView item) =>
         new(item.Id, item.PostingId, item.LineNo, item.MaterialId, item.MaterialCode, item.MaterialName, item.BaseUnitId,
             item.Unit, item.Kind, new DecimalString(item.QuantityDelta), new RevisionString(item.PhysicalVersion),
             item.EffectiveDate, item.RecordedAt.UtcDateTime, new StockHistoryActorDto(item.Actor.Id, item.Actor.DisplayName),
             item.Source.SupplierId, item.Source.Reference, item.Source.Reason, item.Source.OpeningBatchId, item.OpeningLineId,
-            item.JobId, item.RequirementId, null, item.JobCardReference, item.IssueSource,
-            item.ConsumedReservations?.Select(StockMovementConsumptionDto.From).ToArray());
+            item.JobId, item.RequirementId, item.OriginalIssueMovementId, item.JobCardReference, item.IssueSource,
+            item.ConsumedReservations?.Select(StockMovementConsumptionDto.From).ToArray(), item.DispositionId);
 }
 
 internal sealed record StockPostingDto(

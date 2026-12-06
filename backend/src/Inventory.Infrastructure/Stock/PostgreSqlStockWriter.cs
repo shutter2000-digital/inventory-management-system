@@ -497,6 +497,85 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             affectedMaterials.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
     }
 
+    public ReturnStageResult StageReturn(BusinessTransaction transaction, DateOnly effectiveDate, IReadOnlyList<StockReturnLineDraft> lines)
+    {
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
+            throw new InvalidOperationException("A return requires one complete stock lock set in the active transaction.");
+
+        var requested = new StockLockPlan(lines.Select(line => line.Issue.MaterialId),
+            lines.Where(line => line.Issue.JobId.HasValue).Select(line => line.Issue.JobId!.Value));
+        if (lines.Count == 0 || !requested.Matches(resources.Plan))
+            throw new InvalidOperationException("Return lines must use the declared job and material set.");
+
+        var transitions = new Dictionary<Guid, StockTransition>();
+        foreach (var group in lines.GroupBy(line => line.Issue.MaterialId))
+        {
+            var row = resources.Rows[group.Key];
+            if (group.Any(line => line.Quantity <= 0 || line.Issue.BaseUnitId != row.Material.BaseUnitId))
+                throw new InvalidOperationException("Return lines must have a positive quantity in the locked material's base unit.");
+
+            var effects = group.Select(line => new StockEffect(line.Quantity, 0m)).ToArray();
+            var failure = row.Position.State.Plan(effects, row.Material.AllowedDecimalPlaces, out var transition);
+            if (failure != StockFailure.None)
+                return new ReturnStageResult(Failure: MapFailure(failure));
+            transitions.Add(group.Key, transition!);
+        }
+
+        var posting = new StockPosting
+        {
+            Id = Guid.NewGuid(),
+            OperationReceiptId = transaction.ReceiptId,
+            ActorId = transaction.Actor.UserId,
+            Kind = IssueDisposition.ReusableReturn,
+            EffectiveDate = effectiveDate,
+            RecordedAt = transaction.RecordedAt
+        };
+        db.StockPostings.Add(posting);
+
+        var stagedLines = new StagedReturnLine[lines.Count];
+        for (var i = 0; i < lines.Count; i++)
+        {
+            var line = lines[i];
+            var issue = line.Issue;
+            var after = transitions[issue.MaterialId].After;
+            var movementId = Guid.NewGuid();
+            var dispositionId = Guid.NewGuid();
+            db.StockMovements.Add(new StockMovement
+            {
+                Id = movementId,
+                PostingId = posting.Id,
+                LineNumber = i + 1,
+                MaterialId = issue.MaterialId,
+                BaseUnitId = issue.BaseUnitId,
+                Kind = posting.Kind,
+                QuantityDelta = line.Quantity,
+                RequirementId = issue.RequirementId,
+                PositionPhysicalVersion = after.PhysicalVersion
+            });
+            db.IssueDispositions.Add(new IssueDisposition
+            {
+                Id = dispositionId,
+                IssueMovementId = issue.MovementId,
+                OperationReceiptId = transaction.ReceiptId,
+                EventNo = i + 1,
+                QuantityDelta = line.Quantity,
+                ReturnMovementId = movementId,
+                RecordedAt = transaction.RecordedAt,
+                EffectiveDate = effectiveDate,
+                ActorId = transaction.Actor.UserId,
+                Reason = line.Reason
+            });
+            stagedLines[i] = new StagedReturnLine(movementId, dispositionId, i + 1, after.PhysicalVersion, after.Version);
+        }
+
+        foreach (var (id, transition) in transitions)
+            resources.Rows[id].Position.ApplyPhysical(transition, transaction.RecordedAt);
+        staged = true;
+
+        return new ReturnStageResult(new StagedReturn(posting.Id, effectiveDate, stagedLines,
+            resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
+    }
+
     private static BusinessFailure? ValidateDraft(PhysicalPostingDraft draft, DateOnly today, out string? kind)
     {
         kind = draft.Kind switch

@@ -15,6 +15,7 @@ using static Inventory.IntegrationTests.JobReservationTestSupport;
 using static Inventory.IntegrationTests.OpeningTestSupport;
 using static Inventory.IntegrationTests.StockIssueTests;
 using static Inventory.IntegrationTests.StockReceiptTestSupport;
+using static Inventory.IntegrationTests.StockReturnTestSupport;
 
 namespace Inventory.IntegrationTests;
 
@@ -319,7 +320,7 @@ public sealed class StockIssuePersistenceTests(AuthenticationDatabaseFixture dat
                 await tx3c.CommitAsync(ct);
             }
 
-            // Apply idempotent SQL upgrade script (StockIssues + JobActivationRuntime) twice!
+            // Apply the complete idempotent upgrade from IMS-020 twice.
             var sql = migrator.GenerateScript(ims020, options: MigrationsSqlGenerationOptions.Idempotent);
             await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
             await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
@@ -343,6 +344,10 @@ public sealed class StockIssuePersistenceTests(AuthenticationDatabaseFixture dat
 
         // StockIssues Down() refuses rollback when job-linked movement / consumed event / issue_reference exists!
         await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(ims020, ct));
+        await migrator.MigrateAsync(cancellationToken: ct);
+        await ReturnOkAsync(manager, new ReturnBody([new ReturnLine(legacyIssueId, "0.125")]));
+        Assert.Equal("0.000", (await GetAsync(manager, History(legacyIssueId))).GetProperty("remainingDispositionCapacity").GetString());
+        Assert.Equal("0.750", (await RequirementAsync(manager, jobId)).GetProperty("effectiveNetIssued").GetString());
     }
 
     private async Task AssertMigratorErrorAsync(string sqlState, string sql, params object[] parameters)

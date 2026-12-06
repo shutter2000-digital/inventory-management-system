@@ -215,7 +215,7 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
     public Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<bool>("""
             SELECT (to_regclass('ims.stock_counts') IS NOT NULL
-                OR to_regclass('ims.adjustment_requests') IS NOT NULL OR to_regclass('ims.issue_dispositions') IS NOT NULL
+                OR to_regclass('ims.adjustment_requests') IS NOT NULL
                 OR to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
             """).SingleAsync(ct);
 

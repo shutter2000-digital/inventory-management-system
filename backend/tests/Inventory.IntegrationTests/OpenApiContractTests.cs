@@ -52,19 +52,20 @@ public sealed class OpenApiContractTests
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
             "/api/v1/operations/{clientOperationId}",
-            "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}", "/api/v1/stock/issues", "/api/v1/stock/lookup",
+            "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}", "/api/v1/stock/issues",
+            "/api/v1/stock/issues/{movementId}/dispositions", "/api/v1/stock/lookup",
             "/api/v1/stock/movements", "/api/v1/stock/movements/{id}", "/api/v1/stock/postings/{id}", "/api/v1/stock/receipts",
+            "/api/v1/stock/returns",
             "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(55, ids.Length);
+        Assert.Equal(57, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
-        // Future return, waste, correction and closure endpoints remain absent.
-        Assert.False(paths.TryGetProperty("/api/v1/stock/returns", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/stock/issue-waste", out _));
         Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/complete", out _));
         Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/cancel", out _));
 
@@ -278,6 +279,37 @@ public sealed class OpenApiContractTests
         Assert.False(issueLine.GetProperty("additionalProperties").GetBoolean());
         Assert.Equal(new[] { "reserved", "unreservedJob", "unreservedNonJob" },
             issueLine.GetProperty("properties").GetProperty("kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+
+        var postReturn = paths.GetProperty(stock + "/returns").GetProperty("post");
+        AssertAccess(postReturn, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+        Assert.Equal("PostStockReturn", postReturn.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { PermissionKeys.MaterialsRead, PermissionKeys.StockBalanceRead, PermissionKeys.StockMovementsRead,
+            PermissionKeys.StockReturnPost }, SupplierPermissionKeys(postReturn).Order(StringComparer.Ordinal));
+        var returnHeaders = postReturn.GetProperty("responses").GetProperty("201").GetProperty("headers");
+        Assert.True(returnHeaders.TryGetProperty("Idempotency-Replayed", out _));
+        Assert.True(returnHeaders.TryGetProperty("Location", out _));
+        var returnRequest = Resolve(root, postReturn.GetProperty("requestBody").GetProperty("content").GetProperty("application/json")
+            .GetProperty("schema"));
+        Assert.False(returnRequest.GetProperty("additionalProperties").GetBoolean());
+        var returnLine = Resolve(root, returnRequest.GetProperty("properties").GetProperty("lines").GetProperty("items"));
+        Assert.False(returnLine.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(new[] { "issueMovementId", "quantity", "reason" }, returnLine.GetProperty("properties")
+            .EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        Assert.Equal(DecimalString.Pattern, Resolve(root, returnLine.GetProperty("properties").GetProperty("quantity"))
+            .GetProperty("pattern").GetString());
+        var returnResponse = ResponseSchema(root, postReturn, "201", "application/json").GetProperty("properties");
+        Assert.Equal("date-time", returnResponse.GetProperty("committedAt").GetProperty("format").GetString());
+        var committedLine = Resolve(root, returnResponse.GetProperty("lines").GetProperty("items")).GetProperty("properties");
+        Assert.Equal(RevisionString.Pattern, Resolve(root, committedLine.GetProperty("positionVersion")).GetProperty("pattern").GetString());
+
+        var dispositions = paths.GetProperty(stock + "/issues/{movementId}/dispositions").GetProperty("get");
+        AssertAccess(dispositions, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal(new[] { PermissionKeys.StockMovementsRead }, SupplierPermissionKeys(dispositions));
+        Assert.Equal(new[] { "movementId", "page", "pageSize" }, dispositions.GetProperty("parameters")
+            .EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
+        var dispositionResponse = ResponseSchema(root, dispositions, "200", "application/json").GetProperty("properties");
+        Assert.Equal(DecimalString.Pattern, Resolve(root, dispositionResponse.GetProperty("remainingDispositionCapacity"))
+            .GetProperty("pattern").GetString());
 
         var movements = paths.GetProperty(stock + "/movements").GetProperty("get");
         Assert.Equal(new[] { PermissionKeys.StockMovementsRead }, SupplierPermissionKeys(movements));

@@ -776,6 +776,39 @@ export const zStockHistoryActorDto = z.object({
     id: z.uuid()
 });
 
+export const zIssueDispositionDto = z.object({
+    actor: zStockHistoryActorDto,
+    effectiveDate: z.iso.date(),
+    eventNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    id: z.uuid(),
+    kind: z.enum(['reusable_return']),
+    quantity: zDecimalString,
+    reason: z.string(),
+    recordedAt: z.iso.datetime({ offset: true }),
+    returnMovementId: z.uuid()
+});
+
+export const zPageResponseOfIssueDispositionDto = z.object({
+    items: z.array(zIssueDispositionDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zIssueDispositionsDto = z.object({
+    baseUnitId: z.uuid(),
+    dispositions: zPageResponseOfIssueDispositionDto,
+    effectivePostIssueWasteQuantity: zDecimalString,
+    effectiveReturnedQuantity: zDecimalString,
+    issueMovementId: z.uuid(),
+    issuedQuantity: zDecimalString,
+    jobId: z.uuid().nullable(),
+    materialId: z.uuid(),
+    remainingDispositionCapacity: zDecimalString,
+    requirementId: z.uuid().nullable(),
+    unit: zStockBalanceUnitDto
+});
+
 export const zStockIssueAllocationRequest = z.object({
     expectedReservationVersion: zRevisionString,
     quantity: zDecimalString,
@@ -834,6 +867,7 @@ export const zStockMovementDto = z.object({
     actor: zStockHistoryActorDto,
     baseUnitId: z.uuid(),
     consumedReservations: z.array(zStockMovementConsumptionDto).nullish(),
+    dispositionId: z.uuid().nullish(),
     effectiveDate: z.iso.date(),
     id: z.uuid(),
     issueSource: z.union([
@@ -847,7 +881,8 @@ export const zStockMovementDto = z.object({
         'opening',
         'receipt',
         'issue',
-        'in_stock_waste'
+        'in_stock_waste',
+        'reusable_return'
     ]),
     lineNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     materialCode: z.string(),
@@ -884,13 +919,57 @@ export const zStockPostingDto = z.object({
         'opening',
         'receipt',
         'issue',
-        'in_stock_waste'
+        'in_stock_waste',
+        'reusable_return'
     ]),
     movements: z.array(zStockMovementDto),
     openingBatchId: z.uuid().nullable(),
     reason: z.string().nullable(),
     recordedAt: z.iso.datetime({ offset: true }),
     supplierId: z.uuid().nullable()
+});
+
+export const zStockReturnLineDto = z.object({
+    baseUnitId: z.uuid(),
+    dispositionId: z.uuid(),
+    effectiveReturnedQuantity: zDecimalString,
+    issueMovementId: z.uuid(),
+    jobId: z.uuid().nullable(),
+    lineNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    materialId: z.uuid(),
+    positionPhysicalVersion: zRevisionString,
+    positionVersion: zRevisionString,
+    quantity: zDecimalString,
+    reason: z.string(),
+    remainingDispositionCapacity: zDecimalString,
+    requirementId: z.uuid().nullable(),
+    returnMovementId: z.uuid(),
+    unit: zStockBalanceUnitDto
+});
+
+export const zStockReturnLineRequest = z.object({
+    issueMovementId: z.uuid(),
+    quantity: zDecimalString,
+    reason: z.string().min(1).max(1000)
+});
+
+export const zStockReturnRequest = z.object({
+    effectiveDate: z.iso.date().nullish(),
+    lines: z.array(zStockReturnLineRequest).min(1).max(100)
+});
+
+export const zStockReturnResultDto = z.object({
+    affectedJobs: z.array(z.uuid()),
+    balances: z.array(zStockBalanceDto),
+    committedAt: z.iso.datetime({ offset: true }),
+    dispositionIds: z.array(z.uuid()),
+    effectiveDate: z.iso.date(),
+    lines: z.array(zStockReturnLineDto),
+    movementIds: z.array(z.uuid()),
+    operationId: z.uuid(),
+    postingId: z.uuid(),
+    recordedAt: z.iso.datetime({ offset: true }),
+    resultReferences: z.array(zOperationReference)
 });
 
 export const zSupplierCreateRequest = z.object({
@@ -1538,6 +1617,20 @@ export const zPostStockIssueHeaders = z.object({
  */
 export const zPostStockIssueResponse = zStockIssueResultDto;
 
+export const zGetIssueDispositionsPath = z.object({
+    movementId: z.uuid()
+});
+
+export const zGetIssueDispositionsQuery = z.object({
+    page: z.int().gte(1).lte(100001).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(25)
+});
+
+/**
+ * OK
+ */
+export const zGetIssueDispositionsResponse = zIssueDispositionsDto;
+
 export const zLookupStockAvailabilityQuery = z.object({
     code: z.string().max(64)
 });
@@ -1560,7 +1653,8 @@ export const zListStockMovementsQuery = z.object({
         'opening',
         'receipt',
         'issue',
-        'in_stock_waste'
+        'in_stock_waste',
+        'reusable_return'
     ]).optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional()
@@ -1600,6 +1694,18 @@ export const zPostStockReceiptHeaders = z.object({
  * Created
  */
 export const zPostStockReceiptResponse = zOperationResultDto;
+
+export const zPostStockReturnBody = zStockReturnRequest;
+
+export const zPostStockReturnHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zPostStockReturnResponse = zStockReturnResultDto;
 
 export const zListSuppliersQuery = z.object({
     page: z.int().gte(1).lte(100001).optional().default(1),

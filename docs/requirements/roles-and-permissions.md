@@ -74,7 +74,7 @@ Every active authenticated account may view its own account summary, change its 
 | `stock.movements.read` | View full movement history and supporting references | Y | Y | Y | — | — |
 | `stock.receipt.post` | Post verified receipt | Y | Y | — | — | — |
 | `stock.issue.post` | Post reserved/unreserved issue, including approved non-job purpose | Y | Y | — | — | — |
-| `stock.return.post` | Post verified reusable return linked to original issue | Y | Y | — | — | — |
+| `stock.return.post` | Post verified reusable return linked to original issue with standard stock read scope and `jobs.read` for job sources | Y | Y | — | — | — |
 | `stock.waste.post` | Record in-stock damage or post-issue waste | Y | Y | — | — | — |
 | `stock.correction.request` | Propose compensating correction of a posted record | Y | Y | — | — | — |
 | `stock.correction.approve` | Approve and post a valid compensating correction requested by another user | Y | — | — | — | — |

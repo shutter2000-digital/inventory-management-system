@@ -802,6 +802,119 @@
         ],
         "type": "object"
       },
+      "IssueDispositionDto": {
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/StockHistoryActorDto"
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "eventNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "reusable_return"
+            ],
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "returnMovementId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "eventNo",
+          "kind",
+          "quantity",
+          "returnMovementId",
+          "effectiveDate",
+          "recordedAt",
+          "actor",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "IssueDispositionsDto": {
+        "properties": {
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "dispositions": {
+            "$ref": "#/components/schemas/PageResponseOfIssueDispositionDto"
+          },
+          "effectivePostIssueWasteQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "effectiveReturnedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "issueMovementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issuedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "remainingDispositionCapacity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/StockBalanceUnitDto"
+          }
+        },
+        "required": [
+          "issueMovementId",
+          "materialId",
+          "baseUnitId",
+          "unit",
+          "jobId",
+          "requirementId",
+          "issuedQuantity",
+          "effectiveReturnedQuantity",
+          "effectivePostIssueWasteQuantity",
+          "remainingDispositionCapacity",
+          "dispositions"
+        ],
+        "type": "object"
+      },
       "JobDetailDto": {
         "properties": {
           "job": {
@@ -2346,6 +2459,35 @@
         ],
         "type": "object"
       },
+      "PageResponseOfIssueDispositionDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/IssueDispositionDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
       "PageResponseOfJobReservationDto": {
         "properties": {
           "items": {
@@ -3554,6 +3696,13 @@
               "array"
             ]
           },
+          "dispositionId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "effectiveDate": {
             "format": "date",
             "type": "string"
@@ -3595,7 +3744,8 @@
               "opening",
               "receipt",
               "issue",
-              "in_stock_waste"
+              "in_stock_waste",
+              "reusable_return"
             ],
             "type": "string"
           },
@@ -3731,7 +3881,8 @@
               "opening",
               "receipt",
               "issue",
-              "in_stock_waste"
+              "in_stock_waste",
+              "reusable_return"
             ],
             "type": "string"
           },
@@ -3777,6 +3928,211 @@
           "reason",
           "openingBatchId",
           "movements"
+        ],
+        "type": "object"
+      },
+      "StockReturnLineDto": {
+        "properties": {
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "dispositionId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effectiveReturnedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "issueMovementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lineNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "positionPhysicalVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "positionVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "remainingDispositionCapacity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "returnMovementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "unit": {
+            "$ref": "#/components/schemas/StockBalanceUnitDto"
+          }
+        },
+        "required": [
+          "issueMovementId",
+          "returnMovementId",
+          "dispositionId",
+          "lineNo",
+          "materialId",
+          "baseUnitId",
+          "unit",
+          "quantity",
+          "reason",
+          "jobId",
+          "requirementId",
+          "positionPhysicalVersion",
+          "positionVersion",
+          "effectiveReturnedQuantity",
+          "remainingDispositionCapacity"
+        ],
+        "type": "object"
+      },
+      "StockReturnLineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "issueMovementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "issueMovementId",
+          "quantity",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "StockReturnRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "effectiveDate": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StockReturnLineRequest"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "lines"
+        ],
+        "type": "object"
+      },
+      "StockReturnResultDto": {
+        "properties": {
+          "affectedJobs": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "balances": {
+            "items": {
+              "$ref": "#/components/schemas/StockBalanceDto"
+            },
+            "type": "array"
+          },
+          "committedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "dispositionIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/StockReturnLineDto"
+            },
+            "type": "array"
+          },
+          "movementIds": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "postingId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "resultReferences": {
+            "items": {
+              "$ref": "#/components/schemas/OperationReference"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "operationId",
+          "postingId",
+          "committedAt",
+          "recordedAt",
+          "effectiveDate",
+          "movementIds",
+          "dispositionIds",
+          "lines",
+          "balances",
+          "affectedJobs",
+          "resultReferences"
         ],
         "type": "object"
       },
@@ -10004,6 +10360,128 @@
         }
       }
     },
+    "/api/v1/stock/issues/{movementId}/dispositions": {
+      "get": {
+        "description": "Returns the original issue\u0027s historical unit, current disposition capacity and paged reusable-return history. Job-linked sources require jobs.read. History is ordered newest first by recorded timestamp, event number and UUID.",
+        "operationId": "GetIssueDispositions",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "movementId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Positive page with an offset of at most 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size from 1 to 100.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/IssueDispositionsDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Stock"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "stock.movements.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
     "/api/v1/stock/lookup": {
       "get": {
         "operationId": "LookupStockAvailability",
@@ -10182,7 +10660,7 @@
             }
           },
           {
-            "description": "Filter by job UUID for job-linked issue movements. Requires jobs.read.",
+            "description": "Filter by job UUID for job-linked issues and returns. Requires jobs.read.",
             "in": "query",
             "name": "jobId",
             "schema": {
@@ -10199,7 +10677,8 @@
                 "opening",
                 "receipt",
                 "issue",
-                "in_stock_waste"
+                "in_stock_waste",
+                "reusable_return"
               ],
               "type": "string"
             }
@@ -10678,6 +11157,198 @@
             {
               "keys": [
                 "stock.receipt.post",
+                "stock.balance.read",
+                "materials.read",
+                "stock.movements.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/stock/returns": {
+      "post": {
+        "description": "Posts 1-100 ordered verified reusable returns against committed original issue movements. Job-linked sources require jobs.read. Repeated sources share cumulative capacity. Each quantity restores available stock and reduces effective job-issued quantity where applicable. Reservations are unchanged. An explicit effectiveDate for a new return must equal the current Colombo business date.",
+        "operationId": "PostStockReturn",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/StockReturnRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/StockReturnResultDto"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "description": "Application-relative URL of the committed reusable-return posting.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Stock"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "stock.return.post",
                 "stock.balance.read",
                 "materials.read",
                 "stock.movements.read"

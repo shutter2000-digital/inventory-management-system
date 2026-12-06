@@ -46,7 +46,7 @@ internal sealed class PhysicalLedgerConfiguration :
     {
         map.ToTable("stock_postings", "ims", table =>
         {
-            table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening')");
+            table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening', 'reusable_return')");
             table.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
             table.HasCheckConstraint("ck_stock_postings_issue_reference",
@@ -54,7 +54,8 @@ internal sealed class PhysicalLedgerConfiguration :
             table.HasCheckConstraint("ck_stock_postings_supplier",
                 "supplier_id IS NULL OR (kind = 'receipt' AND coalesce(btrim(delivery_reference), '') <> '')");
             table.HasCheckConstraint("ck_stock_postings_reason",
-                "kind = 'issue' OR (kind = 'receipt' AND supplier_id IS NOT NULL) OR coalesce(btrim(reason), '') <> ''");
+                "(kind = 'reusable_return' AND reason IS NULL) OR kind = 'issue' OR " +
+                "(kind = 'receipt' AND supplier_id IS NOT NULL) OR (kind <> 'reusable_return' AND coalesce(btrim(reason), '') <> '')");
             table.HasCheckConstraint("ck_stock_postings_receipt_delivery",
                 "kind <> 'receipt' OR coalesce(btrim(delivery_reference), '') <> ''");
             table.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
@@ -92,10 +93,10 @@ internal sealed class PhysicalLedgerConfiguration :
             table.HasCheckConstraint("ck_stock_movements_revisions", "line_no > 0 AND position_physical_version > 0");
             table.HasCheckConstraint("ck_stock_movements_quantity",
                 "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND " +
-                "((kind IN ('receipt', 'opening') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
+                "((kind IN ('receipt', 'opening', 'reusable_return') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
             table.HasCheckConstraint("ck_stock_movements_opening", "(kind = 'opening') = (opening_line_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_movements_source",
-                "(kind <> 'issue' AND issue_source IS NULL AND requirement_id IS NULL AND non_job_purpose IS NULL) OR " +
+                "(kind <> 'issue' AND issue_source IS NULL AND (requirement_id IS NULL OR kind = 'reusable_return') AND non_job_purpose IS NULL) OR " +
                 "(kind = 'issue' AND issue_source IN ('reserved', 'unreserved_job') AND requirement_id IS NOT NULL AND non_job_purpose IS NULL) OR " +
                 "(kind = 'issue' AND issue_source = 'non_job' AND requirement_id IS NULL AND coalesce(btrim(non_job_purpose), '') <> '')");
         });

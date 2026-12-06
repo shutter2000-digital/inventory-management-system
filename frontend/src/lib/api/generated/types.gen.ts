@@ -189,6 +189,32 @@ export type HealthResponse = {
     status: string;
 };
 
+export type IssueDispositionDto = {
+    actor: StockHistoryActorDto;
+    effectiveDate: string;
+    eventNo: number;
+    id: string;
+    kind: 'reusable_return';
+    quantity: DecimalString;
+    reason: string;
+    recordedAt: string;
+    returnMovementId: string;
+};
+
+export type IssueDispositionsDto = {
+    baseUnitId: string;
+    dispositions: PageResponseOfIssueDispositionDto;
+    effectivePostIssueWasteQuantity: DecimalString;
+    effectiveReturnedQuantity: DecimalString;
+    issueMovementId: string;
+    issuedQuantity: DecimalString;
+    jobId: null | string;
+    materialId: string;
+    remainingDispositionCapacity: DecimalString;
+    requirementId: null | string;
+    unit: StockBalanceUnitDto;
+};
+
 export type JobDetailDto = {
     job: JobSummaryDto;
     requirementRevision: JobRequirementRevisionDto;
@@ -525,6 +551,13 @@ export type OperationalMaterialLookup = {
     unit: string;
 };
 
+export type PageResponseOfIssueDispositionDto = {
+    items: Array<IssueDispositionDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfJobReservationDto = {
     items: Array<JobReservationDto>;
     page: number;
@@ -803,12 +836,13 @@ export type StockMovementDto = {
     actor: StockHistoryActorDto;
     baseUnitId: string;
     consumedReservations?: null | Array<StockMovementConsumptionDto>;
+    dispositionId?: null | string;
     effectiveDate: string;
     id: string;
     issueSource?: null | 'reserved' | 'unreserved_job' | 'non_job';
     jobCardReference?: null | string;
     jobId?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return';
     lineNo: number;
     materialCode: string;
     materialId: string;
@@ -833,12 +867,55 @@ export type StockPostingDto = {
     effectiveDate: string;
     id: string;
     issueReference?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return';
     movements: Array<StockMovementDto>;
     openingBatchId: null | string;
     reason: null | string;
     recordedAt: string;
     supplierId: null | string;
+};
+
+export type StockReturnLineDto = {
+    baseUnitId: string;
+    dispositionId: string;
+    effectiveReturnedQuantity: DecimalString;
+    issueMovementId: string;
+    jobId: null | string;
+    lineNo: number;
+    materialId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    quantity: DecimalString;
+    reason: string;
+    remainingDispositionCapacity: DecimalString;
+    requirementId: null | string;
+    returnMovementId: string;
+    unit: StockBalanceUnitDto;
+};
+
+export type StockReturnLineRequest = {
+    issueMovementId: string;
+    quantity: DecimalString;
+    reason: string;
+};
+
+export type StockReturnRequest = {
+    effectiveDate?: null | string;
+    lines: Array<StockReturnLineRequest>;
+};
+
+export type StockReturnResultDto = {
+    affectedJobs: Array<string>;
+    balances: Array<StockBalanceDto>;
+    committedAt: string;
+    dispositionIds: Array<string>;
+    effectiveDate: string;
+    lines: Array<StockReturnLineDto>;
+    movementIds: Array<string>;
+    operationId: string;
+    postingId: string;
+    recordedAt: string;
+    resultReferences: Array<OperationReference>;
 };
 
 export type SupplierCreateRequest = {
@@ -3263,6 +3340,58 @@ export type PostStockIssueResponses = {
 
 export type PostStockIssueResponse = PostStockIssueResponses[keyof PostStockIssueResponses];
 
+export type GetIssueDispositionsData = {
+    body?: never;
+    path: {
+        movementId: string;
+    };
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+    };
+    url: '/api/v1/stock/issues/{movementId}/dispositions';
+};
+
+export type GetIssueDispositionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetIssueDispositionsError = GetIssueDispositionsErrors[keyof GetIssueDispositionsErrors];
+
+export type GetIssueDispositionsResponses = {
+    /**
+     * OK
+     */
+    200: IssueDispositionsDto;
+};
+
+export type GetIssueDispositionsResponse = GetIssueDispositionsResponses[keyof GetIssueDispositionsResponses];
+
 export type LookupStockAvailabilityData = {
     body?: never;
     path?: never;
@@ -3342,13 +3471,13 @@ export type ListStockMovementsData = {
          */
         supplierId?: string;
         /**
-         * Filter by job UUID for job-linked issue movements. Requires jobs.read.
+         * Filter by job UUID for job-linked issues and returns. Requires jobs.read.
          */
         jobId?: string;
         /**
          * Filter by physical movement kind.
          */
-        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return';
         /**
          * Inclusive lower effective-date bound.
          */
@@ -3547,6 +3676,77 @@ export type PostStockReceiptResponses = {
 };
 
 export type PostStockReceiptResponse = PostStockReceiptResponses[keyof PostStockReceiptResponses];
+
+export type PostStockReturnData = {
+    body: StockReturnRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/returns';
+};
+
+export type PostStockReturnErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type PostStockReturnError = PostStockReturnErrors[keyof PostStockReturnErrors];
+
+export type PostStockReturnResponses = {
+    /**
+     * Created
+     */
+    201: StockReturnResultDto;
+};
+
+export type PostStockReturnResponse = PostStockReturnResponses[keyof PostStockReturnResponses];
 
 export type ListSuppliersData = {
     body?: never;

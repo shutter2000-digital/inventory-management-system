@@ -192,6 +192,10 @@ public static class ApiOpenApi
                 schema.Properties["issueSource"] = StockOpenApi.NullableChoices(StockQueries.IssueSources);
             }
         }
+        else if (type == typeof(IssueDispositionDto) && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = StockOpenApi.Choices("reusable_return");
+        }
         else if ((type == typeof(StockIssueLineRequest) || type == typeof(CommittedIssueLineDto))
             && schema.Properties?.ContainsKey("kind") == true)
         {

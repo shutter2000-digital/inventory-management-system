@@ -27,6 +27,7 @@ public sealed class PostgreSqlMigrationTests
     private const string JobDraftMigration = "20261206070826_JobDraftFoundation";
     private const string StockReservationsMigration = "20261206082217_StockReservations";
     private const string StockIssuesMigration = "20261206093515_StockIssues";
+    private const string JobActivationMigration = "20261206095045_JobActivationRuntime";
 
     [Theory]
     [InlineData(null, 0)]
@@ -42,6 +43,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(JobDraftMigration, 10)]
     [InlineData(StockReservationsMigration, 11)]
     [InlineData(StockIssuesMigration, 12)]
+    [InlineData(JobActivationMigration, 13)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -98,8 +100,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(13, reader.GetInt64(2));
-            Assert.Equal(18, reader.GetInt64(3));
+            Assert.Equal(14, reader.GetInt64(2));
+            Assert.Equal(19, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -165,6 +167,9 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE ims.stock_movements SET quantity_delta = 12",
             "DELETE FROM ims.stock_movements",
             "TRUNCATE TABLE ims.stock_movements",
+            "UPDATE ims.issue_dispositions SET quantity_delta = 12",
+            "DELETE FROM ims.issue_dispositions",
+            "TRUNCATE TABLE ims.issue_dispositions",
             "DELETE FROM control.operation_receipts",
             "UPDATE control.operation_receipts SET payload_hash = repeat('f', 64)",
             "INSERT INTO control.operation_receipts (result_metadata) VALUES ('{}')"
@@ -190,6 +195,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(JobDraftMigration)]
     [InlineData(StockReservationsMigration)]
     [InlineData(StockIssuesMigration)]
+    [InlineData(JobActivationMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();

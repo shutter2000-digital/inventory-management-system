@@ -203,7 +203,9 @@ For issue (IMS-025 handoff against `POST /api/v1/stock/issues`), present explici
 
 ### 6.2 Returns, waste and corrections
 
-Authorized reusable return and post-issue waste begin from scoped original job/issue evidence. Show remaining disposition capacity and condition/reason. Physically verified usable returns increase general stock once. Post-issue waste has no second physical effect. Explain aggregate usable length with physical fit verification for applicable remnants. In-stock damage opens a Director-approved write-off request, with evidence, independent review under the proposed safe rule and visible allocation conflict checks. Enable only approved Q-06 variants. Keep exact replacement/overrun authorization separate from the original BOM. Corrections preserve original source and reviewed compensation scope.
+IMS-025 starts a reusable return from an authorized original issue and reads the historical unit, remaining capacity and disposition page from `GetIssueDispositions`. Capture how staff verified usability in the reason. Review the ordered lines and submit exact quantities through `PostStockReturn`. Show the original committed result after recovery and refresh balances and current capacity separately. Staff verify that an aggregate usable length contains continuous pieces that fit the work. Display the 1.00 m guidance for applicable rails, bars and slats. Route archived or incompatible sources to the Factory Manager.
+
+Future post-issue waste uses the original issue capacity and has no second physical stock effect. In-stock damage uses a Director-approved write-off request with evidence, independent review under the proposed safe rule and current allocation checks. Q-06 governs which variants are enabled. Replacement and overrun authority require separate evidence. Corrections preserve the original source and reviewed compensation scope.
 
 ### 6.3 Jobs and material allocation
 

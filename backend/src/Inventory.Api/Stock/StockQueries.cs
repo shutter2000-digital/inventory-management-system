@@ -10,7 +10,7 @@ internal static class StockQueries
     internal static readonly string[] OpeningStatuses = ["pending", "established"];
     internal static readonly string[] LowStockStatuses = Enum.GetNames<LowStockStatus>()
         .Select(status => status.ToLowerInvariant()).ToArray();
-    internal static readonly string[] MovementKinds = ["opening", "receipt", "issue", "in_stock_waste"];
+    internal static readonly string[] MovementKinds = ["opening", "receipt", "issue", "in_stock_waste", "reusable_return"];
     internal static readonly string[] IssueLineKinds = ["reserved", "unreservedJob", "unreservedNonJob"];
     internal static readonly string[] IssueSources = ["reserved", "unreserved_job", "non_job"];
     internal const string MovementSort = "effectiveDate";
