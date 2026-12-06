@@ -2,7 +2,7 @@ import { Badge } from "@/components/ui/badge"
 import type { StockMovementDto } from "@/lib/api/generated/types.gen"
 
 export const movementLabels: Record<StockMovementDto["kind"], string> = {
-  opening: "Opening", receipt: "Receipt", issue: "Issue", in_stock_waste: "In-stock waste",
+  opening: "Opening", receipt: "Receipt", issue: "Issue", in_stock_waste: "In-stock waste", reusable_return: "Reusable return",
 }
 
 export function MovementKind({ kind }: { kind: StockMovementDto["kind"] }) {

@@ -87,6 +87,8 @@ Every active authenticated account may view its own account summary, change its 
 | `jobs.close` | Complete or cancel a job and release outstanding reservations | Y | Y | — | — | — |
 | `jobs.exception.approve` | Authorize documented requirement/closure exceptions | Y | — | — | — | — |
 
+Posting a reusable return also requires standard stock visibility through `materials.read`, `stock.balance.read` and `stock.movements.read`. A job-linked source requires `jobs.read` for posting, history, replay and recovery. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
+
 ### 4.4 Reconciliation, migration and reporting
 
 | Permission key | Authorized action | M | F | S | O | A |

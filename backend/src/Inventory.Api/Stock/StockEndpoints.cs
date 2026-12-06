@@ -10,6 +10,8 @@ internal static class StockEndpoints
 {
     private const int MaximumRequestBytes = 131_072;
     private static readonly string[] BalancePermissions = [PermissionKeys.StockBalanceRead, PermissionKeys.MaterialsRead];
+    private static readonly HashSet<string> DispositionSorts = [];
+    private static readonly Dictionary<string, Func<string, bool>> DispositionFilters = [];
 
     internal static void MapStock(this RouteGroupBuilder api)
     {
@@ -26,6 +28,15 @@ internal static class StockEndpoints
             .WithMetadata(new IdempotentOperationContract()).Accepts<StockIssueRequest>("application/json")
             .Produces<StockIssueResultDto>(201).ProducesApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 503)
             .DescribeIssue();
+        stock.MapPost("/returns", PostReturnAsync).WithName(ReturnCommands.Post)
+            .RequirePermissions(PermissionKeys.StockReturnPost, PermissionKeys.StockBalanceRead,
+                PermissionKeys.MaterialsRead, PermissionKeys.StockMovementsRead)
+            .WithMetadata(new IdempotentOperationContract()).Accepts<StockReturnRequest>("application/json")
+            .Produces<StockReturnResultDto>(201).ProducesApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 503)
+            .DescribeReturn();
+        stock.MapGet("/issues/{movementId}/dispositions", DispositionsAsync).WithName("GetIssueDispositions")
+            .RequirePermissions(PermissionKeys.StockMovementsRead).DescribeStockDetail<IssueDispositionsDto>("movementId")
+            .DescribeDispositions();
         stock.MapGet("/balances", ListBalancesAsync).WithName("ListStockBalances")
             .RequirePermissions(BalancePermissions).Produces<PageResponse<StockBalanceDto>>().ProducesApiProblems(400, 401, 403)
             .DescribeStockList(balances: true);
@@ -68,6 +79,37 @@ internal static class StockEndpoints
 
         var result = await commands.PostAsync(key, input!, ct);
         return BusinessMutationTransport.Write(http, result, issue => StockIssueResultDto.From(issue, key, result.CommittedAt!.Value));
+    }
+
+    private static async Task<IResult> PostReturnAsync(HttpContext http, ReturnCommands commands, CancellationToken ct)
+    {
+        var (_, key, request, failure) = await BusinessMutationTransport.ReadAsync<StockReturnRequest>(
+            http, create: true, MaximumRequestBytes, "stock return", ct);
+        if (failure is not null) return failure;
+        if (request!.ToInput() is not { } input)
+            return StockQueries.Invalid("lines", "Supply a return line object for each row.");
+
+        var result = await commands.PostAsync(key, input, ct);
+        return BusinessMutationTransport.Write(http, result,
+            posting => StockReturnResultDto.From(posting, key, result.CommittedAt!.Value));
+    }
+
+    private static async Task<IResult> DispositionsAsync(string movementId, HttpContext http,
+        StaffAuthorization authorization, IStockReader reader, CancellationToken ct)
+    {
+        if (!InventoryReadVisibility.StockHistory(authorization.Actor)) return ApiProblems.ForStatus(404);
+        if (!BusinessMutationTransport.TryUuid(movementId, out var id))
+            return StockQueries.Invalid("movementId", "Supply a nonempty original issue movement UUID.");
+
+        var query = http.Request.Query;
+        if (query.Keys.Any(key => key is not ("page" or "pageSize")))
+            return StockQueries.Invalid("query", "Use page and pageSize to browse issue dispositions.");
+        if (!ListQuery.TryRead(query, DispositionSorts, DispositionFilters, out var page, out var errors))
+            return ApiProblems.InvalidRequest(errors.ToArray());
+
+        return await reader.DispositionsAsync(id, page!.Offset, page.PageSize,
+            authorization.HasPermission(PermissionKeys.JobsRead), ct) is { } item
+            ? Results.Ok(IssueDispositionsDto.From(item, page)) : ApiProblems.ForStatus(404);
     }
 
     private static async Task<IResult> ListBalancesAsync(HttpContext http, StaffAuthorization authorization,

@@ -16,6 +16,8 @@ public static class TransactionServices
         .AddSingleton(ReceiptCommands.Action)
         .AddScoped<IssueCommands>()
         .AddSingleton(IssueCommands.Action)
+        .AddScoped<ReturnCommands>()
+        .AddSingleton(ReturnCommands.Action)
         .AddScoped<IBusinessOperations, PostgreSqlBusinessOperations>()
         .AddScoped<IOperationRecovery, PostgreSqlOperationRecovery>();
 }

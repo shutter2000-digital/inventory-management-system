@@ -438,16 +438,14 @@ internal sealed class JobReservationRepository(InventoryDbContext db, PostgreSql
     public async Task<IReadOnlyDictionary<Guid, decimal>> ReadEffectiveNetIssuedByRequirementAsync(Guid[] jobIds, CancellationToken ct)
     {
         if (jobIds.Length == 0) return new Dictionary<Guid, decimal>();
-        // In IMS-021 scope, effective net issued equals committed job-linked issue quantities.
-        // IMS-022 (usable returns) and IMS-029 (approved corrections) extend this authoritative formula.
-        return await (
-            from movement in db.StockMovements.AsNoTracking()
-            join requirement in db.JobRequirements on movement.RequirementId equals requirement.Id
-            where movement.Kind == "issue" && movement.RequirementId != null && jobIds.Contains(requirement.JobId)
-            group movement by movement.RequirementId!.Value into grp
-            select new { RequirementId = grp.Key, NetIssued = grp.Sum(item => -item.QuantityDelta) }
-        ).ToDictionaryAsync(item => item.RequirementId, item => item.NetIssued, ct);
+        return await db.Database.SqlQuery<RequirementNetIssued>($"""
+            SELECT requirement.id AS "RequirementId", ims.effective_net_issued(requirement.id) AS "Quantity"
+            FROM ims.job_requirements AS requirement
+            WHERE requirement.job_id = ANY({jobIds})
+            """).ToDictionaryAsync(item => item.RequirementId, item => item.Quantity, ct);
     }
+
+    private sealed record RequirementNetIssued(Guid RequirementId, decimal Quantity);
 
     public void StageReservations(IEnumerable<Reservation> newReservations, IEnumerable<ReservationEvent> events)
     {

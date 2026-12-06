@@ -119,6 +119,7 @@ public interface IStockWriter
     OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines);
     ReservationStageResult StageReservations(BusinessTransaction transaction, IReadOnlyList<ReservationStockEffect> effects);
     IssueStageResult StageIssue(BusinessTransaction transaction, StockIssueDraft draft);
+    ReturnStageResult StageReturn(BusinessTransaction transaction, DateOnly effectiveDate, IReadOnlyList<StockReturnLineDraft> lines);
 }
 
 public static class StockBusinessDate

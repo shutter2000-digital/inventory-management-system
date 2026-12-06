@@ -188,6 +188,51 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             new StockBalanceLabels(row.MaterialId, row.Code, row.Name, row.CategoryName, row.Unit, row.Precision, row.Active, row.Threshold),
             new StockState(row.OnHand, row.Reserved, row.PhysicalVersion, row.Version, row.Established), asOf);
 
+    public async Task<IReadOnlyDictionary<Guid, OriginalIssueView>> OriginalIssuesAsync(Guid[] ids, bool jobScope, CancellationToken ct) =>
+        await (
+            from movement in db.StockMovements.AsNoTracking()
+            join posting in db.StockPostings on movement.PostingId equals posting.Id
+            join receipt in db.OperationReceipts on posting.OperationReceiptId equals receipt.Id
+            join material in db.Materials on movement.MaterialId equals material.Id
+            join unit in db.UnitsOfMeasure on movement.BaseUnitId equals unit.Id
+            join requirement in db.JobRequirements on movement.RequirementId equals requirement.Id into requirements
+            from requirement in requirements.DefaultIfEmpty()
+            where ids.Contains(movement.Id) && movement.Kind == "issue" && movement.IssueSource != null && receipt.CommittedAt != null
+                && (jobScope || movement.RequirementId == null)
+            select new OriginalIssueView(movement.Id, movement.MaterialId, movement.BaseUnitId, unit.Symbol,
+                material.AllowedDecimalPlaces, requirement == null ? null : requirement.JobId, movement.RequirementId,
+                -movement.QuantityDelta)
+        ).ToDictionaryAsync(issue => issue.MovementId, ct);
+
+    public async Task<IReadOnlyDictionary<Guid, decimal>> ReturnedQuantitiesAsync(Guid[] issueIds, CancellationToken ct) =>
+        await db.IssueDispositions.AsNoTracking()
+            .Where(row => issueIds.Contains(row.IssueMovementId) && row.Kind == IssueDisposition.ReusableReturn)
+            .GroupBy(row => row.IssueMovementId)
+            .Select(group => new { IssueId = group.Key, Quantity = group.Sum(row => row.QuantityDelta) })
+            .ToDictionaryAsync(row => row.IssueId, row => row.Quantity, ct);
+
+    public async Task<IssueDispositionsView?> DispositionsAsync(Guid issueId, int offset, int limit, bool jobScope, CancellationToken ct)
+    {
+        // Capacity and the page describe the same committed snapshot.
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var sources = await OriginalIssuesAsync([issueId], jobScope, ct);
+        if (!sources.TryGetValue(issueId, out var issue)) return null;
+
+        var returned = await ReturnedQuantitiesAsync([issueId], ct);
+        var capacity = new IssueDispositionCapacity(issue.IssuedQuantity, returned.GetValueOrDefault(issueId));
+        var history = db.IssueDispositions.AsNoTracking().Where(row => row.IssueMovementId == issueId);
+        var count = await history.CountAsync(ct);
+        var items = await (
+            from row in history
+            join actor in db.Users on row.ActorId equals actor.Id
+            orderby row.RecordedAt descending, row.EventNo descending, row.Id descending
+            select new IssueDispositionView(row.Id, row.EventNo, row.Kind, row.QuantityDelta, row.ReturnMovementId,
+                row.EffectiveDate, row.RecordedAt, new StockActor(actor.Id, actor.DisplayName), row.Reason)
+        ).Skip(offset).Take(limit).ToArrayAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new IssueDispositionsView(issue, capacity, new StockPage<IssueDispositionView>(items, count));
+    }
+
     private IQueryable<MovementRow> MovementRows =>
         from line in db.StockMovements.AsNoTracking()
         join posting in db.StockPostings on line.PostingId equals posting.Id
@@ -198,6 +243,8 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
         from req in reqJoin.DefaultIfEmpty()
         join job in db.Jobs on req.JobId equals job.Id into jobJoin
         from j in jobJoin.DefaultIfEmpty()
+        join disposition in db.IssueDispositions on line.Id equals disposition.ReturnMovementId into dispositionJoin
+        from disposition in dispositionJoin.DefaultIfEmpty()
         select new MovementRow
         {
             Line = line,
@@ -208,6 +255,9 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             ActorName = actor.DisplayName,
             JobId = req != null ? (Guid?)req.JobId : null,
             JobCardReference = j != null ? j.Reference : null,
+            DispositionId = disposition != null ? disposition.Id : null,
+            OriginalIssueMovementId = disposition != null ? disposition.IssueMovementId : null,
+            ReturnReason = disposition != null ? disposition.Reason : null,
             PostingHasJobLines = posting.Kind == "issue" && db.StockMovements.Any(m => m.PostingId == posting.Id && m.RequirementId != null)
         };
 
@@ -255,6 +305,8 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
                 : disclosedIssueRef;
             var reason = supplierScope || row.Posting.Kind != "receipt"
                 ? row.Line.NonJobPurpose ?? row.Posting.Reason : null;
+            var discloseDisposition = jobScope || row.Line.RequirementId == null;
+            if (discloseDisposition && row.DispositionId.HasValue) reason = row.ReturnReason;
             IReadOnlyList<StockMovementConsumptionView>? consumed = jobScope
                 && consumptionsByMovement.TryGetValue(row.Line.Id, out var list) ? list : null;
             return new StockMovementView(
@@ -269,7 +321,9 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
                 jobScope ? row.Line.RequirementId : null,
                 jobScope ? row.JobCardReference : null,
                 row.Line.IssueSource,
-                consumed);
+                consumed,
+                discloseDisposition ? row.OriginalIssueMovementId : null,
+                discloseDisposition ? row.DispositionId : null);
         }).ToArray();
     }
 
@@ -286,6 +340,9 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
         public required string ActorName { get; init; }
         public Guid? JobId { get; init; }
         public string? JobCardReference { get; init; }
+        public Guid? DispositionId { get; init; }
+        public Guid? OriginalIssueMovementId { get; init; }
+        public string? ReturnReason { get; init; }
         public bool PostingHasJobLines { get; init; }
     }
 

@@ -39,7 +39,8 @@ public sealed record StockMovementView(Guid Id, Guid PostingId, int LineNo, Guid
     string MaterialName, Guid BaseUnitId, string Unit, string Kind, decimal QuantityDelta, long PhysicalVersion,
     DateOnly EffectiveDate, DateTimeOffset RecordedAt, StockActor Actor, StockHistorySource Source, Guid? OpeningLineId,
     Guid? JobId = null, Guid? RequirementId = null, string? JobCardReference = null, string? IssueSource = null,
-    IReadOnlyList<StockMovementConsumptionView>? ConsumedReservations = null);
+    IReadOnlyList<StockMovementConsumptionView>? ConsumedReservations = null,
+    Guid? OriginalIssueMovementId = null, Guid? DispositionId = null);
 
 public sealed record StockPostingView(Guid Id, string Kind, DateOnly EffectiveDate, DateTimeOffset RecordedAt,
     StockActor Actor, StockHistorySource Source, IReadOnlyList<StockMovementView> Movements);
@@ -53,4 +54,7 @@ public interface IStockReader
     Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope, bool jobScope, CancellationToken ct);
     Task<StockMovementView?> MovementAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct);
     Task<StockPostingView?> PostingAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, OriginalIssueView>> OriginalIssuesAsync(Guid[] ids, bool jobScope, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, decimal>> ReturnedQuantitiesAsync(Guid[] issueIds, CancellationToken ct);
+    Task<IssueDispositionsView?> DispositionsAsync(Guid issueId, int offset, int limit, bool jobScope, CancellationToken ct);
 }
