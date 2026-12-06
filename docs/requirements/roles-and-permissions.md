@@ -89,6 +89,8 @@ Every active authenticated account may view its own account summary, change its 
 
 Posting a reusable return also requires standard stock visibility through `materials.read`, `stock.balance.read` and `stock.movements.read`. A job-linked source requires `jobs.read` for posting, history, replay and recovery. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
 
+IMS-023 uses `jobs.read` for readiness and historical closure evidence and adds `jobs.close` for completion, cancellation, replay and recovery. The closure grant covers Q05-D6 automatic release. Standard stock scope controls free-stock quantities and revisions. The existing Management Approver and Factory Manager bundles support closure in engineering. Factory Manager operational ownership and final staff provisioning follow the company decisions. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
+
 ### 4.4 Reconciliation, migration and reporting
 
 | Permission key | Authorized action | M | F | S | O | A |

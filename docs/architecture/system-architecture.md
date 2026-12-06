@@ -355,7 +355,7 @@ Review Q-03 role and audit scope, Q-06 exception authority, Q-08 receipt evidenc
 
 1. Preserve the verified Gate 1 baseline. Scope the Storekeeper/Supervisor, duplicate delivery evidence and late-date changes independently.
 2. IMS-019 draft jobs, IMS-020 durable reservations, confirmed Q-04/Q-05 runtime activation and IMS-021 source-aware stock issues preserve canonical locks and all-or-nothing ledger effects.
-3. IMS-022 supports verified reusable returns and disposition history. Connect completion/cancellation (IMS-023), job/issue/return screens (IMS-024/025) and reviewed waste and exception paths. Record blocked scenarios in Gate 2 evidence.
+3. IMS-022 and IMS-023 support verified reusable returns, disposition history, job readiness and ordinary closure. Closure uses the shared locks and receipt executor and atomically settles remaining reservations. Connect the job and stock screens in IMS-024/025. IMS-026 records implemented and blocked scenarios in Gate 2 evidence. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 4. Add controls, scoped reports/audit and agreed exports/print. Verify on staging and rehearse company-owned backups and restoration.
 5. Exercise company UAT, mobile Director and shared workstation flows, signed opening preparation, training and handover. Collect company authorization before live operation.
 

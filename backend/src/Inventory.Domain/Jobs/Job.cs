@@ -77,4 +77,19 @@ public sealed class Job
         UpdatedBy = actorId;
         UpdatedAt = now;
     }
+
+    public bool CanCloseAs(JobStatus outcome) =>
+        (Status == JobStatus.Active && outcome is JobStatus.Completed or JobStatus.Cancelled)
+        || (Status == JobStatus.Draft && outcome == JobStatus.Cancelled);
+
+    public void Close(JobStatus outcome, Guid actorId, DateTimeOffset now)
+    {
+        if (!CanCloseAs(outcome))
+            throw new InvalidOperationException("The requested job lifecycle transition is unavailable.");
+
+        Version = checked(Version + 1);
+        Status = outcome;
+        UpdatedBy = actorId;
+        UpdatedAt = now;
+    }
 }

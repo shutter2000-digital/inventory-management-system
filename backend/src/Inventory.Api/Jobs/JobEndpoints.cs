@@ -73,6 +73,7 @@ internal static class JobEndpoints
             });
 
         jobs.MapJobReservations();
+        jobs.MapJobClosure();
     }
 
     private static async Task<IResult> ListAsync(HttpContext http, IJobStore jobs, CancellationToken ct)
@@ -136,7 +137,7 @@ internal static class JobEndpoints
         Enum = values.Select(value => (JsonNode)JsonValue.Create(value)).ToList()
     };
 
-    private static void DescribePath(OpenApiOperation operation, string name, OpenApiSchema schema)
+    internal static void DescribePath(OpenApiOperation operation, string name, OpenApiSchema schema)
     {
         operation.Parameters ??= [];
         if (operation.Parameters.FirstOrDefault(parameter => parameter.In == ParameterLocation.Path && parameter.Name == name)

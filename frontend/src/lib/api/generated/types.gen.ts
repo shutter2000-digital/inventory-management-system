@@ -94,6 +94,16 @@ export type ApiProblemDetails = {
     type: string;
 };
 
+export type CancelJobRequest = {
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedApprovedRevision?: string;
+    expectedJobVersion: RevisionString;
+    reason: string;
+    reviewToken: string;
+};
+
 export type CatalogueArchiveRequest = {
     expectedVersion: RevisionString;
     reason: string;
@@ -113,6 +123,33 @@ export type CategoryUpdateRequest = {
 export type ChangePasswordRequest = {
     currentPassword: string;
     newPassword: string;
+};
+
+export type ClosureMaterialDto = {
+    approvedQuantity: null | DecimalString;
+    baseUnitId: string;
+    effectiveNetIssued: DecimalString;
+    grossIssued: string;
+    materialId: string;
+    originalApprovedQuantity: null | DecimalString;
+    outstandingReserved: DecimalString;
+    quantityPrecision: number;
+    requirementId: string;
+    reusableReturned: string;
+    unitSymbol: string;
+};
+
+export type ClosureReleaseDto = {
+    baseUnitId: string;
+    eventId: string;
+    eventNo: number;
+    materialId: string;
+    quantityPrecision: number;
+    releasedQuantity: DecimalString;
+    requirementId: string;
+    reservationId: string;
+    reservationVersion: RevisionString;
+    unitSymbol: string;
 };
 
 export type CommittedIssueConsumptionDto = {
@@ -170,6 +207,18 @@ export type CommittedReservationLineDto = {
     unitSymbol: string;
 };
 
+export type CompleteJobRequest = {
+    customerHandoverConfirmed: boolean;
+    expectedApprovedRevision: RevisionString;
+    expectedJobVersion: RevisionString;
+    externalHandoverReference?: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    reason: string;
+    reviewToken: string;
+    supervisorConfirmation: string;
+};
+
 export type CreateJobRequest = {
     jobCardReference: string;
     requirements: Array<JobLineRequest>;
@@ -215,9 +264,42 @@ export type IssueDispositionsDto = {
     unit: StockBalanceUnitDto;
 };
 
+export type JobClosureEvidenceDto = {
+    actorId: string;
+    approvedRevision: null | RevisionString;
+    confirmation: null | JobHandoverConfirmationDto;
+    effectiveDate: string;
+    id: string;
+    jobId: string;
+    previousJobVersion: RevisionString;
+    previousStatus: 'draft' | 'active';
+    reason: string;
+    recordedAt: string;
+    resultingJobVersion: RevisionString;
+    reviewedMaterials: Array<ClosureMaterialDto>;
+    reviewedStateToken: string;
+    status: 'completed' | 'cancelled';
+};
+
+export type JobClosureResultDto = {
+    closure: JobClosureEvidenceDto;
+    committedAt: string;
+    operationId: string;
+    releasedReservations: Array<ClosureReleaseDto>;
+    resultReferences: Array<OperationReference>;
+};
+
 export type JobDetailDto = {
     job: JobSummaryDto;
     requirementRevision: JobRequirementRevisionDto;
+};
+
+export type JobHandoverConfirmationDto = {
+    customerHandoverConfirmed: boolean;
+    externalHandoverReference: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    supervisorConfirmation: string;
 };
 
 export type JobLineRequest = {
@@ -234,6 +316,50 @@ export type JobMaterialDto = {
     openingEstablished: boolean;
     quantityPrecision: number;
     unitSymbol: string;
+};
+
+export type JobMaterialReadinessDto = {
+    approvedQuantity: null | DecimalString;
+    coverage: null | 'covered' | 'partiallyCovered' | 'unallocated';
+    currentAvailable: null | DecimalString;
+    currentlyCoverableShortage: null | DecimalString;
+    effectiveNetIssued: DecimalString;
+    fullyNetIssued: boolean;
+    grossIssued: string;
+    material: JobMaterialDto;
+    originalApprovedQuantity: null | DecimalString;
+    outstandingReserved: DecimalString;
+    remainingIssueDemand: DecimalString;
+    requirementId: string;
+    requirementVersion: null | RevisionString;
+    reusableReturned: string;
+    stockPhysicalVersion: null | RevisionString;
+    stockVersion: null | RevisionString;
+    unallocatedDemand: DecimalString;
+};
+
+export type JobReadinessDto = {
+    actorCanClose: boolean;
+    asOf: string;
+    canCancel: boolean;
+    canComplete: boolean;
+    cancellationBlocker: null | string;
+    closure: null | JobClosureEvidenceDto;
+    completionBlocker: null | string;
+    currentApprovedRevision: null | RevisionString;
+    currentAvailabilityDisclosed: boolean;
+    currentRequirementRevision: RevisionString;
+    hasApprovedRequirements: boolean;
+    jobCardReference: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    materialObligationsActionable: boolean;
+    originalApprovedRevision: null | RevisionString;
+    postIssueWasteRecordingSupported: boolean;
+    replacementApprovalSupported: boolean;
+    requirements: Array<JobMaterialReadinessDto>;
+    reviewToken: null | string;
+    status: 'draft' | 'active' | 'completed' | 'cancelled';
 };
 
 export type JobReallocationOperationDto = {
@@ -1868,6 +1994,195 @@ export type PreviewJobAllocationPlanResponses = {
 };
 
 export type PreviewJobAllocationPlanResponse = PreviewJobAllocationPlanResponses[keyof PreviewJobAllocationPlanResponses];
+
+export type CancelJobData = {
+    body: CancelJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/cancel';
+};
+
+export type CancelJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CancelJobError = CancelJobErrors[keyof CancelJobErrors];
+
+export type CancelJobResponses = {
+    /**
+     * OK
+     */
+    200: JobClosureResultDto;
+};
+
+export type CancelJobResponse = CancelJobResponses[keyof CancelJobResponses];
+
+export type CompleteJobData = {
+    body: CompleteJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/complete';
+};
+
+export type CompleteJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CompleteJobError = CompleteJobErrors[keyof CompleteJobErrors];
+
+export type CompleteJobResponses = {
+    /**
+     * OK
+     */
+    200: JobClosureResultDto;
+};
+
+export type CompleteJobResponse = CompleteJobResponses[keyof CompleteJobResponses];
+
+export type GetJobReadinessData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/readiness';
+};
+
+export type GetJobReadinessErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobReadinessError = GetJobReadinessErrors[keyof GetJobReadinessErrors];
+
+export type GetJobReadinessResponses = {
+    /**
+     * OK
+     */
+    200: JobReadinessDto;
+};
+
+export type GetJobReadinessResponse = GetJobReadinessResponses[keyof GetJobReadinessResponses];
 
 export type GetJobRequirementRevisionData = {
     body?: never;
