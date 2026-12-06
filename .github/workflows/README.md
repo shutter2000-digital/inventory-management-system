@@ -2,9 +2,11 @@
 
 The foundation workflow verifies pull requests targeting `dev` or `main` and pushes to those branches. The backend job reuses its locked Release build and installs the frozen generator dependencies, then runs `node frontend/scripts/generate-api.mjs --check --no-build`. The check compares the OpenAPI artifact and generated file contents and detects missing and extra files. [Equivalent local commands](../../README.md#checks)
 
-The browser job builds the standard Compose images and runs the signed-out SPA smoke and the generated auth contract tests. It then starts a fresh disposable database for the staff UI, catalogue and inventory tests. The inventory scenarios use separate synthetic preparers and approvers to exercise opening, verified receipts, balances, history and recovery after a committed response is lost. The workflow uploads `ims-010-visual-review`, `ims-013-visual-review` and `ims-017-visual-review`. Authentication tracing stays disabled.
+The browser job builds the standard Compose images and runs the signed-out SPA smoke and the generated auth contract tests. It then starts a fresh disposable database for the staff UI, catalogue, inventory and job tests. The inventory scenarios use separate synthetic preparers and approvers to exercise opening, verified receipts, balances, history and recovery after a committed response is lost. The workflow uploads `ims-010-visual-review`, `ims-013-visual-review` and `ims-017-visual-review`. Authentication tracing stays disabled.
 
 The Gate 1 walkthrough uses a synthetic run tag to match browser-created materials, opening evidence and receipt history in PostgreSQL. CI retains the read-only query results and the browser UI report in `ims-018-gate-1-evidence`, and the xUnit reports in `ims-backend-test-reports`. [Gate 1 runbook](../../docs/testing/gate-1.md)
+
+The job spec exercises draft editing, activation, later reservation, release, atomic reallocation, stale review, recovery, and read-only closure history against the real API. CI retains synthetic desktop, tablet and mobile views in `ims-024-visual-review`.
 
 ## Reproduce browser checks locally
 

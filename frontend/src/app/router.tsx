@@ -2,7 +2,7 @@ import type { RouteObject } from "react-router"
 import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
-  canPostReceipt, canReadStock, canReadStockDetail, canReadStockHistory, openingAccess, permissions as p,
+  canPostReceipt, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, jobAccess, openingAccess, permissions as p,
   receiptAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
 } from "@/lib/auth/permissions"
 
@@ -10,6 +10,7 @@ const materialForm = async () => ({ Component: (await import("@/features/materia
 const supplierForm = async () => ({ Component: (await import("@/features/suppliers/supplier-form")).SupplierFormPage })
 const optionForm = async () => ({ Component: (await import("@/features/catalogue/option-form")).OptionFormPage })
 const openingEditor = async () => ({ Component: (await import("@/features/opening/editor-page")).OpeningEditorPage })
+const jobRequirement = async () => ({ Component: (await import("@/features/jobs/draft-pages")).JobRequirementPage })
 
 export const routes: RouteObject[] = [
   {
@@ -77,6 +78,26 @@ export const routes: RouteObject[] = [
                 lazy: async () => ({ Component: (await import("@/features/stock/history-detail-pages")).PostingDetailPage }) },
               { path: ":movementId", handle: "Movement details",
                 lazy: async () => ({ Component: (await import("@/features/stock/history-detail-pages")).MovementDetailPage }) },
+            ] },
+            { path: "jobs", element: <PermissionRoute requirement={jobAccess.read} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/jobs/job-list")).JobListPage }) },
+              { path: "new", element: <PermissionRoute requirement={jobAccess.create} />, children: [
+                { index: true, handle: "New job draft", lazy: async () => ({ Component: (await import("@/features/jobs/draft-pages")).NewJobPage }) },
+              ] },
+              { path: ":jobId", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobRecordRoute }), children: [
+                { index: true, handle: "Job details", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobDetailPage }) },
+                { path: "revisions/:revision", handle: "Requirement revision",
+                  lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobRevisionPage }) },
+                { path: "allocation", element: <PermissionRoute requirement={jobAccess.preview} scope={canPreviewJobAllocation} />, children: [
+                  { index: true, handle: "Allocation plan", lazy: async () => ({ Component: (await import("@/features/jobs/activation-page")).JobActivationPage }) },
+                ] },
+                { path: "reservations", handle: "Reservations",
+                  lazy: async () => ({ Component: (await import("@/features/jobs/reservations-page")).JobReservationsPage }) },
+                { element: <PermissionRoute requirement={jobAccess.update} />, children: [
+                  { path: "requirements/new", handle: "Add requirement", lazy: jobRequirement },
+                  { path: "requirements/:materialId", handle: "Update requirement", lazy: jobRequirement },
+                ] },
+              ] },
             ] },
             { path: "opening-stock", element: <PermissionRoute requirement={openingAccess} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/opening/batches-page")).BatchesPage }) },

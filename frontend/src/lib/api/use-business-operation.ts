@@ -26,6 +26,7 @@ export function useBusinessOperation() {
       if (scope.signal.aborted) return
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "stock") })
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "opening") })
+      void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "jobs") })
       void import("@/features/catalogue/api").then(({ refreshCatalogue }) => {
         if (scope.signal.aborted) return
         const current = auth.getSnapshot()

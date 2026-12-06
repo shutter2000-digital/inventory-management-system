@@ -1,0 +1,120 @@
+import { useQuery } from "@tanstack/react-query"
+import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
+import { LoadingState } from "@/components/shared/states"
+import { Badge } from "@/components/ui/badge"
+import { Button } from "@/components/ui/button"
+import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import type { JobMaterialReadinessDto, JobReadinessDto } from "@/lib/api/generated/types.gen"
+import { useVerifiedStaff } from "@/lib/auth/use-session"
+import { jobReadiness } from "./api"
+import { JobCard, JobTable, MaterialName, Quantity, jobStatusLabels } from "./job-values"
+
+const coverageLabels = { covered: "Covered", partiallyCovered: "Partially covered", unallocated: "Unallocated" } as const
+const closureQuantities = [
+  ["originalApprovedQuantity", "First approved"],
+  ["approvedQuantity", "Current approved"],
+  ["grossIssued", "Gross issued"],
+  ["reusableReturned", "Reusable returned"],
+  ["effectiveNetIssued", "Net issued"],
+  ["outstandingReserved", "Outstanding reserved"],
+] as const satisfies readonly (readonly [keyof JobMaterialReadinessDto, string])[]
+const materialQuantities = [
+  ...closureQuantities,
+  ["unallocatedDemand", "Unallocated demand"],
+  ["remainingIssueDemand", "Remaining to issue"],
+] as const satisfies readonly (readonly [keyof JobMaterialReadinessDto, string])[]
+
+export function JobReadiness({ id }: { id: string }) {
+  const { scope } = useVerifiedStaff()
+  const query = useQuery(jobReadiness(scope, id))
+  if (query.isPending) return <JobCard title="Material readiness"><LoadingState label="Loading readiness…" /></JobCard>
+  if (query.isError) return <JobCard title="Material readiness"><ReadFailure error={query.error} retry={() => void query.refetch()} /></JobCard>
+  const view = query.data
+  const historical = view.status === "completed" || view.status === "cancelled"
+  return <>
+    <JobCard title={historical ? "Current material history" : "Material readiness"}
+      detail={historical ? "Historical quantities may reflect reusable returns recorded after closure."
+        : view.hasApprovedRequirements ? "Coverage and net issuance are tracked separately." : undefined}
+      actions={<Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh readiness</Button>}>
+      {!view.hasApprovedRequirements
+        ? <p className="text-sm">No approved material requirements.</p>
+        : <ReadinessTable view={view} />}
+      <p className="text-xs text-muted-foreground">As of <Timestamp value={view.asOf} /></p>
+      {view.status === "active" && view.materialObligationsActionable && <ClosureReadiness view={view} />}
+    </JobCard>
+    {view.closure && <ClosureEvidence view={view} closure={view.closure} />}
+  </>
+}
+
+function ReadinessTable({ view }: { view: JobReadinessDto }) {
+  return <JobTable label="Readiness by material" className="min-w-270">
+    <TableHeader className="bg-muted/50"><TableRow>
+      <TableHead scope="col">Material</TableHead>
+      <TableHead scope="col">Coverage and issuance</TableHead>
+      {materialQuantities.map(([key, label]) => <TableHead key={key} scope="col">{label}</TableHead>)}
+      {view.currentAvailabilityDisclosed && <>
+        <TableHead scope="col">Free stock</TableHead><TableHead scope="col">Coverable shortage</TableHead>
+      </>}
+    </TableRow></TableHeader>
+    <TableBody>{view.requirements.map((line) => <TableRow key={line.requirementId}>
+      <TableCell><MaterialName material={line.material} /></TableCell>
+      <TableCell><div className="flex flex-col items-start gap-1">
+        {line.coverage && <Badge variant="outline">{coverageLabels[line.coverage]}</Badge>}
+        <span className="text-xs text-muted-foreground">{line.fullyNetIssued ? "Fully net issued" : "Net issue incomplete"}</span>
+      </div></TableCell>
+      {materialQuantities.map(([key]) => <TableCell key={key}><Quantity value={line[key]} unit={line.material.unitSymbol} /></TableCell>)}
+      {view.currentAvailabilityDisclosed && <>
+        <TableCell><Quantity value={line.currentAvailable} unit={line.material.unitSymbol} absent="Unavailable" /></TableCell>
+        <TableCell><Quantity value={line.currentlyCoverableShortage} unit={line.material.unitSymbol} absent="Unavailable" /></TableCell>
+      </>}
+    </TableRow>)}</TableBody>
+  </JobTable>
+}
+
+function ClosureReadiness({ view }: { view: JobReadinessDto }) {
+  const completion = view.completionBlocker === "job.closureReconciliation"
+    ? "Reconcile issued quantities and outstanding reservations before completion."
+    : view.completionBlocker ? "The job cannot be completed in its current state."
+      : "Material requirements for normal completion are satisfied."
+  const cancellation = view.cancellationBlocker === "job.closureReconciliation"
+    ? "Reconcile net issued stock before cancellation."
+    : view.cancellationBlocker ? "The job cannot be cancelled in its current state." : undefined
+  return <div className="space-y-1 border-t pt-3 text-sm">
+    <p>{completion}</p>
+    {cancellation && <p>{cancellation}</p>}
+  </div>
+}
+
+function ClosureEvidence({ view, closure }: { view: JobReadinessDto; closure: NonNullable<JobReadinessDto["closure"]> }) {
+  const materials = new Map(view.requirements.map((line) => [line.material.materialId, line.material]))
+  const confirmation = closure.confirmation
+  const fields = [
+    ["Previous status", jobStatusLabels[closure.previousStatus]], ["Effective date", closure.effectiveDate],
+    ["Recorded", <Timestamp value={closure.recordedAt} />], ["Recorded by", closure.actorId],
+    ["Approved revision", closure.approvedRevision ?? "No approved revision"], ["Closure reason", closure.reason],
+    ...(confirmation ? [
+      ["Installation", confirmation.installationConfirmed ? "Confirmed" : "Unconfirmed"],
+      ["Customer handover", confirmation.customerHandoverConfirmed ? "Confirmed" : "Unconfirmed"],
+      ["Material reconciliation", confirmation.materialReconciliationConfirmed ? "Confirmed" : "Unconfirmed"],
+      ["Supervisor confirmation", confirmation.supervisorConfirmation],
+      ...(confirmation.externalHandoverReference ? [["External handover reference", confirmation.externalHandoverReference]] : []),
+    ] : []),
+  ] as const
+  return <JobCard title="Original closure evidence" detail={`${jobStatusLabels[closure.status]} quantities recorded at closure.`}>
+    <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3">
+      {fields.map(([label, value]) => <div key={String(label)}><dt className="text-muted-foreground">{label}</dt>
+        <dd className="whitespace-pre-wrap wrap-break-word">{value}</dd></div>)}
+    </dl>
+    {closure.reviewedMaterials.length > 0 && <JobTable label="Quantities at closure" className="min-w-188">
+      <TableHeader className="bg-muted/50"><TableRow><TableHead scope="col">Material</TableHead>
+        {closureQuantities.map(([key, label]) => <TableHead key={key} scope="col">{label}</TableHead>)}
+      </TableRow></TableHeader>
+      <TableBody>{closure.reviewedMaterials.map((line) => {
+        const material = materials.get(line.materialId)
+        return <TableRow key={line.requirementId}><TableCell>{material ? <MaterialName material={material} /> : line.materialId}</TableCell>
+          {closureQuantities.map(([key]) => <TableCell key={key}><Quantity value={line[key]} unit={line.unitSymbol} /></TableCell>)}
+        </TableRow>
+      })}</TableBody>
+    </JobTable>}
+  </JobCard>
+}

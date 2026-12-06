@@ -199,7 +199,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 | IMS-021 — Reserved and unreserved stock issues | Inventory | M2 / M3 | M | 016,019,020 |
 | IMS-022 — Returns, in-stock waste and post-issue waste | Inventory | M2 / M3 | M | 021 for returns and disposition foundation. Enable waste/write-off only after 028 and Q-06. |
 | IMS-023 — Readiness, normal job completion and cancellation | Jobs | M3 / M1 | M | 019,020,021,022 usable returns and implemented disposition paths. Bound exceptional closure awaits 028/030. |
-| IMS-024 — Job list/detail and reservation forms | Jobs | M4 / M3 | M | 010,019,020 |
+| IMS-024 — Job list/detail and reservation forms | Jobs | M4 / M3 | M | 010,019,020,023 |
 | IMS-025 — Issue, disposition and closure screens | Inventory | M4 / M2 | M | 017,021,022,023,024 |
 | IMS-026 — Gate 2: job fulfillment slice | Quality | M8 / M3 | M | 018,025 |
 | IMS-027 — Counts and independent adjustments | Control | M3 / M2 | M | 014,015 |
@@ -434,7 +434,7 @@ Reviewed [IMS-001](https://github.com/shutter2000-digital/inventory-management-s
 
 ### Recommended next sequence
 
-Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. Next are the IMS-024/025 screens and IMS-026 integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
+Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. IMS-024 provides staff job and reservation screens. IMS-025 adds issue, disposition and closure screens, followed by IMS-026 integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ## 10. Suggested issue template
 

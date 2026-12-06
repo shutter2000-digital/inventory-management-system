@@ -1,0 +1,17 @@
+import { pathSegment } from "@/lib/api/client"
+import { zRevisionString } from "@/lib/api/generated/zod.gen"
+
+export const jobsPath = "/app/jobs"
+export const newJobPath = `${jobsPath}/new`
+export const jobPath = (jobId: string) => `${jobsPath}/${pathSegment(jobId)}`
+export const jobRevisionPath = (jobId: string, revision: string) =>
+  `${jobPath(jobId)}/revisions/${pathSegment(revision)}`
+export const jobRequirementPath = (jobId: string, materialId?: string) =>
+  `${jobPath(jobId)}/requirements/${materialId ? pathSegment(materialId) : "new"}`
+export const jobAllocationPath = (jobId: string) => `${jobPath(jobId)}/allocation`
+export const jobReservationsPath = (jobId: string) => `${jobPath(jobId)}/reservations`
+
+export function isJobRevision(value: string) {
+  return zRevisionString.safeParse(value).success && value !== "0"
+    && (value.length < 19 || value <= "9223372036854775807")
+}

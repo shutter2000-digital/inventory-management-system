@@ -147,7 +147,7 @@ jobs:
             api dotnet Inventory.Api.dll --bootstrap-admin
           IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
             pnpm --dir tests/e2e test:auth-contract
-      - name: Exercise real staff authentication, catalogue and inventory
+      - name: Exercise real staff authentication, catalogue, inventory and jobs
         run: |
           set -o pipefail
           ims_compose() {
@@ -211,6 +211,14 @@ jobs:
           path: tests/e2e/test-results/
           if-no-files-found: ignore
           retention-days: 7
+      - name: Upload IMS-024 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-024-visual-review
+          path: tests/e2e/test-results/ims-024-visual/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Remove disposable services
         if: always()
         run: |
