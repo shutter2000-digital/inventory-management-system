@@ -94,6 +94,8 @@ The [Gate 1 runbook](../docs/testing/gate-1.md) follows the same synthetic mater
 
 ## Company workflow changes
 
+IMS-019 supplies generated client operations for draft job creation, list, detail, requirement updates and one historical revision. IMS-024 owns the screens and navigation. Render the external reference, short title and Draft status. Use active material selections, configured units and decimal strings, and show pending opening as a separate state. Send the exact current job/line versions and a reason. Send explicit null line version to add. On conflict refetch before revising. Use the current authenticated scope for operation recovery and refetch current job detail after an authorized commit or replay. Approved BOM values and activation are unavailable for drafts. [Job API](../docs/architecture/api-design.md#7-jobs-and-allocation-uc-02-uc-10-uc-11)
+
 Gate 1 routes and generated clients remain the implemented contract. Before provisioning company roles, add reviewed Storekeeper receipt context and Supervisor job/availability scope with server-authorized fields. Test phone approval, named-account switching, scoped operation recovery and current permissions. Upcoming work includes immediate partial allocation, independently reviewed controls and prioritized printable or report outputs. [Company workflow decisions](../docs/requirements/company-validation.md) · [UI/UX specification](../docs/design/ui-ux-design.md)
 
 ## Verification

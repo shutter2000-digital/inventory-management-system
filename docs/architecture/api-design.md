@@ -212,13 +212,27 @@ Given H=10/R=3/A=7 and a valid reservation of 3, committed H=8/R=1/A=7. Response
 
 ## 7. Jobs and allocation (UC-02, UC-10, UC-11)
 
-All contracts here are proposed. Exact names and shapes belong to the implemented contract after review.
+### Implemented draft and scoped reads
+
+| Method and path | Authorization | Contract |
+|---|---|---|
+| GET `/jobs` | `jobs.read` | Paged job summaries with requirement count. Filter by exact lifecycle and literal reference/title search. Sort by `updatedAt` (default descending) or `jobCardReference` (default ascending), then UUID. |
+| GET `/jobs/{id}` | `jobs.read` | `{ job, requirementRevision }` with the current bounded snapshot. |
+| GET `/jobs/{id}/requirement-revisions/{revision}` | `jobs.read` | One immutable snapshot by positive job-scoped revision string. Missing job or revision returns 404. |
+| POST `/jobs` | `jobs.create` and `jobs.read` | `{ jobCardReference, title, requirements: [{materialId, requiredQuantity}] }`. A 201 returns the committed draft detail and its relative Location. |
+| PUT `/jobs/{id}/requirements/{materialId}` | `jobs.update` and `jobs.read` | `{ requiredQuantity, expectedJobVersion, expectedRequirementVersion, reason }`. A 200 returns the newly committed detail. Use explicit null for an absent material and the current line version to edit an existing one. |
+
+Writes use antiforgery, actor-scoped idempotency and a 128 KiB limit. The initial snapshot supports 0–100 distinct materials. An edit preserves identities and supports up to 100 current lines. Use exact positive decimal strings, string revisions, a trimmed 128-character external reference and a short title of up to 200 characters. The server derives the base unit and validates submitted precision before canonicalization and again under lock. Duplicate material lines fail. Creation treats the valid requirement array as an unordered set for replay. Archive, stale revisions, duplicate normalized references and unsupported non-Draft edits return scoped Problem Details. Activation, removal, identity rename and approval remain unavailable.
+
+Draft detail distinguishes pending opening and inactive material. Each revision returns exact historical quantity and unit, attribution, reason and approval fields. Material labels and opening/active flags are current lookup context. Draft approval references are null. The stored committed response replays independently of current job reads. Operation recovery returns the job UUID and affected stable requirement UUIDs after current write and read checks. Existing Management/Factory Manager grants write, and Staff Viewer standard scope reads. Company Supervisor access requires a later restricted contract. See [ADR-019](../adr/019-job-draft-revisions.md).
+
+### Planned fulfillment and approved revisions
+
+The following workflows require their respective implementation and policy review.
 
 | Method and path | Permission / business scope | Request and result intent |
 |---|---|---|
-| GET `/jobs`, `/jobs/{id}` | Authorized job read | Stable ID, existing unique external reference, short title, lifecycle, revision and scoped requirements/status. Filter by status and reference. |
-| POST `/jobs` | Authorized draft creation | External reference, short title and exact requirement lines. External commercial preconditions are checked by authorized staff. No customer, planned installation, quotation or payment fields. |
-| PUT `/jobs/{id}/requirements/{materialId}` | Authorized requirement preparation or revision | Quantity, expected job and requirement revisions, reason and exact attributable changes. Preserve original approved BOM and signed revisions. |
+| Approved requirement revision decision | Reviewed role and commitment checks | Append an attributable approved snapshot under job, position and dependent locks. Preserve original approval and separate replacement or overrun authority. |
 | POST `/jobs/{id}/activate` | Factory Manager sign-off with activation authority | Expected job and requirement-set revisions. For the proposed atomic path review per-line allocation and shortages, then commit signed-off version, state, reservations, events, projection and durable result. |
 | GET `/jobs/{id}/readiness` | Scoped job read | Approved requirement, net issue, reserved quantity, remaining shortage, explicit waste and replacement context. Separate restricted Supervisor allowlist for approved jobs, with no history, contacts or report fields. |
 | GET `/jobs/{id}/reservations` | Authorized standard job read | Remaining allocation and permitted events. Supervisor uses its restricted allocation view. |
@@ -226,7 +240,7 @@ All contracts here are proposed. Exact names and shapes belong to the implemente
 | POST `/jobs/{id}/complete` or `/jobs/{id}/cancel` | Scoped job close | Expected revision, installation/handover evidence for completion or cancellation reason, verified usage and any exact bound exception. Release outstanding reservations atomically. Prior issues stay attributable. |
 | Job exception request and decision (IMS-028/030) | Scoped requester and reviewed approving authority | Immutable exact proposed change with reasons, target job/material/revision, bounded quantity/decision, and distinct approver where required. See Q-06d. |
 
-IMS-019 draft routes can precede activated jobs. Enable activation only after IMS-020 and the Q-05 interaction review. The explicit separate-step alternative needs an awaiting-allocation state, guarded finalization, clear retry and no new issues during that state. In the proposed atomic design use version and live coverage checks to return a safe conflict on stale allocation. Check job state, requirement version and full locked set before effects.
+IMS-019 draft routes are available. Enable activation only after IMS-020 and the Q-05 interaction review. The explicit separate-step alternative needs an awaiting-allocation state, guarded finalization, clear retry and no new issues during that state. In the proposed atomic design use version and live coverage checks to return a safe conflict on stale allocation. Check job state, requirement version and full locked set before effects.
 
 The authorized full view exposes the immutable first approved BOM and later approved revision evidence for future estimated-versus-actual reporting. Show waste and replacements separately. Shortage is unallocated approved demand after allocation; current free stock may be shown as a separate indicator. Terminal jobs do not accept new posting. Valid reusable returns and eligible corrections can still reference their history.
 

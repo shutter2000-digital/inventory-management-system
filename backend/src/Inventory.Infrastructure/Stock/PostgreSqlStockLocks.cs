@@ -1,4 +1,5 @@
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Jobs;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 
@@ -6,6 +7,19 @@ namespace Inventory.Infrastructure.Stock;
 
 internal sealed class PostgreSqlStockLocks(InventoryDbContext db)
 {
+    public Task<Job[]> JobsAsync(Guid[] ids, CancellationToken ct)
+    {
+        RequireTransaction();
+        if (db.ChangeTracker.Entries<Job>().Any(entry => ids.Contains(entry.Entity.Id)))
+        {
+            throw new InvalidOperationException("Read the current job for the first time under its transaction lock.");
+        }
+        return db.Jobs.FromSqlInterpolated($"""
+            SELECT * FROM ims.jobs WHERE id = ANY({ids}) ORDER BY id
+            FOR NO KEY UPDATE
+            """).ToArrayAsync(ct);
+    }
+
     public Task<StockPosition[]> PositionsAsync(Guid[] ids, CancellationToken ct)
     {
         RequireTransaction();

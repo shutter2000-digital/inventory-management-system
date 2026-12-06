@@ -26,20 +26,21 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             throw new InvalidOperationException("Declare the complete affected set in one lock call per transaction attempt.");
         }
 
-        // Job-backed commands will add the job lock phase here before taking any position locks.
-        if (plan.JobIds.Length != 0)
-        {
-            return new StockLockResult([], Unsupported);
-        }
-
         var ids = plan.MaterialIds.ToArray();
-        if (ids.Length == 0 || ids.Contains(Guid.Empty))
+        var jobIds = plan.JobIds.ToArray();
+        if ((ids.Length == 0 && jobIds.Length == 0) || ids.Contains(Guid.Empty) || jobIds.Contains(Guid.Empty))
         {
-            return new StockLockResult([], BusinessFailure.Invalid("materials", "Supply the complete nonempty material set."));
+            return new StockLockResult([], BusinessFailure.Invalid("resources", "Supply the complete nonempty job or material set."));
         }
 
-        var positions = await locks.PositionsAsync(ids, ct);
-        var materials = await locks.MaterialsAsync(ids, ct);
+        var jobs = jobIds.Length == 0 ? [] : await locks.JobsAsync(jobIds, ct);
+        if (jobs.Length != jobIds.Length)
+        {
+            return new StockLockResult([], BusinessFailure.NotFound);
+        }
+
+        var positions = ids.Length == 0 ? [] : await locks.PositionsAsync(ids, ct);
+        var materials = ids.Length == 0 ? [] : await locks.MaterialsAsync(ids, ct);
         if (positions.Length != ids.Length || materials.Length != ids.Length)
         {
             return new StockLockResult([], BusinessFailure.NotFound);
@@ -49,11 +50,13 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             (material, position) => new LockedRow(material, position)).ToDictionary(entry => entry.Material.Id);
         locked = new LockedResources(transactionId, plan, entries);
         staged = false;
-        return new StockLockResult(ids.Select(id => entries[id].Snapshot()).ToArray());
+        return new StockLockResult(ids.Select(id => entries[id].Snapshot()).ToArray()) { Jobs = jobs };
     }
 
     public async Task<ReceiptStockLockResult> LockReceiptAsync(StockLockPlan plan, CancellationToken ct)
     {
+        if (plan.JobIds.Length != 0 || plan.MaterialIds.Length == 0)
+            return new ReceiptStockLockResult([], Unsupported);
         var result = await LockAsync(plan, ct);
         if (result.Failure is { } failure)
             return new ReceiptStockLockResult([], failure);
@@ -90,6 +93,8 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         {
             throw new InvalidOperationException("A posting requires one complete stock lock set in the active transaction.");
         }
+        if (resources.Plan.JobIds.Length != 0)
+            return new StockStageResult(Failure: Unsupported);
 
         var today = StockBusinessDate.At(transaction.RecordedAt);
         var issue = ValidateDraft(draft, today, out var kind);

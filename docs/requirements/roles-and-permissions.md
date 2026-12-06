@@ -37,6 +37,8 @@ Combine legitimate role grants and enforce resource scope and independent actors
 
 **Gate 1 catalogue.** Y means granted, — means absent. M = `MANAGEMENT_APPROVER`, F = `FACTORY_MANAGER`, S = `STAFF_VIEWER`, O = `OPERATIONAL_VIEWER`, A = `SYSTEM_ADMIN`. The contract test compares these exact keys, descriptions and grants to the seeded definitions. Handler and resource checks further restrict access. A key may be present while its endpoint remains planned.
 
+IMS-019 uses the existing standard `jobs.read` grant for draft list/detail/history. Draft mutations and recovery also require their corresponding create/update permission. The company Supervisor projection and activation remain gated.
+
 ### 4.1 Identity and administration
 
 | Permission key | Authorized action | M | F | S | O | A |

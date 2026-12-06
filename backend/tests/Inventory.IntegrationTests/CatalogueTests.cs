@@ -13,9 +13,9 @@ namespace Inventory.IntegrationTests;
 
 public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : IClassFixture<AuthenticationDatabaseFixture>
 {
-    private const string Materials = "/api/v1/materials";
+    internal const string Materials = "/api/v1/materials";
     private const string Categories = "/api/v1/categories";
-    private const string Units = "/api/v1/units";
+    internal const string Units = "/api/v1/units";
 
     [Fact]
     public async Task CreatesOnePendingPositionWithExactQuantitiesAndSupportsStablePagination()

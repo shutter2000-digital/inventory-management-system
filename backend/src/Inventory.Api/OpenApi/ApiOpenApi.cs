@@ -1,6 +1,7 @@
 using System.Text.Json.Nodes;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
+using Inventory.Api.Jobs;
 using Inventory.Api.Opening;
 using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
@@ -154,6 +155,10 @@ public static class ApiOpenApi
             && schema.Properties?.ContainsKey("status") == true)
         {
             schema.Properties["status"] = OpeningEndpoints.StatusSchema();
+        }
+        else if (type == typeof(JobSummaryDto) && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = JobEndpoints.StatusSchema();
         }
         else if (type == typeof(StockBalanceDto) && schema.Properties?.ContainsKey("lowStockStatus") == true)
         {

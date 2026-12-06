@@ -1,4 +1,5 @@
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Jobs;
 using Inventory.Domain.Opening;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Opening;
@@ -23,6 +24,10 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<Supplier> Suppliers => Set<Supplier>();
     internal DbSet<StockPosting> StockPostings => Set<StockPosting>();
     internal DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    internal DbSet<Job> Jobs => Set<Job>();
+    internal DbSet<JobRequirement> JobRequirements => Set<JobRequirement>();
+    internal DbSet<JobRequirementRevision> JobRequirementRevisions => Set<JobRequirementRevision>();
+    internal DbSet<JobRequirementRevisionLine> JobRequirementRevisionLines => Set<JobRequirementRevisionLine>();
     internal DbSet<OpeningBatch> OpeningBatches => Set<OpeningBatch>();
     internal DbSet<OpeningLine> OpeningLines => Set<OpeningLine>();
     internal DbSet<OpeningEstablishment> OpeningEstablishments => Set<OpeningEstablishment>();

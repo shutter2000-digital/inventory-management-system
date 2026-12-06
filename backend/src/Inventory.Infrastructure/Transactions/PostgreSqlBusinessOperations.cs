@@ -63,10 +63,9 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
                 // SaveAsync has disposed and rolled back the entire attempt before control returns here.
                 db.ChangeTracker.Clear();
                 if (databaseError.SqlState == PostgresErrorCodes.UniqueViolation &&
-                    DuplicateField(databaseError.ConstraintName) is { } field)
+                    DuplicateValue(databaseError.ConstraintName) is { } duplicate)
                 {
-                    return BusinessResult<T>.Reject(new BusinessFailure(409, "catalogue.duplicateCode",
-                        "A catalogue record already uses this normalized value.", field));
+                    return BusinessResult<T>.Reject(duplicate);
                 }
                 if (databaseError.SqlState is not (PostgresErrorCodes.DeadlockDetected or PostgresErrorCodes.SerializationFailure))
                 {
@@ -194,12 +193,20 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         return null;
     }
 
-    private static string? DuplicateField(string? constraint) => constraint switch
+    private static BusinessFailure? DuplicateValue(string? constraint)
     {
-        "ux_materials_code_key" or "ux_material_categories_code_key" or "ux_units_of_measure_code_key" => "code",
-        "ux_suppliers_reference_key" => "code",
-        "ux_material_categories_name_key" => "name",
-        "ux_units_of_measure_symbol_key" => "symbol",
-        _ => null
-    };
+        if (constraint == "ux_jobs_external_reference_key")
+            return new BusinessFailure(409, "job.duplicateReference", "A job already uses this normalized reference.", "jobCardReference");
+
+        var field = constraint switch
+        {
+            "ux_materials_code_key" or "ux_material_categories_code_key" or "ux_units_of_measure_code_key"
+                or "ux_suppliers_reference_key" => "code",
+            "ux_material_categories_name_key" => "name",
+            "ux_units_of_measure_symbol_key" => "symbol",
+            _ => null
+        };
+        return field is null ? null : new BusinessFailure(409, "catalogue.duplicateCode",
+            "A catalogue record already uses this normalized value.", field);
+    }
 }

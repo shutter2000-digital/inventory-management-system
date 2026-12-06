@@ -1,0 +1,76 @@
+using Inventory.Domain.Catalogue;
+
+namespace Inventory.Domain.Jobs;
+
+public sealed class JobRequirement
+{
+    private JobRequirement() { }
+
+    public JobRequirement(Guid id, Guid jobId, Guid materialId, Guid baseUnitId, short quantityPrecision)
+    {
+        Id = id;
+        JobId = jobId;
+        MaterialId = materialId;
+        BaseUnitId = baseUnitId;
+        QuantityPrecision = quantityPrecision;
+    }
+
+    public Guid Id { get; private set; }
+    public Guid JobId { get; private set; }
+    public Guid MaterialId { get; private set; }
+    public Guid BaseUnitId { get; private set; }
+    public short QuantityPrecision { get; private set; }
+
+    public static bool IsPositiveQuantity(decimal quantity) => quantity is > 0 and <= QuantityLimits.Maximum;
+
+    // Future approved revisions must satisfy the stock commitments read under the job lock.
+    public static bool CoversCommitments(decimal proposed, decimal effectiveNetIssued, decimal outstandingReservation) =>
+        effectiveNetIssued >= 0 && outstandingReservation >= 0 && proposed >= effectiveNetIssued &&
+        proposed - effectiveNetIssued >= outstandingReservation;
+}
+
+public sealed class JobRequirementRevision
+{
+    private JobRequirementRevision() { }
+
+    public JobRequirementRevision(Job job, Guid receiptId, string? reason, int lineCount)
+    {
+        JobId = job.Id;
+        Revision = job.CurrentRequirementRevision;
+        OperationReceiptId = receiptId;
+        CreatedBy = job.UpdatedBy;
+        CreatedAt = job.UpdatedAt;
+        Reason = reason;
+        LineCount = lineCount;
+    }
+
+    public Guid JobId { get; private set; }
+    public long Revision { get; private set; }
+    public Guid OperationReceiptId { get; private set; }
+    public Guid CreatedBy { get; private set; }
+    public DateTimeOffset CreatedAt { get; private set; }
+    public string? Reason { get; private set; }
+    public int LineCount { get; private set; }
+    public Guid? ApprovedBy { get; private set; }
+    public DateTimeOffset? ApprovedAt { get; private set; }
+}
+
+public sealed class JobRequirementRevisionLine
+{
+    private JobRequirementRevisionLine() { }
+
+    public JobRequirementRevisionLine(JobRequirementRevision snapshot, Guid requirementId, decimal quantity, long version)
+    {
+        JobId = snapshot.JobId;
+        Revision = snapshot.Revision;
+        RequirementId = requirementId;
+        RequiredQuantity = quantity;
+        RequirementVersion = version;
+    }
+
+    public Guid JobId { get; private set; }
+    public long Revision { get; private set; }
+    public Guid RequirementId { get; private set; }
+    public decimal RequiredQuantity { get; private set; }
+    public long RequirementVersion { get; private set; }
+}

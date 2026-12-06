@@ -41,6 +41,12 @@ export type ChangePasswordRequest = {
     newPassword: string;
 };
 
+export type CreateJobRequest = {
+    jobCardReference: string;
+    requirements: Array<JobLineRequest>;
+    title: string;
+};
+
 export type CsrfResponse = {
     requestToken: string;
 };
@@ -52,6 +58,61 @@ export type DecimalString = string;
 
 export type HealthResponse = {
     status: string;
+};
+
+export type JobDetailDto = {
+    job: JobSummaryDto;
+    requirementRevision: JobRequirementRevisionDto;
+};
+
+export type JobLineRequest = {
+    materialId: string;
+    requiredQuantity: DecimalString;
+};
+
+export type JobMaterialDto = {
+    active: boolean;
+    baseUnitId: string;
+    code: string;
+    materialId: string;
+    name: string;
+    openingEstablished: boolean;
+    quantityPrecision: number;
+    unitSymbol: string;
+};
+
+export type JobRequirementDto = {
+    id: string;
+    material: JobMaterialDto;
+    requiredQuantity: DecimalString;
+    version: RevisionString;
+};
+
+export type JobRequirementRevisionDto = {
+    approvedAt: null | string;
+    approvedBy: null | string;
+    createdAt: string;
+    createdBy: string;
+    jobId: string;
+    lines: Array<JobRequirementDto>;
+    reason: null | string;
+    revision: RevisionString;
+};
+
+export type JobSummaryDto = {
+    createdAt: string;
+    createdBy: string;
+    currentApprovedRevision: null | RevisionString;
+    currentRequirementRevision: RevisionString;
+    id: string;
+    jobCardReference: string;
+    originalApprovedRevision: null | RevisionString;
+    requirementCount: number;
+    status: 'draft' | 'active' | 'completed' | 'cancelled';
+    title: string;
+    updatedAt: string;
+    updatedBy: string;
+    version: RevisionString;
 };
 
 export type LoginRequest = {
@@ -262,6 +323,13 @@ export type OperationalMaterialLookup = {
     unit: string;
 };
 
+export type PageResponseOfJobSummaryDto = {
+    items: Array<JobSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfMaterialCategoryDto = {
     items: Array<MaterialCategoryDto>;
     page: number;
@@ -347,6 +415,13 @@ export type SessionDto = {
     roles: Array<'MANAGEMENT_APPROVER' | 'FACTORY_MANAGER' | 'STAFF_VIEWER' | 'OPERATIONAL_VIEWER' | 'SYSTEM_ADMIN'>;
     userId: string;
     username: string;
+};
+
+export type SetJobRequirementRequest = {
+    expectedJobVersion: RevisionString;
+    expectedRequirementVersion: null | RevisionString;
+    reason: string;
+    requiredQuantity: DecimalString;
 };
 
 export type StockAvailabilityDto = {
@@ -1005,6 +1080,300 @@ export type ArchiveMaterialCategoryResponses = {
 };
 
 export type ArchiveMaterialCategoryResponse = ArchiveMaterialCategoryResponses[keyof ArchiveMaterialCategoryResponses];
+
+export type ListJobsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive search of external reference and title.
+         */
+        search?: string;
+        /**
+         * Filter by lifecycle state.
+         */
+        status?: 'draft' | 'active' | 'completed' | 'cancelled';
+        /**
+         * Defaults to updatedAt.
+         */
+        sort?: 'updatedAt' | 'jobCardReference';
+        /**
+         * Defaults to descending for updatedAt and ascending for jobCardReference. UUID breaks ties.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/jobs';
+};
+
+export type ListJobsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListJobsError = ListJobsErrors[keyof ListJobsErrors];
+
+export type ListJobsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfJobSummaryDto;
+};
+
+export type ListJobsResponse = ListJobsResponses[keyof ListJobsResponses];
+
+export type CreateJobDraftData = {
+    body: CreateJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/jobs';
+};
+
+export type CreateJobDraftErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobDraftError = CreateJobDraftErrors[keyof CreateJobDraftErrors];
+
+export type CreateJobDraftResponses = {
+    /**
+     * Created
+     */
+    201: JobDetailDto;
+};
+
+export type CreateJobDraftResponse = CreateJobDraftResponses[keyof CreateJobDraftResponses];
+
+export type GetJobData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}';
+};
+
+export type GetJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobError = GetJobErrors[keyof GetJobErrors];
+
+export type GetJobResponses = {
+    /**
+     * OK
+     */
+    200: JobDetailDto;
+};
+
+export type GetJobResponse = GetJobResponses[keyof GetJobResponses];
+
+export type GetJobRequirementRevisionData = {
+    body?: never;
+    path: {
+        id: string;
+        revision: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-revisions/{revision}';
+};
+
+export type GetJobRequirementRevisionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobRequirementRevisionError = GetJobRequirementRevisionErrors[keyof GetJobRequirementRevisionErrors];
+
+export type GetJobRequirementRevisionResponses = {
+    /**
+     * OK
+     */
+    200: JobRequirementRevisionDto;
+};
+
+export type GetJobRequirementRevisionResponse = GetJobRequirementRevisionResponses[keyof GetJobRequirementRevisionResponses];
+
+export type SetDraftJobRequirementData = {
+    body: SetJobRequirementRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        materialId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirements/{materialId}';
+};
+
+export type SetDraftJobRequirementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type SetDraftJobRequirementError = SetDraftJobRequirementErrors[keyof SetDraftJobRequirementErrors];
+
+export type SetDraftJobRequirementResponses = {
+    /**
+     * OK
+     */
+    200: JobDetailDto;
+};
+
+export type SetDraftJobRequirementResponse = SetDraftJobRequirementResponses[keyof SetDraftJobRequirementResponses];
 
 export type ListMaterialsData = {
     body?: never;

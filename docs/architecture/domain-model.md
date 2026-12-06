@@ -192,7 +192,9 @@ Trace: FR-STK-01–08, BR-01–08/11/15, UC-01–04/13.
 
 ### 8.1 Job root and requirement children
 
-Job has stable JobId, unique existing external JobCardReference, short Title, status, revision and attributable sign-off/closure metadata. Draft represents an externally confirmed job. JobMaterialRequirement has a stable job/material identity and exact approved base-unit quantity in each applicable requirement revision. Persist the first approved BOM, subsequent attributable revision snapshots and separate bound replacements/overruns. Sign-off references the complete reviewed revision, including the Factory Manager actor/time. Requirement identity is stable for historical movements and reservation links.
+IMS-019 persists the internal JobId, unique existing external JobCardReference, short title, lifecycle status and optimistic job revision. Draft represents an externally confirmed job. The stable job/material requirement identity retains the base unit and precision. Create revision 1 and append a complete immutable snapshot on each draft edit. The line version is the snapshot number where the line last changed. Copy unchanged lines with their prior versions. A null expected line version explicitly adds a missing material. Removal and identity rename have no draft command.
+
+Draft accepts active materials whose opening is still pending. Archive may leave an inactive material in an existing draft where stock and approval rules permit it. Historical line identity and quantity remain readable. Routine edits target an active material. The current job pointer moves forward under lock, while both approved pointers remain null at this stage. See [ADR-019](../adr/019-job-draft-revisions.md) for first-approved and later BOM constraints.
 
 ```mermaid
 stateDiagram-v2
