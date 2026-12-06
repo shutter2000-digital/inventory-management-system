@@ -7,9 +7,11 @@ import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
   canPostReceipt, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, hasPermission, hasStandardMaterialScope,
-  jobAccess, meetsRequirement, openingAccess, permissions as p, receiptAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
+  jobAccess, meetsRequirement, openingAccess, permissions as p, receiptAccess, stockBalanceAccess, stockHistoryAccess, userAccess,
+  type PermissionRequirement,
 } from "@/lib/auth/permissions"
 import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
+import { usersPath } from "./user-paths"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
 type Group = typeof groups[number]
@@ -43,7 +45,7 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: openingAccess, availability: "implemented" },
   { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, availability: "planned" },
   { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "planned" },
-  { id: "users", label: "Users and roles", icon: Users, route: "/app/admin/users", group: "Administration", access: { all: [p.usersRead] }, availability: "planned" },
+  { id: "users", label: "Users and roles", icon: Users, route: usersPath, group: "Administration", access: userAccess.read, availability: "implemented" },
   { id: "security-audit", label: "Security audit", icon: LockKeyhole, route: "/app/audit/security", group: "Administration", access: { all: [p.securityAuditRead] }, availability: "planned" },
   ...(import.meta.env.DEV ? [
     { id: "status", label: "System status", icon: Activity, route: "/app/system-status", group: "Development", access: "staff", availability: "development" },
@@ -65,7 +67,7 @@ export function visibleNavigation(account: SessionDto) {
 }
 
 export function isDeniedDestination(account: SessionDto, path: string) {
-  const allowed = jobDetailAccess(account, path) ?? inventoryDetailAccess(account, path)
+  const allowed = detailAccess(account, path)
   if (allowed !== undefined) return !allowed
   const entry = navigation.find((item) => matchPath({ path: item.route, end: item.route === "/app" }, path))
   return !!entry && !canVisit(account, entry)
@@ -76,7 +78,7 @@ export function safeDestination(value: unknown, account: SessionDto) {
   const entry = navigation.find((item) => item.route === value && item.availability !== "planned")
   if (entry && canVisit(account, entry)) return entry.route
   if (typeof value !== "string") return "/app"
-  const allowed = jobDetailAccess(account, value) ?? inventoryDetailAccess(account, value)
+  const allowed = detailAccess(account, value)
   if (allowed !== undefined) return allowed ? value : "/app"
   const newOrRecord = "(?:new|[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}(?:/edit)?)"
   const catalogue = new RegExp(`^/app/(materials|suppliers|catalogue)/(?:categories/|units/)?${newOrRecord}$`, "i").exec(value)
@@ -96,6 +98,15 @@ const openingDetail = new RegExp(`^/app/opening-stock/${recordId}$`)
 const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
 const jobRecord = new RegExp(`^${jobsPath}/${recordId}(?:/(.*))?$`)
 const jobRequirement = new RegExp(`^requirements/(?:new|${recordId})$`)
+const userDetail = new RegExp(`^${usersPath}/${recordId}$`)
+
+function detailAccess(account: SessionDto, path: string) {
+  return jobDetailAccess(account, path) ?? inventoryDetailAccess(account, path) ?? userDetailAccess(account, path)
+}
+
+function userDetailAccess(account: SessionDto, path: string) {
+  if (userDetail.test(path)) return meetsRequirement(account, userAccess.read)
+}
 
 function jobDetailAccess(account: SessionDto, path: string) {
   if (path === newJobPath) return meetsRequirement(account, jobAccess.create)

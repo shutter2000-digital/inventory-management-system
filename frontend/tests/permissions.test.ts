@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest"
 import { hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
-import { canVisit, navigation, safeDestination, visibleNavigation } from "@/lib/navigation/registry"
+import { canVisit, isDeniedDestination, navigation, safeDestination, visibleNavigation } from "@/lib/navigation/registry"
 import { administrator, operationalViewer } from "./fixtures/staff"
 
 function entry(id: string) {
@@ -48,9 +48,16 @@ describe("permission-aware presentation", () => {
   it("allows only available internal destinations and prioritizes mandatory password change", () => {
     expect(safeDestination("/app/account", administrator)).toBe("/app/account")
     for (const value of ["https://example.invalid/app", "//example.invalid", "/app/../login", "/app/account?next=//example.invalid",
-      "/app/admin/users", "/app/change-password", "/signup", undefined]) {
+      "/app/admin/users/not-a-uuid", "/app/change-password", "/signup", undefined]) {
       expect(safeDestination(value, administrator)).toBe("/app")
     }
+    const account = "/app/admin/users/33000000-0000-4000-8000-000000000002"
+    expect(safeDestination("/app/admin/users", administrator)).toBe("/app/admin/users")
+    expect(safeDestination(account, administrator)).toBe(account)
+    expect(safeDestination("/app/admin/users", operationalViewer)).toBe("/app")
+    expect(safeDestination(account, operationalViewer)).toBe("/app")
+    expect(isDeniedDestination(operationalViewer, account)).toBe(true)
+    expect(isDeniedDestination(administrator, account)).toBe(false)
     expect(safeDestination("/app/account", { ...administrator, mustChangePassword: true })).toBe("/app/change-password")
   })
 })

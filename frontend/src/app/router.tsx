@@ -3,7 +3,7 @@ import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
   canPostReceipt, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, jobAccess, openingAccess, permissions as p,
-  receiptAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
+  receiptAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails, userAccess,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -107,6 +107,11 @@ export const routes: RouteObject[] = [
                 { path: "new", handle: "New opening batch", lazy: openingEditor },
                 { path: ":batchId/edit", handle: "Edit opening draft", lazy: openingEditor },
               ] },
+            ] },
+            { path: "admin/users", element: <PermissionRoute requirement={userAccess.read} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/users/users-page")).UsersPage }) },
+              { path: ":id", handle: "Account details",
+                lazy: async () => ({ Component: (await import("@/features/users/user-detail")).UserDetailPage }) },
             ] },
             ...(import.meta.env.DEV ? [
               { path: "system-status", lazy: async () => ({ Component: (await import("./system-status-page")).SystemStatusPage }) },
