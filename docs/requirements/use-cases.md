@@ -10,7 +10,7 @@
 
 This specification elaborates the seven use cases in SRS section 7 without renumbering them, and adds supporting use cases UC-08–UC-14 to cover the remaining MVP requirements. It defines observable actor interactions, expected outcomes and exception handling, not screen layouts, API endpoints or database tables. It is intended to guide design, development and user acceptance testing (UAT). The SRS controls scope; the business rules control inventory invariants; the roles document controls permission grants. A workflow cannot bypass any of those controls.
 
-The [decision register](company-validation.md) records company requirements and remaining workflow choices. Gate 1 includes the catalogue, verified manual opening, receipts and scoped stock reads. Job, reservation, reconciliation, reporting and audit read workflows remain planned.
+The [decision register](company-validation.md) records company requirements and remaining workflow choices. Gate 1 includes the catalogue, verified manual opening, receipts and scoped stock reads. Backend draft jobs (IMS-019), reservations (IMS-020), confirmed runtime activation (Q-04/Q-05, [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md)) and source-aware stock issues (IMS-021, [ADR-021](../adr/021-source-aware-stock-issues.md)) are implemented; returns (IMS-022), job completion/cancellation (IMS-023), job/issue UI (IMS-024/025), reconciliation, reporting and audit read workflows remain planned.
 
 **Actors.** MA = Management Approver, FM = Factory Manager, SK = Storekeeper or designated Assistant Manager, SUP = Production/Site Supervisor, SA = System Administrator. SK and SUP require the company-target [role scopes](roles-and-permissions.md#3-company-responsibilities). Gate 1 Staff Viewer and Operational Viewer are engineering bundles. Independent approval applies with combined roles.
 
@@ -66,7 +66,7 @@ Review lines and submit using one operation ID. Recheck inputs and authorization
 
 ### UC-02 — Allocate material
 
-FM reviews the confirmed job, signed-off requirement version and available stock. Reserve immediately with UC-10. The proposed path previews partial quantities and commits sign-off, activation and reservation together. Under the chosen Q-05 workflow check live availability and requirement capacity under lock, show shortages and require refresh if the allocation plan is stale.
+FM reviews the confirmed job, requirement version and proposed automatic maximum allocation plan (`min(required, available)`, `Q05-D2`). Reserve immediately with UC-10 via atomic activation (`Q05-D1`), which validates live availability and strict `stock_positions.version` under lock, rejects deliberate under-allocation or stale previews (`409 job.staleAllocationPlan`), shows shortages and commits without a separate awaiting-allocation state. Newly received stock stays generally available until explicitly allocated (`Q05-D4`).
 
 Authorized later reserve/release requires an active job, explicit quantity, affected job/material, reason for release/reallocation and durable events. Only R and A change. Example path H/R/A 10/0/10 → 10/3/7 after allocation of 3 → 10/2/8 after release of 1. Covers BR-T02/04/05/19 and AT-01/03.
 
@@ -122,11 +122,11 @@ FM/MA maintain the approved Q-01 catalogue profile and Q-08 supplier fields. Sto
 
 ### UC-10 — Create, activate and maintain job
 
-After external measurement, quote, acceptance and advance, create draft using unique external job reference and short title. Estimator or FM prepares exact requirements. FM signs off and preserves the first approved BOM. Activate through the reviewed immediate reservation workflow, with IMS-020 integrated first. Later attributable revisions preserve commitments. Excess issue, replacement or reduction below commitments needs reviewed bounded authorization. Covers FR-JOB-01–05 and BR-T19.
+After external measurement, quote, acceptance and advance, create draft using unique external job reference and short title. Estimator, FM or authorized delegated staff prepares exact requirements (`Q04-D1`). FM signs off digitally (may approve a self-prepared draft per `Q04-D2`; optional external signed reference per `Q04-D3`) to freeze the first approved BOM and activate atomically with maximum eligible initial allocation (`Q05-D1`–`D3`). Later attributable revisions preserve commitments. Excess issue, replacement or reduction below commitments needs reviewed bounded authorization. Covers FR-JOB-01–05 and BR-T19.
 
 ### UC-11 — Complete or cancel job
 
-An authorized actor verifies installation and handover for completion or records a cancellation reason. Reconcile issues, waste, returns and open exceptions before transition. Atomically release unused reservations and preserve prior issues. Explicitly record any return or waste under UC-04. Terminal jobs deny new issue or allocation. Unsupported exceptions stay disabled. Covers FR-JOB-06, AT-07 and BR-T15.
+FM authorizes ordinary completion digitally after installation and customer handover based on supervisor confirmation (Director approval and external signed handover document are not mandatory, `Q04-D4`; implemented in IMS-023), or an authorized actor records a cancellation reason. Reconcile issues, waste, returns and open exceptions before transition. Atomically release unused reservations (`Q05-D6`) and preserve prior issues. Explicitly record any return or waste under UC-04. Terminal jobs deny new issue or allocation. Unsupported exceptions stay disabled. Covers FR-JOB-06, AT-07 and BR-T15.
 
 ### UC-12 — Prepare and approve opening stock
 
@@ -144,7 +144,7 @@ MA and FM see the eight FR-RPT-02 report areas, starting with current stock and 
 
 ### 6.1 Job fulfillment and material readiness
 
-The proposed same-transaction interaction remains subject to Q-05 review.
+The confirmed atomic activation interaction (`Q05-D1`–`D5`) commits BOM sign-off, activation and maximum eligible initial allocation together.
 
 ```mermaid
 flowchart TD

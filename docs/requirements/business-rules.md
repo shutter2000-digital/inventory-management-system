@@ -72,15 +72,15 @@ stateDiagram-v2
 ### 5.1 Job requirements
 
 - A confirmed external job enters IMS with its unique external reference, short title/reference and internal identity. Measurement, quotation, acceptance and required advance remain external preconditions. Draft preparation has no stock effect.
-- Record exact base-unit material requirements prepared by the Technical Estimator or Factory Manager. Factory Manager sign-off fixes the first approved BOM. Preserve approved revisions and attribution, with authorized replacements or overruns recorded separately.
-- Routine reservations and issues require an active job. A reviewed activation command can enter Active and allocate atomically. Preserve net issued and reservations when reducing requirements, or require the exact approved exception. An excess issue needs separate bounded authority.
-- Reserve immediately when the confirmed job and approved requirements are ready. Allocate partially and show remaining shortages. Factory Manager sets priority and explicitly releases or reallocates. Q-05 compares a proposed atomic sign-off/activation with an explicit immediate step requiring a durable awaiting-allocation state and guarded finalization. Additional stock is allocated through authorized actions.
-- When issuing a mixed reserved/unreserved quantity, post explicit lines atomically. Never spend another job's allocation. A usable return restores general availability, not a new reservation; re-reserve explicitly if the active job still needs it.
+- Record exact base-unit material requirements prepared by the Technical Estimator, Factory Manager or authorized delegated staff. Factory Manager authenticated digital sign-off fixes the first approved BOM (`Q04-D1`–`D3`); self-prepared BOM approval is permitted for ordinary operational activation (`Q04-D2`, distinct from independent opening/adjustment/write-off approvals), and an external signed reference is optional (`null` when omitted). Preserve approved revisions and attribution, with authorized replacements or overruns recorded separately.
+- Routine reservations and issues require an active job. `ActivateJob` transitions Draft → Active, freezes the approved BOM revision and creates maximum eligible initial allocations atomically (`Q05-D1`–`D3`: `expectedAllocation = min(required, available)`, rejecting deliberate under-allocation while eligible stock remains available, and omitting reservations for verified zero allocations). Preserve net issued and reservations when reducing requirements, or require the exact approved exception. An excess issue needs separate bounded authority.
+- Reserve immediately on activation (`Q05-D1`). Newly received stock enters general availability until explicitly allocated (`Q05-D4`), and activation never touches another job's existing reservations (`Q05-D5`). Factory Manager sets priority through activation order and explicit release or atomic reallocation.
+- When issuing a mixed reserved/unreserved quantity, post explicit lines (`reserved`, `unreservedJob`) atomically in `POST /api/v1/stock/issues`; unreserved job demand is bounded by `max(0, approvedQuantity - effectiveNetIssued - outstandingReserved)`. Never spend another job's allocation. Authorized internal consumption uses `unreservedNonJob` with a meaningful descriptive purpose (requiring at least one letter or digit) and no fabricated job. A usable return restores general availability, not a new reservation; re-reserve explicitly if the active job still needs it.
 - Show requirements, net issues, reservations, unallocated quantities and waste separately per material. Covered by reservation is a material status. Assess installation, handover and replacement needs separately.
 
 ### 5.2 Closing and cancellation
 
-Completion follows installation and customer handover with usage reconciled. Cancellation requires a reason. Atomically release outstanding reservations and retain history for both. Issued stock remains issued until an authorized usable return, waste disposition or correction. A historical return or correction preserves the terminal job state.
+Completion follows installation and customer handover, authorized digitally by the Factory Manager after supervisor confirmation (Director approval and an external signed handover document are not mandatory for ordinary completion, `Q04-D4`; implemented in IMS-023). Cancellation requires a reason. Atomically release outstanding reservations on completion or cancellation (`Q05-D6`) and retain history for both. Issued stock remains issued until an authorized usable return, waste disposition or correction. A historical return or correction preserves the terminal job state.
 
 ## 6. Returns, waste and corrections (BR-05, BR-06, BR-08)
 
@@ -149,8 +149,8 @@ All examples are synthetic and assume active materials/jobs and authorized actor
 |---|---|
 | D-01 | Confirmed single usable-stock location (Q-02). |
 | D-02 | Confirmed configured units, manual conversion and company operating precision (Q-01). |
-| D-03 | Minimal job reference, approved BOM and handover closure confirmed. Lifecycle interaction remains under review (Q-04/05). |
-| D-04 | Immediate partial reservation confirmed. Atomic activation is the proposed interaction (Q-05). |
+| D-03 | Minimal job reference, approved BOM, self-prepared FM approval, digital sign-off (optional external ref) and FM completion authority confirmed (`Q04-D1`–`D4`). |
+| D-04 | Atomic activation with automatic maximum initial allocation (`min(required, available)`), partial/zero support, explicit later allocation, reservation protection and closure auto-release confirmed (`Q05-D1`–`D6`). |
 | D-05 | Verified returns, fit-checked aggregate remnants and source-linked waste confirmed. Approval and replacement details under review (Q-06). |
 | D-06 | Distinct Director approval for opening and count adjustment confirmed. Exceptional authority under review (Q-03/06). |
 | D-07 | Verified manual opening confirmed. Late effective-date policy is separate (Q-07/12). |
