@@ -2778,6 +2778,35 @@
         ],
         "type": "object"
       },
+      "PageResponseOfUserDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/UserDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
       "PasswordChangeResponse": {
         "properties": {
           "requiresSignIn": {
@@ -3154,6 +3183,28 @@
         "description": "Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.",
         "pattern": "^(0|[1-9][0-9]{0,18})$",
         "type": "string"
+      },
+      "RoleDto": {
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "permissions": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "code",
+          "displayName",
+          "permissions"
+        ],
+        "type": "object"
       },
       "SessionDto": {
         "properties": {
@@ -4449,6 +4500,55 @@
           "symbol",
           "precision",
           "expectedVersion"
+        ],
+        "type": "object"
+      },
+      "UserDto": {
+        "properties": {
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "mustChangePassword": {
+            "type": "boolean"
+          },
+          "roleCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/RevisionString"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "displayName",
+          "isActive",
+          "roleCodes",
+          "mustChangePassword",
+          "version",
+          "createdAt",
+          "updatedAt"
         ],
         "type": "object"
       }
@@ -9888,6 +9988,88 @@
         }
       }
     },
+    "/api/v1/roles": {
+      "get": {
+        "operationId": "ListStaffRoles",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/RoleDto"
+                  },
+                  "type": "array"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Staff administration"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "users.read",
+                "users.roles.assign"
+              ],
+              "mode": "any"
+            }
+          ]
+        }
+      }
+    },
     "/api/v1/stock/balances": {
       "get": {
         "operationId": "ListStockBalances",
@@ -13027,6 +13209,248 @@
         }
       }
     },
+    "/api/v1/users": {
+      "get": {
+        "operationId": "ListStaffAccounts",
+        "parameters": [
+          {
+            "description": "Positive page number; maximum offset 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of accounts per page.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Trimmed literal case-insensitive username or display name search.",
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to username; ties use ascending account UUID.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "username",
+                "displayName"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to ascending.",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter active or inactive accounts; omitted includes both.",
+            "in": "query",
+            "name": "active",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfUserDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Staff administration"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "users.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/users/{id}": {
+      "get": {
+        "operationId": "GetStaffAccount",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UserDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Staff administration"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "users.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
     "/health/live": {
       "get": {
         "operationId": "GetLiveness",
@@ -13070,6 +13494,12 @@
       "name": "Staff authentication"
     },
     {
+      "name": "Staff administration"
+    },
+    {
+      "name": "Operations"
+    },
+    {
       "name": "Materials"
     },
     {
@@ -13080,9 +13510,6 @@
     },
     {
       "name": "Suppliers"
-    },
-    {
-      "name": "Operations"
     },
     {
       "name": "Opening stock"

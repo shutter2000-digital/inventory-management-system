@@ -653,6 +653,12 @@ export const zReserveJobStockRequest = z.object({
     reason: z.string().min(0).max(1000).nullish()
 });
 
+export const zRoleDto = z.object({
+    code: z.string(),
+    displayName: z.string(),
+    permissions: z.array(z.string())
+});
+
 export const zSessionDto = z.object({
     displayName: z.string(),
     mustChangePassword: z.boolean(),
@@ -1075,6 +1081,25 @@ export const zUnitUpdateRequest = z.object({
     name: z.string().min(1).max(200),
     precision: z.int().gte(0).lte(6),
     symbol: z.string().min(1).max(32)
+});
+
+export const zUserDto = z.object({
+    createdAt: z.iso.datetime({ offset: true }),
+    displayName: z.string(),
+    id: z.uuid(),
+    isActive: z.boolean(),
+    mustChangePassword: z.boolean(),
+    roleCodes: z.array(z.string()),
+    updatedAt: z.iso.datetime({ offset: true }),
+    username: z.string(),
+    version: zRevisionString
+});
+
+export const zPageResponseOfUserDto = z.object({
+    items: z.array(zUserDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
 export const zChangeStaffPasswordBody = zChangePasswordRequest;
@@ -1570,6 +1595,11 @@ export const zGetOperationStatusPath = z.object({
  */
 export const zGetOperationStatusResponse = zOperationStatusResponse;
 
+/**
+ * OK
+ */
+export const zListStaffRolesResponse = z.array(zRoleDto);
+
 export const zListStockBalancesQuery = z.object({
     page: z.int().gte(1).lte(100001).optional().default(1),
     pageSize: z.int().gte(1).lte(100).optional().default(25),
@@ -1851,6 +1881,29 @@ export const zArchiveUnitOfMeasurePath = z.object({
  * OK
  */
 export const zArchiveUnitOfMeasureResponse = zUnitOfMeasureDto;
+
+export const zListStaffAccountsQuery = z.object({
+    page: z.int().gte(1).lte(100001).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(25),
+    search: z.string().max(128).optional(),
+    sort: z.enum(['username', 'displayName']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    active: z.boolean().optional()
+});
+
+/**
+ * OK
+ */
+export const zListStaffAccountsResponse = zPageResponseOfUserDto;
+
+export const zGetStaffAccountPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetStaffAccountResponse = zUserDto;
 
 /**
  * OK

@@ -1,3 +1,4 @@
+using Inventory.Application.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.DependencyInjection;
@@ -27,6 +28,7 @@ public static class InventoryIdentity
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<StaffPasswordTiming>();
         services.AddScoped<StaffAuthentication>();
+        services.AddScoped<IStaffAccountReader, StaffAccountReader>();
         services.AddScoped<AdminBootstrap>();
         services.AddSingleton<AccountSignInEligibility>();
         return services;

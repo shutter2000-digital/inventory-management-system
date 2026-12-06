@@ -141,6 +141,23 @@ Catalogue writes use `IBusinessOperations` to start the READ COMMITTED transacti
 
 See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for concurrency and operating decisions and the [canonical permission matrix](../docs/requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) for the proposed grants.
 
+## Read staff administration metadata (IMS-032 first slice)
+
+`GET /api/v1/users` and `GET /api/v1/users/{id}` require `users.read` at the endpoint and handler. `GET /api/v1/roles` requires `users.read` or `users.roles.assign`. They reuse current session validation, the existing Identity tables and persisted Gate 1 role bundles. User queries project only administrative fields; no credential, contact or recovery data is returned. The API design documents paging, literal search, ordering, filters, errors and the string authorization version.
+
+This is a partial delivery of [IMS-032 #32](https://github.com/shutter2000-digital/inventory-management-system/issues/32). No account mutations, recovery mechanism, new roles, audit retrieval, UI, migration or dependency is included. Grant evidence, recovery delivery, administrative replay and write revision contracts remain gated follow-up work. Do not use the read-only role catalogue as approval to provision the company Storekeeper/Supervisor roles.
+
+Verify with synthetic data on disposable PostgreSQL (Docker in Linux container mode); the fixture never uses `.env` or a live Neon database:
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet build backend/Inventory.slnx -c Release --no-restore
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build --filter 'FullyQualifiedName~StaffAccountReadsTests|FullyQualifiedName~StaffAccountAnonymousTests|FullyQualifiedName~AuthenticationTests|FullyQualifiedName~AuthorizationPolicyTests|FullyQualifiedName~AccountSecurityTests|FullyQualifiedName~OpenApiContractTests'
+node frontend/scripts/generate-api.mjs --check --no-build
+```
+
+The account-read suite covers safe fields, inactive-account visibility, literal wildcard search, deterministic pagination, exact version strings, current grant changes, mandatory password change, all non-admin bundles, either role-catalogue permission, malformed requests and missing accounts. IMS-032 remains incomplete until its remaining acceptance criteria and human review are satisfied.
+
 ## Verify the catalogue with synthetic data
 
 Run the catalogue integration tests from the repository root with Docker in Linux container mode. The fixture creates disposable PostgreSQL, synthetic staff, categories, units and materials for each scenario. It exercises the HTTP API with the runtime role and checks persisted effects using the disposable migrator.

@@ -628,6 +628,13 @@ export type PageResponseOfUnitOfMeasureDto = {
     totalCount: number;
 };
 
+export type PageResponseOfUserDto = {
+    items: Array<UserDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PasswordChangeResponse = {
     requiresSignIn: boolean;
 };
@@ -721,6 +728,12 @@ export type ReserveJobStockRequest = {
  * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
  */
 export type RevisionString = string;
+
+export type RoleDto = {
+    code: string;
+    displayName: string;
+    permissions: Array<string>;
+};
 
 export type SessionDto = {
     displayName: string;
@@ -983,6 +996,18 @@ export type UnitUpdateRequest = {
     name: string;
     precision: number;
     symbol: string;
+};
+
+export type UserDto = {
+    createdAt: string;
+    displayName: string;
+    id: string;
+    isActive: boolean;
+    mustChangePassword: boolean;
+    roleCodes: Array<string>;
+    updatedAt: string;
+    username: string;
+    version: RevisionString;
 };
 
 export type ChangeStaffPasswordData = {
@@ -3152,6 +3177,43 @@ export type GetOperationStatusResponses = {
 
 export type GetOperationStatusResponse = GetOperationStatusResponses[keyof GetOperationStatusResponses];
 
+export type ListStaffRolesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/roles';
+};
+
+export type ListStaffRolesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStaffRolesError = ListStaffRolesErrors[keyof ListStaffRolesErrors];
+
+export type ListStaffRolesResponses = {
+    /**
+     * OK
+     */
+    200: Array<RoleDto>;
+};
+
+export type ListStaffRolesResponse = ListStaffRolesResponses[keyof ListStaffRolesResponses];
+
 export type ListStockBalancesData = {
     body?: never;
     path?: never;
@@ -4399,6 +4461,111 @@ export type ArchiveUnitOfMeasureResponses = {
 };
 
 export type ArchiveUnitOfMeasureResponse = ArchiveUnitOfMeasureResponses[keyof ArchiveUnitOfMeasureResponses];
+
+export type ListStaffAccountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number; maximum offset 100,000.
+         */
+        page?: number;
+        /**
+         * Number of accounts per page.
+         */
+        pageSize?: number;
+        /**
+         * Trimmed literal case-insensitive username or display name search.
+         */
+        search?: string;
+        /**
+         * Defaults to username; ties use ascending account UUID.
+         */
+        sort?: 'username' | 'displayName';
+        /**
+         * Defaults to ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Filter active or inactive accounts; omitted includes both.
+         */
+        active?: boolean;
+    };
+    url: '/api/v1/users';
+};
+
+export type ListStaffAccountsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStaffAccountsError = ListStaffAccountsErrors[keyof ListStaffAccountsErrors];
+
+export type ListStaffAccountsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfUserDto;
+};
+
+export type ListStaffAccountsResponse = ListStaffAccountsResponses[keyof ListStaffAccountsResponses];
+
+export type GetStaffAccountData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type GetStaffAccountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetStaffAccountError = GetStaffAccountErrors[keyof GetStaffAccountErrors];
+
+export type GetStaffAccountResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type GetStaffAccountResponse = GetStaffAccountResponses[keyof GetStaffAccountResponses];
 
 export type GetLivenessData = {
     body?: never;
