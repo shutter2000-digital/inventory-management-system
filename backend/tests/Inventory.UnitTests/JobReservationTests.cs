@@ -32,7 +32,7 @@ public sealed class JobReservationTests
         var reservation = new Reservation(Guid.NewGuid(), req, job, material, 3.50m, 2, actor, Now);
         Assert.Equal(3.50m, reservation.AllocatedQuantity);
         Assert.Equal(3.50m, reservation.RemainingQuantity);
-        Assert.Equal(0m, reservation.ReleasedQuantity);
+        Assert.Equal(0m, reservation.SettledQuantity);
         Assert.Equal(0, reservation.Version);
         Assert.True(reservation.IsOutstanding);
 
@@ -44,14 +44,14 @@ public sealed class JobReservationTests
 
         reservation.Release(1.25m, 2);
         Assert.Equal(2.25m, reservation.RemainingQuantity);
-        Assert.Equal(1.25m, reservation.ReleasedQuantity);
+        Assert.Equal(1.25m, reservation.SettledQuantity);
         Assert.Equal(1, reservation.Version);
         Assert.True(reservation.IsOutstanding);
 
         Assert.Throws<InvalidOperationException>(() => reservation.Release(2.26m, 2));
         reservation.Release(2.25m, 2);
         Assert.Equal(0m, reservation.RemainingQuantity);
-        Assert.Equal(3.50m, reservation.ReleasedQuantity);
+        Assert.Equal(3.50m, reservation.SettledQuantity);
         Assert.Equal(2, reservation.Version);
         Assert.False(reservation.IsOutstanding);
         Assert.False(reservation.CanRelease(0.01m, 2));
@@ -131,16 +131,16 @@ public sealed class JobReservationTests
     }
 
     [Fact]
-    public void UnsupportedConsumptionAndCompensationEventKindsFailClosed()
+    public void UnsupportedCompensationEventKindsFailClosed()
     {
         Assert.True(ReservationEventKinds.IsSupported(ReservationEventKind.Allocated));
         Assert.True(ReservationEventKinds.IsSupported(ReservationEventKind.Released));
+        Assert.True(ReservationEventKinds.IsSupported(ReservationEventKind.Consumed));
         var actor = Guid.NewGuid();
         var reservation = new Reservation(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), 5m, 0, actor, Now);
 
         foreach (var unsupported in new[]
         {
-            ReservationEventKind.Consumed,
             ReservationEventKind.CompensatingRestore,
             ReservationEventKind.CompensatingRelease
         })
@@ -223,9 +223,9 @@ public sealed class JobReservationTests
         Assert.Equal(AccessDecision.Forbidden, JobReservationCommands.ReallocateAction.Check(
             ActorWith(PermissionKeys.JobsRelease, PermissionKeys.JobsReserve)));
 
-        Assert.Equal(AccessDecision.Allowed, JobActivationCandidate.Action.Check(
+        Assert.Equal(AccessDecision.Allowed, JobActivationCommands.Action.Check(
             ActorWith(PermissionKeys.JobsActivate, PermissionKeys.JobsReserve, PermissionKeys.JobsRead)));
-        Assert.Equal(AccessDecision.Forbidden, JobActivationCandidate.Action.Check(
+        Assert.Equal(AccessDecision.Forbidden, JobActivationCommands.Action.Check(
             ActorWith(PermissionKeys.JobsActivate, PermissionKeys.JobsRead)));
     }
 }

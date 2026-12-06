@@ -76,6 +76,29 @@ internal sealed record ReallocateJobStockRequest(
                 line.ExpectedSourceReservationVersion.Value)).ToArray());
 }
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ActivateJobAllocationRequest(
+    [property: JsonRequired] Guid RequirementId,
+    [property: JsonRequired] Guid MaterialId,
+    [property: JsonRequired] DecimalString RequiredQuantity,
+    [property: JsonRequired] DecimalString ProposedAllocation,
+    [property: JsonRequired] RevisionString ExpectedStockVersion);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ActivateJobRequest(
+    [property: JsonRequired] RevisionString ExpectedJobVersion,
+    [property: JsonRequired] RevisionString ExpectedRequirementRevision,
+    [property: JsonRequired, StringLength(CatalogueText.NotesLength, MinimumLength = 1)] string Reason,
+    [property: JsonRequired, MaxLength(Job.MaximumRequirements)] ActivateJobAllocationRequest[] Allocations,
+    [property: StringLength(Reservation.SignOffReferenceLength)] string? SignOffReference = null)
+{
+    internal ActivateJobInput? Input => Allocations is null || Allocations.Any(line => line is null) ? null
+        : new(ExpectedJobVersion.Value, ExpectedRequirementRevision.Value, Reason,
+            Allocations.Select(line => new ActivationAllocationLineInput(line.RequirementId, line.MaterialId,
+                line.RequiredQuantity.Value, line.ProposedAllocation.Value, line.ExpectedStockVersion.Value)).ToArray(),
+            SignOffReference);
+}
+
 internal sealed record AllocationPlanLineDto(
     [property: JsonRequired] Guid RequirementId,
     [property: JsonRequired] RevisionString RequirementVersion,
@@ -110,6 +133,8 @@ internal sealed record AllocationPlanDto(
     [property: JsonRequired] RevisionString JobVersion,
     [property: JsonRequired] RevisionString RequirementRevision,
     [property: JsonRequired] bool ActivationEnabled,
+    [property: JsonRequired] bool ActorCanActivate,
+    [property: JsonRequired] bool PlanEligible,
     [property: JsonRequired] bool CanActivate,
     [property: JsonRequired] bool EmptyBom,
     [property: JsonRequired] DateTimeOffset AsOf,
@@ -122,6 +147,8 @@ internal sealed record AllocationPlanDto(
         new RevisionString(item.JobVersion),
         new RevisionString(item.RequirementRevision),
         item.ActivationEnabled,
+        item.ActorCanActivate,
+        item.PlanEligible,
         item.CanActivate,
         item.EmptyBom,
         item.AsOf,
@@ -136,6 +163,7 @@ internal sealed record JobRequirementCommitmentDto(
     [property: JsonRequired] DecimalString EffectiveNetIssued,
     [property: JsonRequired] DecimalString AllocatedTotal,
     [property: JsonRequired] DecimalString ReleasedTotal,
+    [property: JsonRequired] DecimalString ConsumedTotal,
     [property: JsonRequired] DecimalString OutstandingReserved,
     [property: JsonRequired] DecimalString UnallocatedDemand,
     [property: JsonRequired] DecimalString Shortage,
@@ -150,6 +178,7 @@ internal sealed record JobRequirementCommitmentDto(
         new DecimalString(item.EffectiveNetIssued),
         new DecimalString(item.AllocatedTotal),
         new DecimalString(item.ReleasedTotal),
+        new DecimalString(item.ConsumedTotal),
         new DecimalString(item.OutstandingReserved),
         new DecimalString(item.UnallocatedDemand),
         new DecimalString(item.Shortage),
@@ -163,6 +192,7 @@ internal sealed record JobReservationDto(
     [property: JsonRequired] JobMaterialDto Material,
     [property: JsonRequired] DecimalString AllocatedQuantity,
     [property: JsonRequired] DecimalString ReleasedQuantity,
+    [property: JsonRequired] DecimalString ConsumedQuantity,
     [property: JsonRequired] DecimalString RemainingQuantity,
     [property: JsonRequired] RevisionString Version,
     [property: JsonRequired] Guid CreatedBy,
@@ -175,6 +205,7 @@ internal sealed record JobReservationDto(
         JobMaterialDto.From(item.Material),
         new DecimalString(item.AllocatedQuantity),
         new DecimalString(item.ReleasedQuantity),
+        new DecimalString(item.ConsumedQuantity),
         new DecimalString(item.RemainingQuantity),
         new RevisionString(item.Version),
         item.CreatedBy,
@@ -218,7 +249,8 @@ internal sealed record ReservationEventDto(
     [property: JsonRequired] string ActorDisplayName,
     [property: JsonRequired] DateTimeOffset RecordedAt,
     [property: JsonRequired] DateOnly EffectiveDate,
-    [property: JsonRequired] string? Reason)
+    [property: JsonRequired] string? Reason,
+    [property: JsonRequired] Guid? IssueMovementId)
 {
     internal static ReservationEventDto From(ReservationEventView item) => new(
         item.Id,
@@ -231,7 +263,8 @@ internal sealed record ReservationEventDto(
         item.ActorDisplayName,
         item.RecordedAt,
         item.EffectiveDate,
-        item.Reason);
+        item.Reason,
+        item.IssueMovementId);
 }
 
 internal sealed record CommittedReservationLineDto(
@@ -326,5 +359,61 @@ internal sealed record JobReallocationOperationDto(
         item.Reason,
         item.Released.Select(CommittedReservationLineDto.From).ToArray(),
         item.Allocated.Select(CommittedReservationLineDto.From).ToArray(),
+        item.ResultReferences);
+}
+
+internal sealed record ActivationLineResultDto(
+    [property: JsonRequired] Guid RequirementId,
+    [property: JsonRequired] Guid MaterialId,
+    [property: JsonRequired] Guid BaseUnitId,
+    [property: JsonRequired] string UnitSymbol,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] short QuantityPrecision,
+    [property: JsonRequired] DecimalString RequiredQuantity,
+    [property: JsonRequired] DecimalString AllocatedQuantity,
+    [property: JsonRequired] DecimalString Shortage,
+    [property: JsonRequired] Guid? ReservationId,
+    [property: JsonRequired] Guid? EventId,
+    [property: JsonRequired] RevisionString PositionVersion,
+    [property: JsonRequired] RevisionString PositionPhysicalVersion)
+{
+    internal static ActivationLineResultDto From(ActivationLineResultView item) => new(
+        item.RequirementId,
+        item.MaterialId,
+        item.BaseUnitId,
+        item.UnitSymbol,
+        item.QuantityPrecision,
+        new DecimalString(item.RequiredQuantity),
+        new DecimalString(item.AllocatedQuantity),
+        new DecimalString(item.Shortage),
+        item.ReservationId,
+        item.EventId,
+        new RevisionString(item.PositionVersion),
+        new RevisionString(item.PositionPhysicalVersion));
+}
+
+internal sealed record ActivateJobResultDto(
+    [property: JsonRequired] Guid OperationId,
+    [property: JsonRequired] DateTimeOffset CommittedAt,
+    [property: JsonRequired] RevisionString ReviewedDraftRevision,
+    [property: JsonRequired] DateOnly EffectiveDate,
+    [property: JsonRequired] string Reason,
+    [property: JsonRequired] string? SignOffReference,
+    [property: JsonRequired] Guid ApprovedBy,
+    [property: JsonRequired] DateTimeOffset ApprovedAt,
+    [property: JsonRequired] JobDetailDto Job,
+    [property: JsonRequired] IReadOnlyList<ActivationLineResultDto> Allocations,
+    [property: JsonRequired] IReadOnlyList<OperationReference> ResultReferences)
+{
+    internal static ActivateJobResultDto From(ActivateJobResultView item, Guid key, DateTimeOffset committedAt) => new(
+        key,
+        committedAt,
+        new RevisionString(item.ReviewedDraftRevision),
+        item.EffectiveDate,
+        item.Reason,
+        item.SignOffReference,
+        item.ApprovedBy,
+        item.ApprovedAt,
+        JobDetailDto.From(item.Job),
+        item.Allocations.Select(ActivationLineResultDto.From).ToArray(),
         item.ResultReferences);
 }

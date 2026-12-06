@@ -24,20 +24,19 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task TwoJobsCompetingForTenUnitsCannotReserveThirteen()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
-        var mat = await EstablishWithReceiptAsync(a, b, 0, "10");
+        var mat = await EstablishWithReceiptAsync(a, b, 0, "0");
         var draftA = await CreateDraftAsync(a, NewDraft(new DraftLine(mat.Material, "10")));
         var draftB = await CreateDraftAsync(b, NewDraft(new DraftLine(mat.Material, "10")));
         var jobA = JobId(draftA);
         var jobB = JobId(draftB);
         var reqA = Id(LineFor(Snapshot(draftA), mat.Material));
         var reqB = Id(LineFor(Snapshot(draftB), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobA, _ => "0");
-        await ActivateFromPreviewAsync(activator, jobB, _ => "0");
+        await ActivateFromPreviewAsync(a, jobA);
+        await ActivateFromPreviewAsync(a, jobB);
+        await PostResultAsync(a, Delivery(mat, "10"));
 
         var keyA = Guid.NewGuid();
         var keyB = Guid.NewGuid();
@@ -62,7 +61,7 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         await AssertProblemAsync(loser, HttpStatusCode.Conflict, "stock.insufficientAvailable");
 
         var winnerIsA = ReferenceEquals(winner, respA);
-        await AssertReconciledAsync(database, mat.Material, 10m, winnerIsA ? 7m : 6m, physicalVersion: 1, version: 2);
+        await AssertReconciledAsync(database, mat.Material, 10m, winnerIsA ? 7m : 6m, physicalVersion: 1, version: 3);
         await AssertNoReceiptAsync(database, winnerIsA ? keyB : keyA);
     }
 
@@ -70,23 +69,20 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task ConcurrentInitialActivationPlansRejectStaleSecondPlanWithoutSilentlyChangingAllocation()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
-        using var setupManager = await SignInAsync(host, StaffRoles.FactoryManager);
-        using var setupApprover = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var actorA = await SignInAsync(candidate, StaffRoles.FactoryManager, setupManager.Staff);
-        using var actorB = await SignInAsync(candidate, StaffRoles.ManagementApprover, setupApprover.Staff);
+        using var actorA = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var actorB = await SignInAsync(host, StaffRoles.ManagementApprover);
 
-        var mat = await EstablishWithReceiptAsync(setupManager, setupApprover, 0, "10");
-        var jobA = JobId(await CreateDraftAsync(setupManager, NewDraft(new DraftLine(mat.Material, "7"))));
-        var jobB = JobId(await CreateDraftAsync(setupApprover, NewDraft(new DraftLine(mat.Material, "6"))));
+        var mat = await EstablishWithReceiptAsync(actorA, actorB, 0, "10");
+        var jobA = JobId(await CreateDraftAsync(actorA, NewDraft(new DraftLine(mat.Material, "7"))));
+        var jobB = JobId(await CreateDraftAsync(actorB, NewDraft(new DraftLine(mat.Material, "6"))));
         var planA = BuildPlanFromPreview(await PreviewAsync(actorA, jobA));
         var planB = BuildPlanFromPreview(await PreviewAsync(actorB, jobB));
         var keyA = Guid.NewGuid();
         var keyB = Guid.NewGuid();
 
         await using var barrier = await HoldAsync(LockPosition, mat.Material);
-        var taskA = CallCandidateActivateAsync(actorA, jobA, planA, keyA);
-        var taskB = CallCandidateActivateAsync(actorB, jobB, planB, keyB);
+        var taskA = ActivateAsync(actorA, jobA, planA, keyA);
+        var taskB = ActivateAsync(actorB, jobB, planB, keyB);
         try
         {
             await WaitForBlockedAsync(barrier.Pid, "ims.stock_positions", 2);
@@ -104,7 +100,7 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
 
         var winnerIsA = ReferenceEquals(winner, respA);
         var loserJob = winnerIsA ? jobB : jobA;
-        Assert.Equal("draft", Summary(await GetAsync(setupManager, $"{Jobs}/{loserJob}")).GetProperty("status").GetString());
+        Assert.Equal("draft", Summary(await GetAsync(actorA, $"{Jobs}/{loserJob}")).GetProperty("status").GetString());
         Assert.Equal(0L, await database.ReadScalarAsMigratorAsync<long>(
             "SELECT count(*) FROM ims.reservations WHERE job_id = $1", loserJob));
         await AssertReconciledAsync(database, mat.Material, 10m, winnerIsA ? 7m : 6m, physicalVersion: 1, version: 2);
@@ -115,16 +111,15 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task ConcurrentReserveAgainstOneRequirementNeverExceedsApprovedDemand()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
-        var mat = await EstablishWithReceiptAsync(a, b, 0, "20");
+        var mat = await EstablishWithReceiptAsync(a, b, 0, "0");
         var draft = await CreateDraftAsync(a, NewDraft(new DraftLine(mat.Material, "10")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(a, jobId);
+        await PostResultAsync(a, Delivery(mat, "20"));
 
         var key1 = Guid.NewGuid();
         var key2 = Guid.NewGuid();
@@ -145,23 +140,22 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         var winner = Assert.Single(new[] { r1, r2 }, r => r.StatusCode == HttpStatusCode.Created);
         var loser = Assert.Single(new[] { r1, r2 }, r => r.StatusCode == HttpStatusCode.Conflict);
         await AssertProblemAsync(loser, HttpStatusCode.Conflict, "job.requirementConflict");
-        await AssertReconciledAsync(database, mat.Material, 20m, ReferenceEquals(winner, r1) ? 7m : 6m, 1, 2);
+        await AssertReconciledAsync(database, mat.Material, 20m, ReferenceEquals(winner, r1) ? 7m : 6m, 1, 3);
     }
 
     [Fact]
     public async Task ConcurrentReleaseAgainstSameReservationCommitsOnceAndRejectsStaleSecond()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
-        var mat = await EstablishWithReceiptAsync(a, b, 0, "10");
+        var mat = await EstablishWithReceiptAsync(a, b, 0, "0");
         var draft = await CreateDraftAsync(a, NewDraft(new DraftLine(mat.Material, "5")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(a, jobId);
+        await PostResultAsync(a, Delivery(mat, "10"));
         var resId = Assert.Single((await ReserveOkAsync(a, jobId,
             new ReserveBody("1", "2", [new ReserveLine(reqId, mat.Material, "3")])))
             .GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
@@ -183,23 +177,22 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         Assert.Single(new[] { r1, r2 }, r => r.StatusCode == HttpStatusCode.OK);
         var stale = Assert.Single(new[] { r1, r2 }, r => r.StatusCode == HttpStatusCode.Conflict);
         await AssertProblemAsync(stale, HttpStatusCode.Conflict, "resource.staleVersion");
-        await AssertReconciledAsync(database, mat.Material, 10m, 1m, 1, 3);
+        await AssertReconciledAsync(database, mat.Material, 10m, 1m, 1, 4);
     }
 
     [Fact]
     public async Task ConcurrentAllocationAndReleaseOnSameJobSerializeCleanly()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
-        var mat = await EstablishWithReceiptAsync(a, b, 0, "10");
+        var mat = await EstablishWithReceiptAsync(a, b, 0, "0");
         var draft = await CreateDraftAsync(a, NewDraft(new DraftLine(mat.Material, "10")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(a, jobId);
+        await PostResultAsync(a, Delivery(mat, "10"));
         var resId = Assert.Single((await ReserveOkAsync(a, jobId,
             new ReserveBody("1", "2", [new ReserveLine(reqId, mat.Material, "4")])))
             .GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
@@ -221,24 +214,23 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         using var rRel = await release;
         await RequireJsonAsync(rAlloc, HttpStatusCode.Created);
         await RequireJsonAsync(rRel, HttpStatusCode.OK);
-        await AssertReconciledAsync(database, mat.Material, 10m, 5m, physicalVersion: 1, version: 4);
+        await AssertReconciledAsync(database, mat.Material, 10m, 5m, physicalVersion: 1, version: 5);
     }
 
     [Fact]
     public async Task ConcurrentArchiveAndReceiptCoordinateWithAllocationWithoutDeadlock()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
-        // Receipt (+5) vs allocation (3 of 10) -> H=15, R=3, A=12, physicalVersion=2, version=3.
-        var mat = await EstablishWithReceiptAsync(a, b, 0, "10");
+        // Receipt (+5) vs allocation (3 of 10) -> H=15, R=3, A=12, physicalVersion=2, version=4.
+        var mat = await EstablishWithReceiptAsync(a, b, 0, "0");
         var draft = await CreateDraftAsync(a, NewDraft(new DraftLine(mat.Material, "8")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(a, jobId);
+        await PostResultAsync(a, Delivery(mat, "10"));
 
         await using (var barrier = await HoldAsync(LockPosition, mat.Material))
         {
@@ -258,7 +250,7 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
             await RequireJsonAsync(rRes, HttpStatusCode.Created);
             await RequireJsonAsync(rRec, HttpStatusCode.Created);
         }
-        await AssertReconciledAsync(database, mat.Material, 15m, 3m, physicalVersion: 2, version: 3);
+        await AssertReconciledAsync(database, mat.Material, 15m, 3m, physicalVersion: 2, version: 4);
 
         // Archive vs allocation on active job: archive always blocked because of active demand + stock.
         await using (var barrier = await HoldAsync(LockPosition, mat.Material))
@@ -280,18 +272,18 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
             await RequireJsonAsync(rRes2, HttpStatusCode.Created);
             await AssertProblemAsync(rArch, HttpStatusCode.Conflict, "catalogue.archiveBlocked");
         }
-        await AssertReconciledAsync(database, mat.Material, 15m, 5m, physicalVersion: 2, version: 4);
+        await AssertReconciledAsync(database, mat.Material, 15m, 5m, physicalVersion: 2, version: 5);
 
-        // Concurrent archive of zero-stock draft material vs activation candidate: strictly one outcome, no deadlock.
+        // Concurrent archive of zero-stock draft material vs runtime activation: strictly one outcome, no deadlock.
         var zeroMat = await EstablishWithReceiptAsync(a, b, 0, "0");
         var zeroJob = JobId(await CreateDraftAsync(a, NewDraft(new DraftLine(zeroMat.Material, "2"))));
-        var zeroPlan = BuildPlanFromPreview(await PreviewAsync(activator, zeroJob));
+        var zeroPlan = BuildPlanFromPreview(await PreviewAsync(a, zeroJob));
         await using (var barrier = await HoldAsync(LockPosition, zeroMat.Material))
         {
             var archiveFirst = WriteAsync(b, HttpMethod.Post, $"{Materials}/{zeroMat.Material}/archive",
                 new { expectedVersion = "0", reason = "Retire before activation" });
             await WaitForBlockedAsync(barrier.Pid, "ims.stock_positions", 1);
-            var actSecond = CallCandidateActivateAsync(activator, zeroJob, zeroPlan);
+            var actSecond = ActivateAsync(a, zeroJob, zeroPlan);
             try
             {
                 await WaitForBlockedAsync(barrier.Pid, "ims.stock_positions", 2);
@@ -317,19 +309,17 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task CompetingDraftEditAndActivationSerializeAtJobLock()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
         var mat = await EstablishWithReceiptAsync(a, b, 0, "10");
         var extra = await EstablishWithReceiptAsync(a, b, 0, "10");
         var jobId = JobId(await CreateDraftAsync(a, NewDraft(new DraftLine(mat.Material, "5"))));
-        var plan = BuildPlanFromPreview(await PreviewAsync(activator, jobId));
+        var plan = BuildPlanFromPreview(await PreviewAsync(a, jobId));
 
         await using var barrier = await HoldAsync(LockJob, jobId);
         var edit = EditAsync(b, jobId, extra.Material, new Edit("4", "0", null));
-        var activate = CallCandidateActivateAsync(activator, jobId, plan);
+        var activate = ActivateAsync(a, jobId, plan);
         try
         {
             await WaitForBlockedAsync(barrier.Pid, "SELECT * FROM ims.jobs", 2);
@@ -361,17 +351,16 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task ConcurrentDuplicateReservationKeysReplayOnceOrConflict(bool conflictPayload)
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a1 = await SignInAsync(host, StaffRoles.FactoryManager);
         using var a2 = await SignInAsync(host, StaffRoles.FactoryManager, a1.Staff);
         using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a1.Staff);
 
-        var mat = await EstablishWithReceiptAsync(a1, approver, 0, "10");
+        var mat = await EstablishWithReceiptAsync(a1, approver, 0, "0");
         var draft = await CreateDraftAsync(a1, NewDraft(new DraftLine(mat.Material, "10")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(a1, jobId);
+        await PostResultAsync(a1, Delivery(mat, "10"));
 
         var key = Guid.NewGuid();
         var body1 = new ReserveBody("1", "2", [new ReserveLine(reqId, mat.Material, "3")]);
@@ -401,7 +390,7 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
             Assert.Equal("true", Assert.Single(dup.Headers.GetValues(IdempotentOperationContract.ReplayHeader)));
             Assert.Equal(origJson.GetRawText(), (await RequireJsonAsync(dup, HttpStatusCode.Created)).GetRawText());
         }
-        await AssertReconciledAsync(database, mat.Material, 10m, 3m, 1, 2);
+        await AssertReconciledAsync(database, mat.Material, 10m, 3m, 1, 3);
         Assert.Equal(1L, await database.ReadScalarAsMigratorAsync<long>(
             "SELECT count(*) FROM ims.reservations WHERE job_id = $1", jobId));
     }
@@ -412,17 +401,16 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task ConcurrentDuplicateReleaseReplaysOrConflictsWithoutDoubleRelease(bool conflictPayload)
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a1 = await SignInAsync(host, StaffRoles.FactoryManager);
         using var a2 = await SignInAsync(host, StaffRoles.FactoryManager, a1.Staff);
         using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a1.Staff);
 
-        var mat = await EstablishWithReceiptAsync(a1, approver, 0, "10");
+        var mat = await EstablishWithReceiptAsync(a1, approver, 0, "0");
         var draft = await CreateDraftAsync(a1, NewDraft(new DraftLine(mat.Material, "5")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(a1, jobId);
+        await PostResultAsync(a1, Delivery(mat, "10"));
         var resId = Assert.Single((await ReserveOkAsync(a1, jobId,
             new ReserveBody("1", "2", [new ReserveLine(reqId, mat.Material, "4")])))
             .GetProperty("reservations").EnumerateArray()).GetProperty("reservationId").GetGuid();
@@ -457,7 +445,7 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
             Assert.Equal("true", Assert.Single(dup.Headers.GetValues(IdempotentOperationContract.ReplayHeader)));
             Assert.Equal(origJson.GetRawText(), (await RequireJsonAsync(dup, HttpStatusCode.OK)).GetRawText());
         }
-        await AssertReconciledAsync(database, mat.Material, 10m, 2m, 1, 3);
+        await AssertReconciledAsync(database, mat.Material, 10m, 2m, 1, 4);
         Assert.Equal(2L, await database.ReadScalarAsMigratorAsync<long>(
             "SELECT count(*) FROM ims.reservation_events WHERE reservation_id = $1", resId));
     }
@@ -466,13 +454,11 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
     public async Task ConcurrentOppositeOrderMultiJobReallocationsUseCanonicalUuidOrderWithoutDeadlock()
     {
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var a = await SignInAsync(host, StaffRoles.FactoryManager);
         using var b = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, a.Staff);
 
-        var mat1 = await EstablishWithReceiptAsync(a, b, 0, "10");
-        var mat2 = await EstablishWithReceiptAsync(a, b, 0, "10");
+        var mat1 = await EstablishWithReceiptAsync(a, b, 0, "0");
+        var mat2 = await EstablishWithReceiptAsync(a, b, 0, "0");
         var draftA = await CreateDraftAsync(a, NewDraft(new DraftLine(mat1.Material, "8"), new DraftLine(mat2.Material, "8")));
         var draftB = await CreateDraftAsync(b, NewDraft(new DraftLine(mat1.Material, "8"), new DraftLine(mat2.Material, "8")));
         var jobA = JobId(draftA);
@@ -481,8 +467,10 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         var reqA2 = Id(LineFor(Snapshot(draftA), mat2.Material));
         var reqB1 = Id(LineFor(Snapshot(draftB), mat1.Material));
         var reqB2 = Id(LineFor(Snapshot(draftB), mat2.Material));
-        await ActivateFromPreviewAsync(activator, jobA, _ => "0");
-        await ActivateFromPreviewAsync(activator, jobB, _ => "0");
+        await ActivateFromPreviewAsync(a, jobA);
+        await ActivateFromPreviewAsync(a, jobB);
+        await PostResultAsync(a, Delivery(mat1, "10"));
+        await PostResultAsync(a, Delivery(mat2, "10"));
 
         var resA1 = Assert.Single((await ReserveOkAsync(a, jobA,
             new ReserveBody("1", "2", [new ReserveLine(reqA1, mat1.Material, "4")])))
@@ -511,8 +499,8 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         using var rBA = await moveBA;
         await RequireJsonAsync(rAB, HttpStatusCode.OK);
         await RequireJsonAsync(rBA, HttpStatusCode.OK);
-        await AssertReconciledAsync(database, mat1.Material, 10m, 4m, physicalVersion: 1, version: 3);
-        await AssertReconciledAsync(database, mat2.Material, 10m, 4m, physicalVersion: 1, version: 3);
+        await AssertReconciledAsync(database, mat1.Material, 10m, 4m, physicalVersion: 1, version: 4);
+        await AssertReconciledAsync(database, mat2.Material, 10m, 4m, physicalVersion: 1, version: 4);
     }
 
     [Fact]
@@ -542,15 +530,14 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
         }
 
         await using var host = database.CreateHost();
-        await using var candidate = CreateActivationCandidateHost(database);
         using var actor = await SignInAsync(host, StaffRoles.FactoryManager);
         using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
-        using var activator = await SignInAsync(candidate, StaffRoles.FactoryManager, actor.Staff);
-        var mat = await EstablishWithReceiptAsync(actor, approver, 0, "10");
+        var mat = await EstablishWithReceiptAsync(actor, approver, 0, "0");
         var draft = await CreateDraftAsync(actor, NewDraft(new DraftLine(mat.Material, "5")));
         var jobId = JobId(draft);
         var reqId = Id(LineFor(Snapshot(draft), mat.Material));
-        await ActivateFromPreviewAsync(activator, jobId, _ => "0");
+        await ActivateFromPreviewAsync(actor, jobId);
+        await PostResultAsync(actor, Delivery(mat, "10"));
 
         var key = Guid.NewGuid();
         await using var barrier = await HoldAsync(LockAccount, actor.Staff.Id);
@@ -572,7 +559,7 @@ public sealed class JobReservationConcurrencyTests(AuthenticationDatabaseFixture
             using var resp = await pending;
             await AssertProblemAsync(resp, HttpStatusCode.Forbidden, "auth.forbidden");
             await AssertNoReceiptAsync(database, key);
-            await AssertReconciledAsync(database, mat.Material, 10m, 0m, 1, 1);
+            await AssertReconciledAsync(database, mat.Material, 10m, 0m, 1, 2);
         }
         finally
         {

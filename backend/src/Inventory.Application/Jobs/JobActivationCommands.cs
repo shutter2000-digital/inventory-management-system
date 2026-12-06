@@ -7,11 +7,11 @@ using Inventory.Domain.Jobs;
 namespace Inventory.Application.Jobs;
 
 /// <summary>
-/// Reviewed engineering candidate for atomic BOM sign-off, activation and initial partial reservation.
-/// Intentionally NOT registered in production BusinessActions or mapped as a public HTTP endpoint while
-/// company Q-05 activation interaction and Q-04 sign-off evidence remain under review (see ADR-020).
+/// Atomic BOM approval, automatic maximum initial reservation and job activation (confirmed Q-04/Q-05, ADR-022).
+/// Authenticated digital sign-off is authoritative; external sign-off reference is optional.
+/// Ordinary BOM approval allows self-prepared drafts (Q04-D2) without weakening independent approval on opening/reconciliation.
 /// </summary>
-public sealed class JobActivationCandidate(IBusinessOperations operations, IJobReservationStore store,
+public sealed class JobActivationCommands(IBusinessOperations operations, IJobReservationStore store,
     IStockWriter stock, IStockReader stockRead, StaffAuthorization authorization)
 {
     public const string ActionName = "ActivateJob";
@@ -32,10 +32,19 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
             return Reject(BusinessFailure.Invalid("expectedRequirementRevision", "Supply a positive draft requirement revision."));
         if (string.IsNullOrWhiteSpace(input.Reason) || !CatalogueText.ValidText(input.Reason, CatalogueText.NotesLength))
             return Reject(BusinessFailure.Invalid("reason", "Enter an activation and sign-off reason of up to 1000 characters."));
-        if (!CatalogueText.TryCreate(input.SignOffReference, Reservation.SignOffReferenceLength, out var signOff)
-            || signOff.Display.Any(char.IsControl))
-            return Reject(BusinessFailure.Invalid("signOffReference",
-                "Enter a nonblank, single-line sign-off reference of up to 128 characters."));
+
+        string? normalizedSignOff = null;
+        if (input.SignOffReference is not null)
+        {
+            if (!CatalogueText.TryCreate(input.SignOffReference, Reservation.SignOffReferenceLength, out var signOff)
+                || signOff.Display.Any(char.IsControl))
+            {
+                return Reject(BusinessFailure.Invalid("signOffReference",
+                    "Omit signOffReference or pass null when no external reference applies, or enter a nonblank single-line reference of up to 128 characters."));
+            }
+            normalizedSignOff = signOff.Display;
+        }
+
         if (input.Allocations.Count == 0)
             return Reject(EmptyBom());
         if (input.Allocations.Count > Job.MaximumRequirements)
@@ -87,11 +96,11 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
             input.ExpectedJobVersion,
             input.ExpectedRequirementRevision,
             reason = normalizedReason,
-            signOffReference = signOff.Display,
+            signOffReference = normalizedSignOff,
             allocations = lines.OrderBy(line => line.RequirementId).ToArray()
         };
         var normalizedInput = new ActivateJobInput(input.ExpectedJobVersion, input.ExpectedRequirementRevision,
-            normalizedReason, signOff.Display, lines);
+            normalizedReason, lines, normalizedSignOff);
 
         return await operations.ExecuteAsync(new BusinessOperation(key, ActionName, jobId), canonical,
             (transaction, token) => StageActivateAsync(transaction, jobId, normalizedInput, token), ct);
@@ -130,7 +139,6 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
             return Reject(StalePlan("allocations", "The allocation plan must include every requirement in the reviewed draft BOM."));
 
         var positions = locked.Positions.ToDictionary(position => position.MaterialId);
-        var requestedByMaterial = new Dictionary<Guid, decimal>();
         var validated = new List<(ActivationAllocationLineInput PlanLine, JobRequirementRevisionLine DraftLine,
             JobRequirement Requirement, LockedMaterialEligibility Material, LockedStockPosition Position)>(input.Allocations.Count);
 
@@ -152,7 +160,7 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
 
             var position = positions[requirement.MaterialId];
             var material = eligibility[requirement.MaterialId];
-            // Enforce full eligibility even when proposedAllocation is zero.
+            // Enforce full eligibility even when proposedAllocation is zero (Q05-D3).
             if (!material.IsCatalogueActive || !material.MatchesRequirement(requirement))
                 return Reject(JobReservationCommands.InactiveMaterial($"allocations[{i}].materialId"));
             if (!material.HasVerifiedOpening)
@@ -165,18 +173,27 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
                 return Reject(StalePlan($"allocations[{i}].expectedStockVersion",
                     "Stock projection changed since the allocation preview. Refresh the plan and review again."));
 
-            var cumulative = requestedByMaterial.GetValueOrDefault(requirement.MaterialId) + planLine.ProposedAllocation;
-            if (cumulative > position.State.Available)
+            if (planLine.ProposedAllocation > position.State.Available)
                 return Reject(JobReservationCommands.InsufficientAvailable($"allocations[{i}].proposedAllocation"));
-            requestedByMaterial[requirement.MaterialId] = cumulative;
+
+            // Confirmed Q05-D2: automatic maximum eligible initial allocation; reject deliberate under-allocation.
+            var expectedAllocation = Reservation.ProposedInitialAllocation(draftLine.RequiredQuantity, position.State.Available);
+            if (planLine.ProposedAllocation != expectedAllocation)
+            {
+                return Reject(StalePlan($"allocations[{i}].proposedAllocation",
+                    "Initial allocation must match the full eligible available stock up to the approved requirement. Refresh and re-review the allocation plan."));
+            }
+
             validated.Add((planLine, draftLine, requirement, material, position));
         }
 
         var ordered = validated.OrderBy(item => item.Requirement.MaterialId).ToArray();
         var reviewedDraftRevision = job.CurrentRequirementRevision;
         var previousJobVersion = job.Version;
+        // Self-prepared drafts are permitted for ordinary BOM approval (Q04-D2).
         job.Activate(transaction.Actor.UserId, transaction.RecordedAt);
-        var approvedRevision = JobRequirementRevision.Approved(job, transaction.ReceiptId, input.Reason, ordered.Length);
+        var approvedRevision = JobRequirementRevision.Approved(job, transaction.ReceiptId, input.Reason, ordered.Length,
+            input.SignOffReference);
         var copiedLines = ordered.Select(item =>
             new JobRequirementRevisionLine(approvedRevision, item.Requirement.Id, item.DraftLine.RequiredQuantity,
                 item.DraftLine.RequirementVersion)).ToArray();
@@ -229,7 +246,7 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
             }
             else
             {
-                // Eligible unavailable requirement: no zero-quantity reservation or event, stock version unchanged.
+                // Eligible zero-availability requirement: omit zero-quantity reservation/event and keep stock version unchanged (Q05-D3).
                 lineResults.Add(new ActivationLineResultView(requirement.Id, requirement.MaterialId, requirement.BaseUnitId,
                     material.UnitSymbol, requirement.QuantityPrecision, draftLine.RequiredQuantity,
                     0m, shortage, null, null, position.State.Version, position.State.PhysicalVersion));
@@ -268,7 +285,7 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
                 currentApprovedRevision = job.CurrentApprovedRevision,
                 approvedBy = approvedRevision.ApprovedBy,
                 approvedAt = approvedRevision.ApprovedAt,
-                signOffReference = input.SignOffReference,
+                signOffReference = approvedRevision.SignOffReference,
                 effectiveDate,
                 allocations = lineResults.Select(item => new
                 {
@@ -287,7 +304,7 @@ public sealed class JobActivationCandidate(IBusinessOperations operations, IJobR
             input.Reason, related);
 
         var result = new ActivateJobResultView(jobView, reviewedDraftRevision, effectiveDate, input.Reason,
-            input.SignOffReference, approvedRevision.ApprovedBy!.Value, approvedRevision.ApprovedAt!.Value,
+            approvedRevision.SignOffReference, approvedRevision.ApprovedBy!.Value, approvedRevision.ApprovedAt!.Value,
             lineResults, allReferences);
         return BusinessResult<ActivateJobResultView>.Change(result, audit);
     }

@@ -2,6 +2,7 @@ using System.Data;
 using System.Globalization;
 using Inventory.Application.Authorization;
 using Inventory.Application.Stock;
+using Inventory.Domain.Jobs;
 using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
@@ -75,12 +76,15 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             lookup.Available?.ToString(CultureInfo.InvariantCulture));
     }
 
-    public async Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope, CancellationToken ct)
+    public async Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope,
+        bool jobScope, CancellationToken ct)
     {
         var rows = MovementRows;
         if (query.MaterialId is Guid material) rows = rows.Where(row => row.Line.MaterialId == material);
         if (query.SupplierId is Guid supplier) rows = supplierScope
             ? rows.Where(row => row.Posting.SupplierId == supplier) : rows.Where(_ => false);
+        if (query.JobId is Guid jobId) rows = jobScope
+            ? rows.Where(row => row.JobId == jobId) : rows.Where(_ => false);
         if (query.Kind is { } kind) rows = rows.Where(row => row.Line.Kind == kind);
         if (query.From is DateOnly from) rows = rows.Where(row => row.Posting.EffectiveDate >= from);
         if (query.To is DateOnly to) rows = rows.Where(row => row.Posting.EffectiveDate <= to);
@@ -95,13 +99,26 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             ? rows.OrderByDescending(row => row.Posting.EffectiveDate).ThenByDescending(row => row.Posting.RecordedAt)
                 .ThenByDescending(row => row.Posting.Id)
             : rows.OrderBy(row => row.Posting.EffectiveDate).ThenBy(row => row.Posting.RecordedAt).ThenBy(row => row.Posting.Id);
-        return await PageAsync(MovementViews(sorted.ThenBy(row => row.Line.LineNumber), supplierScope), query.Offset, query.Limit, ct);
+
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var count = await rows.CountAsync(ct);
+        var raw = await sorted.ThenBy(row => row.Line.LineNumber).Skip(query.Offset).Take(query.Limit).ToArrayAsync(ct);
+        var views = await ProjectMovementsAsync(raw, supplierScope, jobScope, ct);
+        await transaction.CommitAsync(ct);
+        return new StockPage<StockMovementView>(views, count);
     }
 
-    public Task<StockMovementView?> MovementAsync(Guid id, bool supplierScope, CancellationToken ct) =>
-        MovementViews(MovementRows.Where(row => row.Line.Id == id), supplierScope).SingleOrDefaultAsync(ct);
+    public async Task<StockMovementView?> MovementAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct)
+    {
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var raw = await MovementRows.Where(row => row.Line.Id == id).SingleOrDefaultAsync(ct);
+        if (raw is null) return null;
+        var views = await ProjectMovementsAsync([raw], supplierScope, jobScope, ct);
+        await transaction.CommitAsync(ct);
+        return views[0];
+    }
 
-    public async Task<StockPostingView?> PostingAsync(Guid id, bool supplierScope, CancellationToken ct)
+    public async Task<StockPostingView?> PostingAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var header = await (
@@ -111,18 +128,26 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             select new
             {
                 posting.Id, posting.Kind, posting.EffectiveDate, posting.RecordedAt,
-                Actor = new StockActor(actor.Id, actor.DisplayName),
-                Source = new StockHistorySource(supplierScope ? posting.SupplierId : null,
-                    supplierScope ? posting.DeliveryReference : null,
-                    supplierScope || posting.Kind != "receipt" ? posting.Reason : null, posting.OpeningBatchId)
+                posting.SupplierId, posting.DeliveryReference, posting.IssueReference, posting.Reason, posting.OpeningBatchId,
+                HasJobLines = db.StockMovements.Any(m => m.PostingId == posting.Id && m.RequirementId != null),
+                Actor = new StockActor(actor.Id, actor.DisplayName)
             }
         ).SingleOrDefaultAsync(ct);
         if (header is null) return null;
 
-        var lines = await MovementViews(MovementRows.Where(row => row.Posting.Id == id).OrderBy(row => row.Line.LineNumber),
-            supplierScope).ToArrayAsync(ct);
+        var rawLines = await MovementRows.Where(row => row.Posting.Id == id).OrderBy(row => row.Line.LineNumber)
+            .ToArrayAsync(ct);
+        var lines = await ProjectMovementsAsync(rawLines, supplierScope, jobScope, ct);
         await transaction.CommitAsync(ct);
-        return new StockPostingView(header.Id, header.Kind, header.EffectiveDate, header.RecordedAt, header.Actor, header.Source, lines);
+
+        var disclosedIssueRef = header.Kind == "issue" && (jobScope || !header.HasJobLines) ? header.IssueReference : null;
+        var source = new StockHistorySource(
+            supplierScope ? header.SupplierId : null,
+            header.Kind == "receipt" ? (supplierScope ? header.DeliveryReference : null) : disclosedIssueRef,
+            supplierScope || header.Kind != "receipt" ? header.Reason : null,
+            header.OpeningBatchId,
+            disclosedIssueRef);
+        return new StockPostingView(header.Id, header.Kind, header.EffectiveDate, header.RecordedAt, header.Actor, source, lines);
     }
 
     private async Task<StockPage<T>> PageAsync<T>(IQueryable<T> rows, int offset, int size, CancellationToken ct)
@@ -169,21 +194,84 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
         join material in db.Materials on line.MaterialId equals material.Id
         join unit in db.UnitsOfMeasure on line.BaseUnitId equals unit.Id
         join actor in db.Users on posting.ActorId equals actor.Id
+        join requirement in db.JobRequirements on line.RequirementId equals requirement.Id into reqJoin
+        from req in reqJoin.DefaultIfEmpty()
+        join job in db.Jobs on req.JobId equals job.Id into jobJoin
+        from j in jobJoin.DefaultIfEmpty()
         select new MovementRow
         {
-            Line = line, Posting = posting, MaterialCode = material.Code, MaterialName = material.Name,
-            Unit = unit.Symbol, ActorName = actor.DisplayName
+            Line = line,
+            Posting = posting,
+            MaterialCode = material.Code,
+            MaterialName = material.Name,
+            Unit = unit.Symbol,
+            ActorName = actor.DisplayName,
+            JobId = req != null ? (Guid?)req.JobId : null,
+            JobCardReference = j != null ? j.Reference : null,
+            PostingHasJobLines = posting.Kind == "issue" && db.StockMovements.Any(m => m.PostingId == posting.Id && m.RequirementId != null)
         };
 
-    private static IQueryable<StockMovementView> MovementViews(IQueryable<MovementRow> rows, bool supplierScope) =>
-        rows.Select(row => new StockMovementView(row.Line.Id, row.Posting.Id, row.Line.LineNumber, row.Line.MaterialId,
-            row.MaterialCode, row.MaterialName, row.Line.BaseUnitId, row.Unit, row.Line.Kind, row.Line.QuantityDelta,
-            row.Line.PositionPhysicalVersion, row.Posting.EffectiveDate, row.Posting.RecordedAt,
-            new StockActor(row.Posting.ActorId, row.ActorName),
-            new StockHistorySource(supplierScope ? row.Posting.SupplierId : null,
-                supplierScope ? row.Posting.DeliveryReference : null,
-                supplierScope || row.Posting.Kind != "receipt" ? row.Line.NonJobPurpose ?? row.Posting.Reason : null,
-                row.Posting.OpeningBatchId), row.Line.OpeningLineId));
+    private async Task<StockMovementView[]> ProjectMovementsAsync(MovementRow[] rows, bool supplierScope,
+        bool jobScope, CancellationToken ct)
+    {
+        if (rows.Length == 0) return [];
+        Dictionary<Guid, StockMovementConsumptionView[]> consumptionsByMovement = [];
+        if (jobScope)
+        {
+            var reservedIds = rows
+                .Where(row => row.Line.Kind == "issue" && row.Line.IssueSource == "reserved")
+                .Select(row => row.Line.Id)
+                .ToArray();
+            if (reservedIds.Length > 0)
+            {
+                var events = await db.ReservationEvents.AsNoTracking()
+                    .Where(ev => ev.Kind == ReservationEventKind.Consumed && ev.IssueMovementId != null
+                        && reservedIds.Contains(ev.IssueMovementId.Value))
+                    .OrderBy(ev => ev.EventNo).ThenBy(ev => ev.Id)
+                    .Select(ev => new
+                    {
+                        MovementId = ev.IssueMovementId!.Value,
+                        ev.Id,
+                        ev.ReservationId,
+                        ev.Quantity,
+                        ev.PositionVersion
+                    })
+                    .ToArrayAsync(ct);
+                consumptionsByMovement = events
+                    .GroupBy(ev => ev.MovementId)
+                    .ToDictionary(
+                        grp => grp.Key,
+                        grp => grp.Select(ev => new StockMovementConsumptionView(ev.Id, ev.ReservationId,
+                            ev.Quantity, ev.PositionVersion)).ToArray());
+            }
+        }
+
+        return rows.Select(row =>
+        {
+            var disclosedIssueRef = row.Posting.Kind == "issue" && (jobScope || !row.PostingHasJobLines)
+                ? row.Posting.IssueReference : null;
+            var reference = row.Posting.Kind == "receipt"
+                ? (supplierScope ? row.Posting.DeliveryReference : null)
+                : disclosedIssueRef;
+            var reason = supplierScope || row.Posting.Kind != "receipt"
+                ? row.Line.NonJobPurpose ?? row.Posting.Reason : null;
+            IReadOnlyList<StockMovementConsumptionView>? consumed = jobScope
+                && consumptionsByMovement.TryGetValue(row.Line.Id, out var list) ? list : null;
+            return new StockMovementView(
+                row.Line.Id, row.Posting.Id, row.Line.LineNumber, row.Line.MaterialId,
+                row.MaterialCode, row.MaterialName, row.Line.BaseUnitId, row.Unit, row.Line.Kind,
+                row.Line.QuantityDelta, row.Line.PositionPhysicalVersion, row.Posting.EffectiveDate, row.Posting.RecordedAt,
+                new StockActor(row.Posting.ActorId, row.ActorName),
+                new StockHistorySource(supplierScope ? row.Posting.SupplierId : null, reference, reason,
+                    row.Posting.OpeningBatchId, disclosedIssueRef),
+                row.Line.OpeningLineId,
+                jobScope ? row.JobId : null,
+                jobScope ? row.Line.RequirementId : null,
+                jobScope ? row.JobCardReference : null,
+                row.Line.IssueSource,
+                consumed);
+        }).ToArray();
+    }
 
     private static string SearchPattern(string text) =>
         "%" + text.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
@@ -196,6 +284,9 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
         public required string MaterialName { get; init; }
         public required string Unit { get; init; }
         public required string ActorName { get; init; }
+        public Guid? JobId { get; init; }
+        public string? JobCardReference { get; init; }
+        public bool PostingHasJobLines { get; init; }
     }
 
     private sealed class BalanceRow

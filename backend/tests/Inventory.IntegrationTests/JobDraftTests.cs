@@ -81,7 +81,8 @@ public sealed class JobDraftTests(AuthenticationDatabaseFixture database) : ICla
         Assert.Empty(Items(await GetAsync(viewer, $"{Movements}?materialId={length.Material}")));
         Assert.True(await database.ReadScalarAsMigratorAsync<bool>("""
             SELECT NOT EXISTS (SELECT 1 FROM ims.reservations WHERE job_id = $1)
-                AND NOT has_column_privilege('ims_runtime', 'ims.jobs', 'status', 'UPDATE')
+                AND NOT has_table_privilege('ims_runtime', 'ims.jobs', 'DELETE')
+                AND NOT has_any_column_privilege('ims_runtime', 'ims.job_requirement_revisions', 'UPDATE')
                 AND NOT has_any_column_privilege('ims_runtime', 'ims.reservation_events', 'UPDATE')
                 AND NOT EXISTS (SELECT 1 FROM ims.stock_postings WHERE operation_receipt_id IN
                     (SELECT operation_receipt_id FROM ims.job_requirement_revisions WHERE job_id = $1))
@@ -126,6 +127,8 @@ public sealed class JobDraftTests(AuthenticationDatabaseFixture database) : ICla
         await ProblemAsync(CreateAsync(manager, new { draft.JobCardReference, draft.Title, requirements = new object?[] { null } }),
             HttpStatusCode.BadRequest, "request.invalid");
         await ProblemAsync(WriteAsync(manager, HttpMethod.Post, $"{Jobs}/{id}/activate", new { expectedVersion = "0" }),
+            HttpStatusCode.BadRequest, "request.invalid");
+        await ProblemAsync(WriteAsync(manager, HttpMethod.Post, $"{Jobs}/{id}/complete", new { expectedVersion = "0" }),
             HttpStatusCode.NotFound, "resource.notFound");
         await AssertGetProblemAsync(manager, Revision(Guid.NewGuid(), 1), HttpStatusCode.NotFound, "resource.notFound");
         await AssertGetProblemAsync(manager, Revision(id, 100), HttpStatusCode.NotFound, "resource.notFound");

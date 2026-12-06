@@ -1,4 +1,5 @@
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Jobs;
 using Inventory.Domain.Opening;
 using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Transactions;
@@ -17,6 +18,7 @@ internal sealed class StockPosting
     public DateTimeOffset RecordedAt { get; init; }
     public Guid? SupplierId { get; init; }
     public string? DeliveryReference { get; init; }
+    public string? IssueReference { get; init; }
     public string? Reason { get; init; }
     public Guid? OpeningBatchId { get; init; }
 }
@@ -30,6 +32,8 @@ internal sealed class StockMovement
     public Guid BaseUnitId { get; init; }
     public string Kind { get; init; } = string.Empty;
     public decimal QuantityDelta { get; init; }
+    public Guid? RequirementId { get; init; }
+    public string? IssueSource { get; init; }
     public string? NonJobPurpose { get; init; }
     public long PositionPhysicalVersion { get; init; }
     public Guid? OpeningLineId { get; init; }
@@ -45,6 +49,8 @@ internal sealed class PhysicalLedgerConfiguration :
             table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening')");
             table.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
+            table.HasCheckConstraint("ck_stock_postings_issue_reference",
+                "issue_reference IS NULL OR (kind = 'issue' AND btrim(issue_reference) <> '')");
             table.HasCheckConstraint("ck_stock_postings_supplier",
                 "supplier_id IS NULL OR (kind = 'receipt' AND coalesce(btrim(delivery_reference), '') <> '')");
             table.HasCheckConstraint("ck_stock_postings_reason",
@@ -62,6 +68,7 @@ internal sealed class PhysicalLedgerConfiguration :
         map.Property(row => row.RecordedAt).HasColumnName("recorded_at");
         map.Property(row => row.SupplierId).HasColumnName("supplier_id");
         map.Property(row => row.DeliveryReference).HasColumnName("delivery_reference").HasMaxLength(128);
+        map.Property(row => row.IssueReference).HasColumnName("issue_reference").HasMaxLength(128);
         map.Property(row => row.Reason).HasColumnName("reason").HasMaxLength(1000);
         map.Property(row => row.OpeningBatchId).HasColumnName("opening_batch_id");
         map.HasOne<OpeningBatch>().WithOne().HasForeignKey<StockPosting>(row => row.OpeningBatchId)
@@ -87,8 +94,10 @@ internal sealed class PhysicalLedgerConfiguration :
                 "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND " +
                 "((kind IN ('receipt', 'opening') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
             table.HasCheckConstraint("ck_stock_movements_opening", "(kind = 'opening') = (opening_line_id IS NOT NULL)");
-            table.HasCheckConstraint("ck_stock_movements_purpose",
-                "(kind = 'issue' AND coalesce(btrim(non_job_purpose), '') <> '') OR (kind <> 'issue' AND non_job_purpose IS NULL)");
+            table.HasCheckConstraint("ck_stock_movements_source",
+                "(kind <> 'issue' AND issue_source IS NULL AND requirement_id IS NULL AND non_job_purpose IS NULL) OR " +
+                "(kind = 'issue' AND issue_source IN ('reserved', 'unreserved_job') AND requirement_id IS NOT NULL AND non_job_purpose IS NULL) OR " +
+                "(kind = 'issue' AND issue_source = 'non_job' AND requirement_id IS NULL AND coalesce(btrim(non_job_purpose), '') <> '')");
         });
         map.HasKey(row => row.Id).HasName("pk_stock_movements");
         map.Property(row => row.Id).HasColumnName("id").ValueGeneratedNever();
@@ -98,6 +107,8 @@ internal sealed class PhysicalLedgerConfiguration :
         map.Property(row => row.BaseUnitId).HasColumnName("base_unit_id");
         map.Property(row => row.QuantityDelta).HasColumnName("quantity_delta").HasColumnType("numeric");
         map.Property(row => row.Kind).HasColumnName("kind").HasMaxLength(32);
+        map.Property(row => row.RequirementId).HasColumnName("requirement_id");
+        map.Property(row => row.IssueSource).HasColumnName("issue_source").HasMaxLength(16);
         map.Property(row => row.NonJobPurpose).HasColumnName("non_job_purpose").HasMaxLength(1000);
         map.Property(row => row.PositionPhysicalVersion).HasColumnName("position_physical_version");
         map.Property(row => row.OpeningLineId).HasColumnName("opening_line_id");
@@ -109,7 +120,15 @@ internal sealed class PhysicalLedgerConfiguration :
         // An EF alternate key would make the catalogue's base unit immutable even before first use.
         map.HasOne<Material>().WithMany().HasForeignKey(row => row.MaterialId).OnDelete(DeleteBehavior.Restrict)
             .HasConstraintName("fk_stock_movements_material");
+        map.HasOne<JobRequirement>().WithMany()
+            .HasForeignKey(row => new { row.RequirementId, row.MaterialId })
+            .HasPrincipalKey(row => new { row.Id, row.MaterialId })
+            .IsRequired(false)
+            .OnDelete(DeleteBehavior.Restrict)
+            .HasConstraintName("fk_stock_movements_requirement_material");
         map.HasIndex(row => new { row.PostingId, row.LineNumber }).IsUnique().HasDatabaseName("ux_stock_movements_posting_line");
         map.HasIndex(row => new { row.MaterialId, row.PositionPhysicalVersion, row.LineNumber }).HasDatabaseName("ix_stock_movements_history");
+        map.HasIndex(row => new { row.RequirementId, row.Id }, "ix_stock_movements_requirement")
+            .HasFilter("requirement_id IS NOT NULL");
     }
 }

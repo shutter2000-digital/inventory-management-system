@@ -14,7 +14,7 @@ public enum ReservationEventKind
 public static class ReservationEventKinds
 {
     public static bool IsSupported(ReservationEventKind kind) =>
-        kind is ReservationEventKind.Allocated or ReservationEventKind.Released;
+        kind is ReservationEventKind.Allocated or ReservationEventKind.Released or ReservationEventKind.Consumed;
 
     public static string ToDatabaseValue(ReservationEventKind kind) => kind switch
     {
@@ -78,7 +78,7 @@ public sealed class Reservation
     public long Version { get; private set; }
 
     public bool IsOutstanding => RemainingQuantity > 0;
-    public decimal ReleasedQuantity => AllocatedQuantity - RemainingQuantity;
+    public decimal SettledQuantity => AllocatedQuantity - RemainingQuantity;
 
     public bool CanRelease(decimal quantity, short quantityPrecision) =>
         QuantityLimits.SupportsPrecision(quantityPrecision)
@@ -91,6 +91,22 @@ public sealed class Reservation
     {
         if (!CanRelease(quantity, quantityPrecision))
             throw new InvalidOperationException("Release quantity must be exact, positive and at most the remaining reservation.");
+
+        RemainingQuantity -= quantity;
+        Version = checked(Version + 1);
+    }
+
+    public bool CanConsume(decimal quantity, short quantityPrecision) =>
+        QuantityLimits.SupportsPrecision(quantityPrecision)
+        && JobRequirement.IsPositiveQuantity(quantity)
+        && QuantityLimits.FitsPrecision(quantity, quantityPrecision)
+        && quantity <= RemainingQuantity
+        && Version < long.MaxValue;
+
+    public void Consume(decimal quantity, short quantityPrecision)
+    {
+        if (!CanConsume(quantity, quantityPrecision))
+            throw new InvalidOperationException("Consumed quantity must be exact, positive and at most the remaining reservation.");
 
         RemainingQuantity -= quantity;
         Version = checked(Version + 1);
@@ -131,10 +147,11 @@ public sealed class Reservation
         var allocatedEvents = 0;
         decimal allocated = 0m;
         decimal released = 0m;
+        decimal consumed = 0m;
         foreach (var (kind, quantity) in events)
         {
             if (!ReservationEventKinds.IsSupported(kind))
-                throw new NotSupportedException($"Reservation event kind '{kind}' is not enabled in IMS-020.");
+                throw new NotSupportedException($"Reservation event kind '{kind}' is not enabled in IMS-021.");
             if (!JobRequirement.IsPositiveQuantity(quantity))
                 return false;
             if (kind == ReservationEventKind.Allocated)
@@ -142,13 +159,17 @@ public sealed class Reservation
                 allocatedEvents++;
                 allocated += quantity;
             }
-            else
+            else if (kind == ReservationEventKind.Released)
             {
                 released += quantity;
             }
+            else
+            {
+                consumed += quantity;
+            }
         }
 
-        return allocatedEvents == 1 && allocated == allocatedQuantity && allocated - released == remainingQuantity;
+        return allocatedEvents == 1 && allocated == allocatedQuantity && allocated - released - consumed == remainingQuantity;
     }
 }
 
@@ -157,7 +178,8 @@ public sealed class ReservationEvent
     private ReservationEvent() { }
 
     private ReservationEvent(Guid id, Guid reservationId, Guid operationReceiptId, int eventNo, ReservationEventKind kind,
-        decimal quantity, long positionVersion, Guid actorId, DateTimeOffset recordedAt, DateOnly effectiveDate, string? reason)
+        decimal quantity, long positionVersion, Guid actorId, DateTimeOffset recordedAt, DateOnly effectiveDate,
+        string? reason, Guid? issueMovementId)
     {
         Id = id;
         ReservationId = reservationId;
@@ -170,6 +192,7 @@ public sealed class ReservationEvent
         RecordedAt = recordedAt;
         EffectiveDate = effectiveDate;
         Reason = reason;
+        IssueMovementId = issueMovementId;
     }
 
     public Guid Id { get; private set; }
@@ -183,13 +206,14 @@ public sealed class ReservationEvent
     public DateTimeOffset RecordedAt { get; private set; }
     public DateOnly EffectiveDate { get; private set; }
     public string? Reason { get; private set; }
+    public Guid? IssueMovementId { get; private set; }
 
     public static ReservationEvent Create(Guid id, Reservation reservation, Guid operationReceiptId, int eventNo,
         ReservationEventKind kind, decimal quantity, short quantityPrecision, long positionVersion, Guid actorId,
-        DateTimeOffset recordedAt, DateOnly effectiveDate, string? reason)
+        DateTimeOffset recordedAt, DateOnly effectiveDate, string? reason, Guid? issueMovementId = null)
     {
         if (!ReservationEventKinds.IsSupported(kind))
-            throw new NotSupportedException($"Reservation event kind '{kind}' is not enabled in IMS-020.");
+            throw new NotSupportedException($"Reservation event kind '{kind}' is not enabled in IMS-021.");
         if (id == Guid.Empty || operationReceiptId == Guid.Empty || actorId == Guid.Empty)
             throw new ArgumentException("Reservation event identities must be nonempty UUIDs.");
         if (eventNo <= 0)
@@ -205,12 +229,21 @@ public sealed class ReservationEvent
             throw new ArgumentException("Reason exceeds the maximum length.", nameof(reason));
         if (kind == ReservationEventKind.Released && normalizedReason is null)
             throw new ArgumentException("A release event requires a nonblank reason.", nameof(reason));
+        if (kind == ReservationEventKind.Consumed)
+        {
+            if (issueMovementId is not Guid movementId || movementId == Guid.Empty)
+                throw new ArgumentException("A consumed reservation event requires a nonempty issue movement UUID.", nameof(issueMovementId));
+        }
+        else if (issueMovementId is not null)
+        {
+            throw new ArgumentException("Only consumed reservation events may reference an issue movement.", nameof(issueMovementId));
+        }
         if (kind == ReservationEventKind.Allocated && (quantity != reservation.AllocatedQuantity
             || actorId != reservation.CreatedBy || recordedAt != reservation.CreatedAt))
             throw new InvalidOperationException("An allocation event must match its reservation's original quantity and attribution.");
 
         return new ReservationEvent(id, reservation.Id, operationReceiptId, eventNo, kind, quantity, positionVersion,
-            actorId, recordedAt, effectiveDate, normalizedReason);
+            actorId, recordedAt, effectiveDate, normalizedReason, issueMovementId);
     }
 
     public static ReservationEvent Allocated(Guid id, Reservation reservation, Guid operationReceiptId, int eventNo,
@@ -223,4 +256,10 @@ public sealed class ReservationEvent
         DateOnly effectiveDate, string reason) =>
         Create(id, reservation, operationReceiptId, eventNo, ReservationEventKind.Released, quantity,
             quantityPrecision, positionVersion, actorId, recordedAt, effectiveDate, reason);
+
+    public static ReservationEvent Consumed(Guid id, Reservation reservation, Guid operationReceiptId, int eventNo,
+        Guid issueMovementId, decimal quantity, short quantityPrecision, long positionVersion, Guid actorId,
+        DateTimeOffset recordedAt, DateOnly effectiveDate, string? reason = null) =>
+        Create(id, reservation, operationReceiptId, eventNo, ReservationEventKind.Consumed, quantity,
+            quantityPrecision, positionVersion, actorId, recordedAt, effectiveDate, reason, issueMovementId);
 }

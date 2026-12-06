@@ -36,7 +36,16 @@ internal sealed class PostgreSqlOperationRecovery(InventoryDbContext db, StaffAu
         }
 
         var references = ReceiptMetadata.ReadReferences(receipt.ResultMetadata, definition.TargetType);
-        return references is null ? null : new CommittedOperation(clientOperationId, receipt.Action, committedAt, references);
+        if (references is null)
+        {
+            return null;
+        }
+        if (ReceiptMetadata.HasJobReference(references)
+            && StaffAuthorization.Check(current, [PermissionKeys.JobsRead]) != AccessDecision.Allowed)
+        {
+            return null;
+        }
+        return new CommittedOperation(clientOperationId, receipt.Action, committedAt, references);
     }
 }
 
@@ -58,6 +67,12 @@ internal static class ReceiptMetadata
         // IMS-011 receipts contained just TargetId alongside the replay response.
         return recovery.ResultReferences ?? [new OperationReference(targetType, recovery.TargetId)];
     }
+
+    internal static bool ContainsJobReferences(string json, string targetType) =>
+        ReadReferences(json, targetType) is { } references && HasJobReference(references);
+
+    internal static bool HasJobReference(IReadOnlyList<OperationReference> references) =>
+        references.Any(reference => reference.Type is "job" or "job_requirement" or "reservation" or "reservation_event");
 
     private sealed record RecoveryFields(Guid TargetId, OperationReference[]? ResultReferences);
 }

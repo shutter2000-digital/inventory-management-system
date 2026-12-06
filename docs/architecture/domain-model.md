@@ -137,7 +137,7 @@ Invariants:
 
 - Unique normalized code, valid category and unit, threshold nonnegative and in the base unit.
 - A used base unit or precision cannot be changed to reinterpret historic quantities. Use controlled migration/new identity when required by BR-12.
-- Archive requires H=R=0 and no unresolved stock operation or active demand that would require further posting. The active-demand check is a proposed conservative safeguard; confirm Q-05.
+- Archive requires H=R=0 and no unresolved stock operation or active approved demand that would require further posting (enforced in IMS-019/020 and triggers).
 - Historical movement references remain resolvable; do not hard-delete or reuse a material identity.
 - Creation establishes a zero StockPosition and uninitialized opening state in the same application transaction. No normal stock posting before baseline confirmation.
 
@@ -207,7 +207,7 @@ stateDiagram-v2
     Cancelled --> [*]
 ```
 
-Draft preparation has no stock effect. Factory Manager signs off. The proposed activation action commits the approved version, partial reservations and shortage basis together. The Q-05 explicit alternative needs a durable pending-allocation state and guarded completion. Normal new issues/allocations require Active. Completion requires installation/handover and reconciliation, cancellation a reason and explicit issued-stock disposition. Atomically release unused allocations on both transitions. Historical authorized returns/corrections preserve terminal state.
+Draft preparation has no stock effect. Factory Manager authenticates digital sign-off (optional external `signOffReference`, `Q04-D3`; self-prepared BOM approval permitted per `Q04-D2`). Confirmed atomic activation (`Q05-D1`–`D5`, [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md)) freezes the approved BOM revision, creates maximum eligible initial allocations (`min(required, available)`), records shortages and transitions Draft → Active in one transaction with no awaiting-allocation state. Normal new issues/allocations require Active. Ordinary completion follows installation/handover under Factory Manager digital authorization after supervisor confirmation (`Q04-D4`, IMS-023), cancellation requires a reason, and both atomically release unused allocations (`Q05-D6`). Historical authorized returns/corrections preserve terminal state.
 
 ### 8.2 Reservation and ReservationEvent
 
@@ -215,7 +215,7 @@ Reservation: ReservationId, RequirementId, MaterialId (consistent with requireme
 
 Remaining equals allocated minus consumed minus released plus approved compensations. Bounds apply to the original valid allocation and the current state. For initial or later allocation under locks, q ≤ A and the approved unallocated requirement. Factory Manager chooses priorities and explicitly delegates release/reallocation. Allow partial allocation with shortage visibility. Only the same job's reservation can be consumed by an issue. Explicit mixed lines are atomic. Usable returns restore general availability.
 
-IMS-020 implements `Reservation` and `ReservationEvent` with `allocated` and `released` enabled (`consumed`, `compensating_restore` and `compensating_release` remain reserved and fail closed until IMS-021 and IMS-029). In IMS-020, `EffectiveNetIssued` is `0` until IMS-021 adds source-aware job issues; `Reservation` carries `JobId` and `MaterialId` constrained to its immutable `JobRequirement`, and `ReservationEvent` carries `PositionVersion` matching `StockPosition.Version` (see [ADR-020](../adr/020-stock-reservations-and-activation-gate.md)).
+IMS-020 implements `Reservation` and `ReservationEvent` with `allocated` and `released`, and IMS-021 enables `consumed` linked to `issue_movement_id` (`compensating_restore` and `compensating_release` remain reserved and fail closed until IMS-029). `Reservation.Reconciles` verifies `allocated - released - consumed == remaining`, and `SettledQuantity` represents `allocated - remaining`. Authoritative `EffectiveNetIssued` is computed from committed job issue movements (`sum(-quantity_delta)`) in capacity checks (`U = max(0, Q - I - S)`) and reservation reads; IMS-022 will subtract reusable returns once implemented. `Reservation` carries `JobId` and `MaterialId` constrained to its immutable `JobRequirement`, and `ReservationEvent` carries `PositionVersion` matching `StockPosition.Version`. See [ADR-020](../adr/020-stock-reservations-and-activation-gate.md), [ADR-021](../adr/021-source-aware-stock-issues.md) and [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md).
 
 ### 8.3 Job readiness read model
 

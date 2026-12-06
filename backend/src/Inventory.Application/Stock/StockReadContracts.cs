@@ -27,14 +27,19 @@ public sealed record StockBalanceQuery(int Offset, int Limit, string? Search, st
 public sealed record StockPage<T>(IReadOnlyList<T> Items, int TotalCount);
 
 public sealed record StockMovementQuery(int Offset, int Limit, string? Search, bool Descending,
-    Guid? MaterialId, Guid? SupplierId, string? Kind, DateOnly? From, DateOnly? To);
+    Guid? MaterialId, Guid? SupplierId, string? Kind, DateOnly? From, DateOnly? To, Guid? JobId = null);
 
 public sealed record StockActor(Guid Id, string DisplayName);
-public sealed record StockHistorySource(Guid? SupplierId, string? Reference, string? Reason, Guid? OpeningBatchId);
+public sealed record StockHistorySource(Guid? SupplierId, string? Reference, string? Reason, Guid? OpeningBatchId,
+    string? IssueReference = null);
+
+public sealed record StockMovementConsumptionView(Guid EventId, Guid ReservationId, decimal Quantity, long PositionVersion);
 
 public sealed record StockMovementView(Guid Id, Guid PostingId, int LineNo, Guid MaterialId, string MaterialCode,
     string MaterialName, Guid BaseUnitId, string Unit, string Kind, decimal QuantityDelta, long PhysicalVersion,
-    DateOnly EffectiveDate, DateTimeOffset RecordedAt, StockActor Actor, StockHistorySource Source, Guid? OpeningLineId);
+    DateOnly EffectiveDate, DateTimeOffset RecordedAt, StockActor Actor, StockHistorySource Source, Guid? OpeningLineId,
+    Guid? JobId = null, Guid? RequirementId = null, string? JobCardReference = null, string? IssueSource = null,
+    IReadOnlyList<StockMovementConsumptionView>? ConsumedReservations = null);
 
 public sealed record StockPostingView(Guid Id, string Kind, DateOnly EffectiveDate, DateTimeOffset RecordedAt,
     StockActor Actor, StockHistorySource Source, IReadOnlyList<StockMovementView> Movements);
@@ -45,7 +50,7 @@ public interface IStockReader
     Task<StockPage<StockBalanceView>> BalancesAsync(StockBalanceQuery query, CancellationToken ct);
     Task<StockBalanceView?> BalanceAsync(Guid materialId, CancellationToken ct);
     Task<OperationalStockLookup?> LookupAsync(string codeKey, CancellationToken ct);
-    Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope, CancellationToken ct);
-    Task<StockMovementView?> MovementAsync(Guid id, bool supplierScope, CancellationToken ct);
-    Task<StockPostingView?> PostingAsync(Guid id, bool supplierScope, CancellationToken ct);
+    Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope, bool jobScope, CancellationToken ct);
+    Task<StockMovementView?> MovementAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct);
+    Task<StockPostingView?> PostingAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct);
 }

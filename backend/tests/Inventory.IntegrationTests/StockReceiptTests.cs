@@ -94,7 +94,8 @@ public sealed class StockReceiptTests(AuthenticationDatabaseFixture database) : 
         Assert.Equal("PostStockReceipt", recovery.GetProperty("operation").GetString());
         Assert.Equal(result.GetProperty("resultReferences").GetRawText(), recovery.GetProperty("resultReferences").GetRawText());
         await AssertGetProblemAsync(approver, Operations + key, HttpStatusCode.NotFound, "resource.notFound");
-        await AssertGetProblemAsync(manager, $"{Movements}?jobId={Guid.NewGuid()}", BadRequest, "request.invalid");
+        Assert.Empty(Items(await GetAsync(manager, $"{Movements}?jobId={Guid.NewGuid()}")));
+        await AssertGetProblemAsync(manager, $"{Movements}?unsupportedFilter=1", BadRequest, "request.invalid");
         await AssertGetProblemAsync(manager, $"{Movements}?from=2026-06-02&to=2026-06-01", BadRequest, "request.invalid");
     }
 

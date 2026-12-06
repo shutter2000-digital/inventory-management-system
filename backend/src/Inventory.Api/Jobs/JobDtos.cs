@@ -88,11 +88,12 @@ internal sealed record JobRequirementRevisionDto(
     [property: JsonRequired] DateTimeOffset CreatedAt,
     [property: JsonRequired] Guid? ApprovedBy,
     [property: JsonRequired] DateTimeOffset? ApprovedAt,
-    [property: JsonRequired] IReadOnlyList<JobRequirementDto> Lines)
+    [property: JsonRequired] IReadOnlyList<JobRequirementDto> Lines,
+    string? SignOffReference = null)
 {
     internal static JobRequirementRevisionDto From(JobRevisionView item) => new(item.JobId, new RevisionString(item.Revision),
         item.Reason, item.CreatedBy, item.CreatedAt, item.ApprovedBy, item.ApprovedAt,
-        item.Lines.Select(JobRequirementDto.From).ToArray());
+        item.Lines.Select(JobRequirementDto.From).ToArray(), item.SignOffReference);
 }
 
 internal sealed record JobDetailDto([property: JsonRequired] JobSummaryDto Job,

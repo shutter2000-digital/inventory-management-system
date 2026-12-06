@@ -10,7 +10,8 @@ namespace Inventory.Api.Jobs;
 internal static class JobReservationEndpoints
 {
     private const int MaximumRequestBytes = 131_072;
-    private static readonly string[] EventKinds = ["allocated", "released"];
+    private static readonly string[] EventKinds = ["allocated", "released", "consumed"];
+    private static readonly string[] MutationEventKinds = ["allocated", "released"];
     private static readonly string[] IneligibilityReasons = ["material_inactive", "opening_required"];
     private static readonly HashSet<string> ReservationSorts = new(StringComparer.Ordinal) { "createdAt" };
     private static readonly HashSet<string> EventSorts = new(StringComparer.Ordinal) { "recordedAt" };
@@ -32,7 +33,21 @@ internal static class JobReservationEndpoints
             .AddOpenApiOperationTransformer((operation, _, _) =>
             {
                 DescribePath(operation, "id");
-                operation.Description = "Read-only initial allocation and shortage preview for a draft job. Does not reserve stock, create events, or activate the job. Public activation stays disabled while Q-05 is under review.";
+                operation.Description = "Read-only initial allocation and shortage preview for a draft job. Does not reserve stock, create events, or activate the job. Reports global activationEnabled, actor-specific actorCanActivate, draft planEligible, and effective canActivate (activationEnabled && actorCanActivate && planEligible).";
+                return Task.CompletedTask;
+            });
+
+        jobs.MapPost("/{id}/activate", ActivateAsync)
+            .WithName(JobActivationCommands.ActionName)
+            .RequirePermissions(PermissionKeys.JobsActivate, PermissionKeys.JobsReserve, PermissionKeys.JobsRead)
+            .WithMetadata(new IdempotentOperationContract())
+            .Accepts<ActivateJobRequest>("application/json")
+            .Produces<ActivateJobResultDto>()
+            .ProducesApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 503)
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                DescribePath(operation, "id");
+                operation.Description = "Atomically records authenticated digital BOM approval (with optional external signOffReference), reserves the full eligible available quantity min(required, available) per line (omitting zero-quantity rows), records shortages, and transitions a draft job to active. Self-prepared drafts are permitted (Q04-D2). Rejects stale stock versions or under-allocation with 409 job.staleAllocationPlan.";
                 return Task.CompletedTask;
             });
 
@@ -59,7 +74,7 @@ internal static class JobReservationEndpoints
                 DescribePath(operation, "id");
                 DescribePath(operation, "reservationId");
                 DescribeEventList(operation);
-                operation.Description = "Return bounded immutable allocation and release events for one reservation belonging to the specified job.";
+                operation.Description = "Return bounded immutable allocation, release and consumption events for one reservation belonging to the specified job.";
                 return Task.CompletedTask;
             });
 
@@ -122,12 +137,27 @@ internal static class JobReservationEndpoints
         if (!BusinessMutationTransport.TryUuid(id, out var jobId))
             return BusinessMutationTransport.InvalidId();
 
-        var lookup = await store.ReadAllocationPlanAsync(jobId, ct);
+        var actorCanActivate = JobActivationCommands.Action.Check(authorization.Actor) == AccessDecision.Allowed;
+        var lookup = await store.ReadAllocationPlanAsync(jobId, actorCanActivate, ct);
         if (!lookup.Found)
             return ApiProblems.ForStatus(404);
         if (!lookup.IsDraft)
             return ApiProblems.Create(409, "job.draftRequired", "Initial allocation preview is only available for draft jobs.");
         return Results.Ok(AllocationPlanDto.From(lookup.Plan!));
+    }
+
+    private static async Task<IResult> ActivateAsync(HttpContext http, JobActivationCommands commands, CancellationToken ct)
+    {
+        var (id, key, request, failure) = await BusinessMutationTransport.ReadAsync<ActivateJobRequest>(
+            http, create: false, MaximumRequestBytes, "job activation", ct);
+        if (failure is not null) return failure;
+        if (request!.Input is not { } input)
+            return ApiProblems.InvalidRequest(new ApiFieldError("allocations", ApiErrorCodes.InvalidRequest,
+                "Supply an allocation line object for each reviewed requirement."));
+
+        var result = await commands.ActivateAsync(key, id, input, ct);
+        return BusinessMutationTransport.Write(http, result,
+            view => ActivateJobResultDto.From(view, key, result.CommittedAt!.Value));
     }
 
     private static async Task<IResult> ReadReservationsAsync(string id, HttpContext http, StaffAuthorization authorization,
@@ -220,6 +250,7 @@ internal static class JobReservationEndpoints
     }
 
     internal static OpenApiSchema EventKindSchema() => Choices(EventKinds);
+    internal static OpenApiSchema MutationEventKindSchema() => Choices(MutationEventKinds);
 
     internal static OpenApiSchema NullableIneligibilitySchema() => new()
     {

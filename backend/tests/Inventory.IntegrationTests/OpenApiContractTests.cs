@@ -45,23 +45,28 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
             "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
-            "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
+            "/api/v1/jobs/{id}/activate", "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
             "/api/v1/jobs/{id}/requirements/{materialId}", "/api/v1/jobs/{id}/reservations",
             "/api/v1/jobs/{id}/reservations/release", "/api/v1/jobs/{id}/reservations/{reservationId}/events",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
             "/api/v1/operations/{clientOperationId}",
-            "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}", "/api/v1/stock/lookup",
+            "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}", "/api/v1/stock/issues", "/api/v1/stock/lookup",
             "/api/v1/stock/movements", "/api/v1/stock/movements/{id}", "/api/v1/stock/postings/{id}", "/api/v1/stock/receipts",
             "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(53, ids.Length);
+        Assert.Equal(55, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
-        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
+        Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
+        // Future return, waste, correction and closure endpoints remain absent.
+        Assert.False(paths.TryGetProperty("/api/v1/stock/returns", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/complete", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/cancel", out _));
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
         Assert.Equal("cookie", cookie.GetProperty("in").GetString());
@@ -163,8 +168,18 @@ public sealed class OpenApiContractTests
             Assert.Equal(RevisionString.Pattern, Resolve(root, summary.GetProperty("version")).GetProperty("pattern").GetString());
         }
 
-        // Q-05 review gate: activation must not be advertised publicly.
-        Assert.False(paths.TryGetProperty(jobs + "/{id}/activate", out _));
+        // Confirmed Q-04/Q-05 (ADR-022): public atomic activation endpoint is published with optional signOffReference.
+        var activate = paths.GetProperty(jobs + "/{id}/activate").GetProperty("post");
+        AssertAccess(activate, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+        Assert.Equal("ActivateJob", activate.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { PermissionKeys.JobsActivate, PermissionKeys.JobsRead, PermissionKeys.JobsReserve },
+            SupplierPermissionKeys(activate).Order(StringComparer.Ordinal));
+        var activateBody = Resolve(root, activate.GetProperty("requestBody").GetProperty("content")
+            .GetProperty("application/json").GetProperty("schema"));
+        Assert.False(activateBody.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(new[] { "allocations", "expectedJobVersion", "expectedRequirementRevision", "reason" },
+            activateBody.GetProperty("required").EnumerateArray().Select(f => f.GetString()).Order(StringComparer.Ordinal));
+        Assert.True(activateBody.GetProperty("properties").TryGetProperty("signOffReference", out _));
 
         var preview = paths.GetProperty(jobs + "/{id}/allocation-plan").GetProperty("get");
         AssertAccess(preview, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
@@ -173,6 +188,8 @@ public sealed class OpenApiContractTests
             SupplierPermissionKeys(preview).Order(StringComparer.Ordinal));
         var previewBody = ResponseSchema(root, preview, "200", "application/json").GetProperty("properties");
         Assert.True(previewBody.TryGetProperty("activationEnabled", out _));
+        Assert.True(previewBody.TryGetProperty("actorCanActivate", out _));
+        Assert.True(previewBody.TryGetProperty("planEligible", out _));
         Assert.True(previewBody.TryGetProperty("canActivate", out _));
 
         var resRead = paths.GetProperty(jobs + "/{id}/reservations").GetProperty("get");
@@ -188,8 +205,9 @@ public sealed class OpenApiContractTests
         Assert.Equal(new[] { PermissionKeys.JobsRead }, SupplierPermissionKeys(eventRead));
         var eventItem = Resolve(root, ResponseSchema(root, eventRead, "200", "application/json")
             .GetProperty("properties").GetProperty("items").GetProperty("items")).GetProperty("properties");
-        Assert.Equal(new[] { "allocated", "released" },
+        Assert.Equal(new[] { "allocated", "released", "consumed" },
             eventItem.GetProperty("kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+        Assert.True(eventItem.TryGetProperty("issueMovementId", out _));
 
         foreach (var (path, status, requiredFields, permissions, expectLocation) in new[]
         {
@@ -246,9 +264,24 @@ public sealed class OpenApiContractTests
         Assert.Equal("code", Assert.Single(lookup.GetProperty("parameters").EnumerateArray()).GetProperty("name").GetString());
         Assert.Equal(new[] { "available", "code", "name", "unit" }, ResponseSchema(root, lookup, "200", "application/json")
             .GetProperty("properties").EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        var issue = paths.GetProperty(stock + "/issues").GetProperty("post");
+        AssertAccess(issue, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+        Assert.Equal("PostStockIssue", issue.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { PermissionKeys.MaterialsRead, PermissionKeys.StockBalanceRead, PermissionKeys.StockIssuePost,
+            PermissionKeys.StockMovementsRead }, SupplierPermissionKeys(issue).Order(StringComparer.Ordinal));
+        var issueHeaders = issue.GetProperty("responses").GetProperty("201").GetProperty("headers");
+        Assert.True(issueHeaders.TryGetProperty("Idempotency-Replayed", out _));
+        Assert.True(issueHeaders.TryGetProperty("Location", out _));
+        var issueRequest = Resolve(root, issue.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+        Assert.False(issueRequest.GetProperty("additionalProperties").GetBoolean());
+        var issueLine = Resolve(root, issueRequest.GetProperty("properties").GetProperty("lines").GetProperty("items"));
+        Assert.False(issueLine.GetProperty("additionalProperties").GetBoolean());
+        Assert.Equal(new[] { "reserved", "unreservedJob", "unreservedNonJob" },
+            issueLine.GetProperty("properties").GetProperty("kind").GetProperty("enum").EnumerateArray().Select(v => v.GetString()));
+
         var movements = paths.GetProperty(stock + "/movements").GetProperty("get");
         Assert.Equal(new[] { PermissionKeys.StockMovementsRead }, SupplierPermissionKeys(movements));
-        Assert.Equal(new[] { "direction", "from", "materialId", "page", "pageSize", "search", "sort", "supplierId", "to", "type" },
+        Assert.Equal(new[] { "direction", "from", "jobId", "materialId", "page", "pageSize", "search", "sort", "supplierId", "to", "type" },
             movements.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString())
                 .Order(StringComparer.Ordinal));
     }

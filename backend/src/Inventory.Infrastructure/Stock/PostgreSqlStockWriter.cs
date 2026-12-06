@@ -166,6 +166,7 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             BaseUnitId = line.BaseUnitId,
             QuantityDelta = line.QuantityDelta,
             Kind = posting.Kind,
+            IssueSource = draft.Kind == PhysicalPostingKind.Issue ? "non_job" : null,
             NonJobPurpose = Optional(line.NonJobPurpose),
             PositionPhysicalVersion = transitions[line.MaterialId].After.PhysicalVersion
         }).ToArray();
@@ -323,6 +324,176 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         staged = true;
         var effectiveDate = StockBusinessDate.At(transaction.RecordedAt);
         return new ReservationStageResult(new StagedReservationPositions(effectiveDate,
+            affectedMaterials.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
+    }
+
+    public IssueStageResult StageIssue(BusinessTransaction transaction, StockIssueDraft draft)
+    {
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged)
+        {
+            throw new InvalidOperationException("Issue staging requires one complete lock set in the active transaction.");
+        }
+
+        var access = StaffAuthorization.Check(transaction.Actor, [PermissionKeys.StockIssuePost]);
+        if (access != AccessDecision.Allowed)
+        {
+            return new IssueStageResult(Failure: BusinessFailure.Denied(access));
+        }
+
+        var today = StockBusinessDate.At(transaction.RecordedAt);
+        if (draft.EffectiveDate is { } requested && requested != today)
+        {
+            return new IssueStageResult(Failure: BusinessFailure.Invalid("effectiveDate",
+                "Use the current Colombo business date.", "date.invalid"));
+        }
+        if (draft.Lines.Count is < 1 or > IssueCommands.MaximumLines)
+        {
+            return new IssueStageResult(Failure: BusinessFailure.Invalid("lines",
+                $"Supply between 1 and {IssueCommands.MaximumLines} issue lines."));
+        }
+        if (!CatalogueText.ValidText(draft.Notes, CatalogueText.NotesLength))
+        {
+            return new IssueStageResult(Failure: BusinessFailure.Invalid("notes", "Use at most 1000 characters."));
+        }
+        var reference = Optional(draft.Reference);
+        if (reference is not null && (reference.Length > IssueCommands.ReferenceLength || reference.Any(char.IsControl)))
+        {
+            return new IssueStageResult(Failure: BusinessFailure.Invalid("reference",
+                "Supply a single-line issue reference of at most 128 characters."));
+        }
+
+        var lockedJobSet = resources.Plan.JobIds.ToHashSet();
+        var effectsByMaterial = new Dictionary<Guid, List<StockEffect>>();
+        for (var i = 0; i < draft.Lines.Count; i++)
+        {
+            var line = draft.Lines[i];
+            if (!resources.Rows.TryGetValue(line.MaterialId, out var row))
+            {
+                return new IssueStageResult(RecomputeResources: true);
+            }
+            if (!row.Material.IsActive)
+            {
+                return new IssueStageResult(Failure: new BusinessFailure(409, "stock.materialInactive",
+                    "The material is archived.", $"lines[{i}].materialId"));
+            }
+            if (line.BaseUnitId != row.Material.BaseUnitId)
+            {
+                return new IssueStageResult(Failure: BusinessFailure.Invalid($"lines[{i}].materialId",
+                    "Use each material's current base unit.", "unit.mismatch"));
+            }
+            if (line.Quantity <= 0)
+            {
+                return new IssueStageResult(Failure: BusinessFailure.Invalid($"lines[{i}].quantity",
+                    "Supply a positive exact quantity.", "quantity.invalid"));
+            }
+
+            if (!effectsByMaterial.TryGetValue(line.MaterialId, out var materialEffects))
+            {
+                materialEffects = [];
+                effectsByMaterial[line.MaterialId] = materialEffects;
+            }
+
+            switch (line.Mode)
+            {
+                case IssueSourceMode.Reserved:
+                    if (line.JobId is not Guid resJobId || !lockedJobSet.Contains(resJobId))
+                        return new IssueStageResult(RecomputeResources: true);
+                    if (line.RequirementId is not Guid || Optional(line.NonJobPurpose) is not null
+                        || line.Allocations is null || line.Allocations.Count == 0
+                        || line.Allocations.Any(item => item.Quantity <= 0)
+                        || line.Allocations.Sum(item => item.Quantity) != line.Quantity)
+                    {
+                        return new IssueStageResult(Failure: BusinessFailure.Invalid($"lines[{i}]",
+                            "Reserved issue lines require matching requirement and reservation allocations."));
+                    }
+                    materialEffects.Add(new StockEffect(-line.Quantity, -line.Quantity));
+                    break;
+
+                case IssueSourceMode.UnreservedJob:
+                    if (line.JobId is not Guid unresJobId || !lockedJobSet.Contains(unresJobId))
+                        return new IssueStageResult(RecomputeResources: true);
+                    if (line.RequirementId is not Guid || Optional(line.NonJobPurpose) is not null
+                        || line.Allocations is { Count: > 0 })
+                    {
+                        return new IssueStageResult(Failure: BusinessFailure.Invalid($"lines[{i}]",
+                            "Unreserved job issue lines require a requirement without allocations or non-job purpose."));
+                    }
+                    materialEffects.Add(new StockEffect(-line.Quantity, 0m));
+                    break;
+
+                case IssueSourceMode.UnreservedNonJob:
+                    if (line.JobId is not null || line.RequirementId is not null || line.Allocations is { Count: > 0 }
+                        || Optional(line.NonJobPurpose) is null)
+                    {
+                        return new IssueStageResult(Failure: BusinessFailure.Invalid($"lines[{i}]",
+                            "Non-job issue lines require an explicit purpose without job references."));
+                    }
+                    materialEffects.Add(new StockEffect(-line.Quantity, 0m));
+                    break;
+
+                default:
+                    return new IssueStageResult(Failure: Unsupported);
+            }
+        }
+
+        var affectedMaterials = resources.Plan.MaterialIds.Where(effectsByMaterial.ContainsKey).ToArray();
+        var transitions = new Dictionary<Guid, StockTransition>(affectedMaterials.Length);
+        foreach (var materialId in affectedMaterials)
+        {
+            var row = resources.Rows[materialId];
+            var failure = row.Position.State.Plan(effectsByMaterial[materialId], row.Material.AllowedDecimalPlaces, out var transition);
+            if (failure != StockFailure.None)
+            {
+                return new IssueStageResult(Failure: MapFailure(failure));
+            }
+            transitions.Add(materialId, transition!);
+        }
+
+        var posting = new StockPosting
+        {
+            Id = Guid.NewGuid(),
+            ActorId = transaction.Actor.UserId,
+            OperationReceiptId = transaction.ReceiptId,
+            Kind = "issue",
+            EffectiveDate = draft.EffectiveDate ?? today,
+            RecordedAt = transaction.RecordedAt,
+            IssueReference = reference,
+            Reason = Optional(draft.Notes)
+        };
+
+        var movements = new StockMovement[draft.Lines.Count];
+        var stagedMovements = new StagedIssueMovement[draft.Lines.Count];
+        for (var i = 0; i < draft.Lines.Count; i++)
+        {
+            var line = draft.Lines[i];
+            var after = transitions[line.MaterialId].After;
+            var movementId = Guid.NewGuid();
+            movements[i] = new StockMovement
+            {
+                Id = movementId,
+                PostingId = posting.Id,
+                LineNumber = i + 1,
+                MaterialId = line.MaterialId,
+                BaseUnitId = line.BaseUnitId,
+                Kind = "issue",
+                QuantityDelta = -line.Quantity,
+                RequirementId = line.RequirementId,
+                IssueSource = IssueSourceModes.ToDatabaseValue(line.Mode),
+                NonJobPurpose = Optional(line.NonJobPurpose),
+                PositionPhysicalVersion = after.PhysicalVersion
+            };
+            stagedMovements[i] = new StagedIssueMovement(movementId, i + 1, line.MaterialId, after.PhysicalVersion, after.Version);
+        }
+
+        foreach (var materialId in affectedMaterials)
+        {
+            resources.Rows[materialId].Position.ApplyIssue(transitions[materialId], transaction.RecordedAt);
+        }
+        db.StockPostings.Add(posting);
+        db.StockMovements.AddRange(movements);
+        staged = true;
+
+        return new IssueStageResult(new StagedIssue(posting.Id, posting.EffectiveDate, stagedMovements,
             affectedMaterials.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
     }
 

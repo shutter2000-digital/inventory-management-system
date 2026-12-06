@@ -58,6 +58,59 @@ public sealed record StagedReservationPositions(DateOnly EffectiveDate, IReadOnl
 public sealed record ReservationStageResult(StagedReservationPositions? Staged = null, BusinessFailure? Failure = null,
     bool RecomputeResources = false);
 
+public enum IssueSourceMode
+{
+    Reserved,
+    UnreservedJob,
+    UnreservedNonJob
+}
+
+public static class IssueSourceModes
+{
+    public static string ToDatabaseValue(IssueSourceMode mode) => mode switch
+    {
+        IssueSourceMode.Reserved => "reserved",
+        IssueSourceMode.UnreservedJob => "unreserved_job",
+        IssueSourceMode.UnreservedNonJob => "non_job",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown issue source mode.")
+    };
+
+    public static string ToApiValue(IssueSourceMode mode) => mode switch
+    {
+        IssueSourceMode.Reserved => "reserved",
+        IssueSourceMode.UnreservedJob => "unreservedJob",
+        IssueSourceMode.UnreservedNonJob => "unreservedNonJob",
+        _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown issue source mode.")
+    };
+
+    public static bool TryParseApiValue(string? value, out IssueSourceMode mode)
+    {
+        switch (value)
+        {
+            case "reserved": mode = IssueSourceMode.Reserved; return true;
+            case "unreservedJob": mode = IssueSourceMode.UnreservedJob; return true;
+            case "unreservedNonJob": mode = IssueSourceMode.UnreservedNonJob; return true;
+            default: mode = default; return false;
+        }
+    }
+}
+
+public sealed record StockIssueAllocationDraft(Guid ReservationId, decimal Quantity);
+
+public sealed record StockIssueLineDraft(IssueSourceMode Mode, Guid MaterialId, Guid BaseUnitId, decimal Quantity,
+    Guid? JobId = null, Guid? RequirementId = null, string? NonJobPurpose = null,
+    IReadOnlyList<StockIssueAllocationDraft>? Allocations = null);
+
+public sealed record StockIssueDraft(IReadOnlyList<StockIssueLineDraft> Lines, DateOnly? EffectiveDate = null,
+    string? Reference = null, string? Notes = null);
+
+public sealed record StagedIssueMovement(Guid MovementId, int LineNo, Guid MaterialId, long PhysicalVersion, long PositionVersion);
+
+public sealed record StagedIssue(Guid PostingId, DateOnly EffectiveDate, IReadOnlyList<StagedIssueMovement> Movements,
+    IReadOnlyList<PostedPosition> Positions);
+
+public sealed record IssueStageResult(StagedIssue? Issue = null, BusinessFailure? Failure = null, bool RecomputeResources = false);
+
 public interface IStockWriter
 {
     Task<StockLockResult> LockAsync(StockLockPlan plan, CancellationToken ct);
@@ -65,6 +118,7 @@ public interface IStockWriter
     StockStageResult StagePhysical(BusinessTransaction transaction, PhysicalPostingDraft draft);
     OpeningStageResult StageOpening(BusinessTransaction transaction, OpeningBatch approved, IReadOnlyList<OpeningLine> lines);
     ReservationStageResult StageReservations(BusinessTransaction transaction, IReadOnlyList<ReservationStockEffect> effects);
+    IssueStageResult StageIssue(BusinessTransaction transaction, StockIssueDraft draft);
 }
 
 public static class StockBusinessDate
