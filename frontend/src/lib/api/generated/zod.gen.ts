@@ -37,8 +37,30 @@ export const zCsrfResponse = z.object({
  */
 export const zDecimalString = z.string().regex(/^-?(0|[1-9][0-9]{0,11})([.][0-9]{1,6})?$/);
 
+export const zClosureMaterialDto = z.object({
+    approvedQuantity: zDecimalString.nullable(),
+    baseUnitId: z.uuid(),
+    effectiveNetIssued: zDecimalString,
+    grossIssued: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
+    materialId: z.uuid(),
+    originalApprovedQuantity: zDecimalString.nullable(),
+    outstandingReserved: zDecimalString,
+    quantityPrecision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+    requirementId: z.uuid(),
+    reusableReturned: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
+    unitSymbol: z.string()
+});
+
 export const zHealthResponse = z.object({
     status: z.string()
+});
+
+export const zJobHandoverConfirmationDto = z.object({
+    customerHandoverConfirmed: z.boolean(),
+    externalHandoverReference: z.string().nullable(),
+    installationConfirmed: z.boolean(),
+    materialReconciliationConfirmed: z.boolean(),
+    supervisorConfirmation: z.string()
 });
 
 export const zJobLineRequest = z.object({
@@ -229,6 +251,13 @@ export const zAllocationPlanDto = z.object({
     requirementRevision: zRevisionString
 });
 
+export const zCancelJobRequest = z.object({
+    expectedApprovedRevision: z.string().regex(/^(0|[1-9][0-9]{0,18})$/).optional(),
+    expectedJobVersion: zRevisionString,
+    reason: z.string().min(1).max(1000),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/)
+});
+
 export const zCatalogueArchiveRequest = z.object({
     expectedVersion: zRevisionString,
     reason: z.string().min(1).max(1000)
@@ -238,6 +267,19 @@ export const zCategoryUpdateRequest = z.object({
     code: z.string().min(1).max(64),
     expectedVersion: zRevisionString,
     name: z.string().min(1).max(200)
+});
+
+export const zClosureReleaseDto = z.object({
+    baseUnitId: z.uuid(),
+    eventId: z.uuid(),
+    eventNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    materialId: z.uuid(),
+    quantityPrecision: z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+    releasedQuantity: zDecimalString,
+    requirementId: z.uuid(),
+    reservationId: z.uuid(),
+    reservationVersion: zRevisionString,
+    unitSymbol: z.string()
 });
 
 export const zCommittedIssueConsumptionDto = z.object({
@@ -297,6 +339,96 @@ export const zCommittedReservationLineDto = z.object({
     reservationId: z.uuid(),
     reservationVersion: zRevisionString,
     unitSymbol: z.string()
+});
+
+export const zCompleteJobRequest = z.object({
+    customerHandoverConfirmed: z.boolean(),
+    expectedApprovedRevision: zRevisionString,
+    expectedJobVersion: zRevisionString,
+    externalHandoverReference: z.string().min(0).max(128).nullish(),
+    installationConfirmed: z.boolean(),
+    materialReconciliationConfirmed: z.boolean(),
+    reason: z.string().min(1).max(1000),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/),
+    supervisorConfirmation: z.string().min(1).max(1000)
+});
+
+export const zJobClosureEvidenceDto = z.object({
+    actorId: z.uuid(),
+    approvedRevision: zRevisionString.nullable(),
+    confirmation: zJobHandoverConfirmationDto.nullable(),
+    effectiveDate: z.iso.date(),
+    id: z.uuid(),
+    jobId: z.uuid(),
+    previousJobVersion: zRevisionString,
+    previousStatus: z.enum(['draft', 'active']),
+    reason: z.string(),
+    recordedAt: z.iso.datetime({ offset: true }),
+    resultingJobVersion: zRevisionString,
+    reviewedMaterials: z.array(zClosureMaterialDto),
+    reviewedStateToken: z.string().regex(/^[0-9a-f]{64}$/),
+    status: z.enum(['completed', 'cancelled'])
+});
+
+export const zJobClosureResultDto = z.object({
+    closure: zJobClosureEvidenceDto,
+    committedAt: z.iso.datetime({ offset: true }),
+    operationId: z.uuid(),
+    releasedReservations: z.array(zClosureReleaseDto),
+    resultReferences: z.array(zOperationReference)
+});
+
+export const zJobMaterialReadinessDto = z.object({
+    approvedQuantity: zDecimalString.nullable(),
+    coverage: z.union([
+        z.literal('covered'),
+        z.literal('partiallyCovered'),
+        z.literal('unallocated')
+    ]).nullable(),
+    currentAvailable: zDecimalString.nullable(),
+    currentlyCoverableShortage: zDecimalString.nullable(),
+    effectiveNetIssued: zDecimalString,
+    fullyNetIssued: z.boolean(),
+    grossIssued: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
+    material: zJobMaterialDto,
+    originalApprovedQuantity: zDecimalString.nullable(),
+    outstandingReserved: zDecimalString,
+    remainingIssueDemand: zDecimalString,
+    requirementId: z.uuid(),
+    requirementVersion: zRevisionString.nullable(),
+    reusableReturned: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
+    stockPhysicalVersion: zRevisionString.nullable(),
+    stockVersion: zRevisionString.nullable(),
+    unallocatedDemand: zDecimalString
+});
+
+export const zJobReadinessDto = z.object({
+    actorCanClose: z.boolean(),
+    asOf: z.iso.datetime({ offset: true }),
+    canCancel: z.boolean(),
+    canComplete: z.boolean(),
+    cancellationBlocker: z.string().nullable(),
+    closure: zJobClosureEvidenceDto.nullable(),
+    completionBlocker: z.string().nullable(),
+    currentApprovedRevision: zRevisionString.nullable(),
+    currentAvailabilityDisclosed: z.boolean(),
+    currentRequirementRevision: zRevisionString,
+    hasApprovedRequirements: z.boolean(),
+    jobCardReference: z.string(),
+    jobId: z.uuid(),
+    jobVersion: zRevisionString,
+    materialObligationsActionable: z.boolean(),
+    originalApprovedRevision: zRevisionString.nullable(),
+    postIssueWasteRecordingSupported: z.boolean(),
+    replacementApprovalSupported: z.boolean(),
+    requirements: z.array(zJobMaterialReadinessDto),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/).nullable(),
+    status: z.enum([
+        'draft',
+        'active',
+        'completed',
+        'cancelled'
+    ])
 });
 
 export const zJobReallocationOperationDto = z.object({
@@ -1297,6 +1429,47 @@ export const zPreviewJobAllocationPlanPath = z.object({
  * OK
  */
 export const zPreviewJobAllocationPlanResponse = zAllocationPlanDto;
+
+export const zCancelJobBody = zCancelJobRequest;
+
+export const zCancelJobHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zCancelJobPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zCancelJobResponse = zJobClosureResultDto;
+
+export const zCompleteJobBody = zCompleteJobRequest;
+
+export const zCompleteJobHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zCompleteJobPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zCompleteJobResponse = zJobClosureResultDto;
+
+export const zGetJobReadinessPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetJobReadinessResponse = zJobReadinessDto;
 
 export const zGetJobRequirementRevisionPath = z.object({
     id: z.uuid(),

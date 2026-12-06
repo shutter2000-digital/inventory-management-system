@@ -259,11 +259,12 @@ IMS-021 adds `POST /api/v1/stock/issues` (`PostStockIssue`, `201 Created`, `Loca
 
 Controlled waste and write-off remain in the Q-06 and IMS-028 scope.
 
-### IMS-023 handoff
-Apply confirmed `Q04-D4` (Factory Manager digital completion after supervisor handover confirmation; Director approval and external signed handover document not mandatory) and `Q05-D6` (atomic automatic release of remaining reservations on completion or cancellation; no automatic return of issued physical material). Extend `ims.protect_job_identity()` narrowly for the reviewed terminal commands only.
+### Job readiness and normal closure (IMS-023)
+
+`GetJobReadiness` reads approved and original quantities, issues, returns, remaining commitments and closure evidence under one database snapshot. `CompleteJob` records authenticated handover and material reconciliation. `CancelJob` supports Draft or Active jobs with all issued material reconciled. Pass the reviewed job version, approved revision where applicable, and readiness token. Both actions commit the immutable decision, release events, stock projection, audit and receipt together. [Closure ADR](../docs/adr/024-job-readiness-and-normal-closure.md)
 
 ```sh
-dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~JobReservation|FullyQualifiedName~JobActivation|FullyQualifiedName~StockIssue|FullyQualifiedName~StockReturn|FullyQualifiedName~PostgreSqlMigrationTests'
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~JobClosure|FullyQualifiedName~JobReservation|FullyQualifiedName~JobActivation|FullyQualifiedName~StockIssue|FullyQualifiedName~StockReturn|FullyQualifiedName~PostgreSqlMigrationTests'
 ```
 
 ## Author migrations

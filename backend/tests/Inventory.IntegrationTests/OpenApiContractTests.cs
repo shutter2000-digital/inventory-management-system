@@ -45,7 +45,8 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
             "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
-            "/api/v1/jobs/{id}/activate", "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
+            "/api/v1/jobs/{id}/activate", "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/cancel",
+            "/api/v1/jobs/{id}/complete", "/api/v1/jobs/{id}/readiness", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
             "/api/v1/jobs/{id}/requirements/{materialId}", "/api/v1/jobs/{id}/reservations",
             "/api/v1/jobs/{id}/reservations/release", "/api/v1/jobs/{id}/reservations/{reservationId}/events",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
@@ -68,8 +69,7 @@ public sealed class OpenApiContractTests
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
         Assert.False(paths.TryGetProperty("/api/v1/stock/issue-waste", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/complete", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/cancel", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/jobs/{id}/exceptional-closure", out _));
 
         var cookie = root.GetProperty("components").GetProperty("securitySchemes").GetProperty("staffCookie");
         Assert.Equal("cookie", cookie.GetProperty("in").GetString());
@@ -120,6 +120,7 @@ public sealed class OpenApiContractTests
         AssertCatalogue(root, paths);
         AssertStaffAccountReads(root, paths);
         AssertJobs(root, paths);
+        AssertJobClosure(root, paths);
         var recovery = paths.GetProperty("/api/v1/operations/{clientOperationId}").GetProperty("get");
         AssertAccess(recovery, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
         Assert.Equal("GetOperationStatus", recovery.GetProperty("operationId").GetString());
@@ -261,6 +262,36 @@ public sealed class OpenApiContractTests
             var body = Resolve(root, write.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
             Assert.False(body.GetProperty("additionalProperties").GetBoolean());
             Assert.Equal(requiredFields, body.GetProperty("required").EnumerateArray().Select(f => f.GetString()).Order(StringComparer.Ordinal));
+        }
+    }
+
+    private static void AssertJobClosure(JsonElement root, JsonElement paths)
+    {
+        const string job = "/api/v1/jobs/{id}";
+        var readiness = paths.GetProperty(job + "/readiness").GetProperty("get");
+        Assert.Equal("GetJobReadiness", readiness.GetProperty("operationId").GetString());
+        AssertAccess(readiness, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+        Assert.Equal([PermissionKeys.JobsRead], SupplierPermissionKeys(readiness));
+        var state = ResponseSchema(root, readiness, "200", "application/json").GetProperty("properties");
+        var line = Resolve(root, state.GetProperty("requirements").GetProperty("items")).GetProperty("properties");
+        Assert.Equal(DecimalString.Pattern, Resolve(root, line.GetProperty("remainingIssueDemand")).GetProperty("pattern").GetString());
+        Assert.Equal(RevisionString.Pattern, Resolve(root, state.GetProperty("jobVersion")).GetProperty("pattern").GetString());
+        foreach (var (path, action) in new[] { ("/complete", "CompleteJob"), ("/cancel", "CancelJob") })
+        {
+            var command = paths.GetProperty(job + path).GetProperty("post");
+            Assert.Equal(action, command.GetProperty("operationId").GetString());
+            AssertAccess(command, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+            Assert.Equal(new[] { PermissionKeys.JobsClose, PermissionKeys.JobsRead }, SupplierPermissionKeys(command).Order(StringComparer.Ordinal));
+            Assert.True(command.GetProperty("responses").GetProperty("200").GetProperty("headers").TryGetProperty("Idempotency-Replayed", out _));
+            var input = Resolve(root, command.GetProperty("requestBody").GetProperty("content")
+                .GetProperty("application/json").GetProperty("schema"));
+            Assert.False(input.GetProperty("additionalProperties").GetBoolean());
+            var properties = input.GetProperty("properties");
+            Assert.Equal(path == "/complete", properties.TryGetProperty("supervisorConfirmation", out _));
+            Assert.False(properties.TryGetProperty("exceptionApproved", out _));
+            var result = ResponseSchema(root, command, "200", "application/json").GetProperty("properties");
+            Assert.Equal("date-time", result.GetProperty("committedAt").GetProperty("format").GetString());
+            Assert.True(result.TryGetProperty("releasedReservations", out _));
         }
     }
 

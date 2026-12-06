@@ -160,9 +160,19 @@ public static class ApiOpenApi
         {
             schema.Properties["status"] = JobEndpoints.StatusSchema();
         }
-        else if (type == typeof(JobReservationsResponseDto) && schema.Properties?.ContainsKey("status") == true)
+        else if ((type == typeof(JobReservationsResponseDto) || type == typeof(JobReadinessDto))
+            && schema.Properties?.ContainsKey("status") == true)
         {
             schema.Properties["status"] = JobEndpoints.StatusSchema();
+        }
+        else if (type == typeof(JobClosureEvidenceDto) && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = StockOpenApi.Choices("completed", "cancelled");
+            schema.Properties["previousStatus"] = StockOpenApi.Choices("draft", "active");
+        }
+        else if (type == typeof(JobMaterialReadinessDto) && schema.Properties?.ContainsKey("coverage") == true)
+        {
+            schema.Properties["coverage"] = StockOpenApi.NullableChoices("covered", "partiallyCovered", "unallocated");
         }
         else if (type == typeof(AllocationPlanDto) && schema.Properties?.ContainsKey("jobStatus") == true)
         {
