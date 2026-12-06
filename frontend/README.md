@@ -116,15 +116,31 @@ Readiness shows first and current approved quantities, gross issues, reusable re
 
 Check operation status when a response is uncertain. A 404 keeps the result unresolved. Same-key replay uses the exact request and original verified scope. After an account switch, the original actor can check the stored reminder. Original approval and reservation results stay separate from refreshed job, stock and event queries. Recovery returns authorized job links, including both jobs after reallocation. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
 
-### Browser verification and IMS-025 handoff
+### Job and fulfillment verification
 
-Run `pnpm --dir tests/e2e test:auth-ui jobs.spec.ts` against the disposable Compose UI database or run the complete `test:auth-ui` suite. Inspect `tests/e2e/test-results/ims-024-visual/` or the `ims-024-visual-review` CI artifact for desktop, tablet and narrow mobile layouts. [Browser setup](../.github/workflows/README.md)
+Use the normal disposable Compose stack for `pnpm --dir tests/e2e test:auth-ui`. The job and fulfillment specs retain desktop, tablet and mobile evidence in the `ims-024-visual-review` and `ims-025-visual-review` CI artifacts. [Browser setup](../.github/workflows/README.md) · [IMS-025 verification](../docs/testing/ims-025.md)
 
-- **Issue stock.** IMS-025 adds the `PostStockIssue` screen with explicit `reserved`, `unreservedJob` and `unreservedNonJob` modes and atomic mixed-line postings. Keep job filters, linked references and printable evidence within authorized projections. [Stock issues ADR](../docs/adr/021-source-aware-stock-issues.md)
-- **Reusable returns.** Use `GetIssueDispositions` for source units, capacity and paged history, and `PostStockReturn` for verified returns. Refresh capacity after a conflict. Job-linked return reasons and links require live `jobs.read`. [Reusable returns ADR](../docs/adr/023-reusable-returns-and-issue-dispositions.md)
-- **Completion and cancellation.** Use `GetJobReadiness` for permissions, material blockers and exact review tokens. Confirm closure explicitly, record handover or cancellation evidence, and show the original closure result before refreshing live records. [Closure ADR](../docs/adr/024-job-readiness-and-normal-closure.md)
+## Issue, return and closure workflows
 
-IMS-026 follows IMS-025 with integrated Gate 2 verification. Q-03 Storekeeper and Supervisor projections and Q-06/IMS-028 waste, replacement and exceptional closure decisions still require review. [Company workflow decisions](../docs/requirements/company-validation.md)
+| Route | Staff workflow | Access |
+| --- | --- | --- |
+| `/app/inventory/issue` | One ordered posting for reserved, unreserved-job and internal-purpose issues | `stock.issue.post` plus standard material, balance and movement history scope. Job lines also need `jobs.read`. |
+| `/app/jobs/:jobId/issue` | Issue stock for an active job with its job card selected | Issue grants and `jobs.read` |
+| `/app/inventory/movements/:movementId/dispositions` | Inspect the original issue, source unit, remaining capacity and paged disposition history | Standard `stock.movements.read` scope. Job-linked sources also need `jobs.read`. |
+| `/app/inventory/returns` and `/app/inventory/returns/:movementId` | Find an original issue or start with a specific original issue, then return physically verified reusable stock | `stock.return.post` plus standard material, balance and history scope. Job-linked sources also need `jobs.read`. |
+| `/app/jobs/:jobId/complete` and `/app/jobs/:jobId/cancel` | Record ordinary completion or cancellation when readiness permits | `jobs.read` and `jobs.close` |
+
+Reserved issue lines use exact allocations against the job’s own reservation rows. Use each reservation once per line and review its version. Unreserved job lines show unallocated demand separately from free stock. Internal issues require a meaningful purpose. The review validates totals across repeated material, requirement and reservation selections before posting the whole request. Optional issue reference and notes follow the stock API. New issues and returns use the server’s current Colombo business date. [Stock issues ADR](../docs/adr/021-source-aware-stock-issues.md)
+
+Return discovery uses committed issue movements, bounded paging, and material, date and authorized job filters. Delivery-reference search is specific to receipts. The disposition API supplies historical unit and capacity. Staff confirm the material’s physical suitability and record a reason per ordered line. Repeated sources share capacity, and a competing return requires review of the updated remaining amount. An ineligible original source goes to the Factory Manager. A later usable return can change current net issued on a terminal job. [Reusable returns ADR](../docs/adr/023-reusable-returns-and-issue-dispositions.md)
+
+Completion requires installation, customer handover, material reconciliation and meaningful supervisor evidence. The optional external handover reference can be left blank. Cancellation supports unapproved drafts and active jobs once net issues are zero. Review uses the current readiness token and all material reservations that will be released. An intervening change requires fresh review. The committed closure records the release and its evidence and remains visible separately from current history. [Closure ADR](../docs/adr/024-job-readiness-and-normal-closure.md)
+
+Each confirmed action uses the shared actor-scoped operation store. Retained initial or replayed posting results show ordered lines and committed on-hand, reserved and available values. A recovered status supplies authorized links. Refreshed stock, job and disposition reads show current values. [Operation recovery contract](../docs/architecture/api-design.md#41-idempotency-contract)
+
+Staff screens use material codes, job card references, recorded units and the names available in the authorized view. Job and opening evidence use a readable staff label when the response supplies only an account reference. Use **Copy operation reference** for reconciliation support.
+
+IMS-026 follows with integrated Gate 2 verification. Q-03 role projections, Q-06/IMS-028/030 waste, write-off and exception policy, and Q-09c printable output priorities remain under review. [Company decisions](../docs/requirements/company-validation.md)
 
 ## Verification
 

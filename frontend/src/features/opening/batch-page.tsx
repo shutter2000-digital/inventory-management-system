@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router"
 import { z } from "zod"
 import { NotesField, TextField } from "@/components/inventory/field-control"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
+import { CopyOperationReference } from "@/components/inventory/copy-operation-reference"
 import { stockWriteError } from "@/components/inventory/stock-form-validation"
 import { PageHeader } from "@/components/shared/page-header"
 import { ErrorState, LoadingState } from "@/components/shared/states"
@@ -208,11 +209,11 @@ function OpeningDecisionResult({ decision }: { decision: z.infer<typeof openingD
         <p>{result.postingId ? "The approved baseline committed with its recorded positive movements."
           : "All approved quantities were zero. This batch is the establishment evidence."}</p>
         <p>Effective date {result.effectiveDate} · Committed <Timestamp value={result.committedAt} /></p>
-        <p>Operation ID <code className="font-mono wrap-break-word">{result.operationId}</code></p>
         <div className="flex flex-wrap gap-2">
           {result.postingId && canReadStockHistory(account) && <Button asChild variant="outline" size="sm">
             <Link to={postingPath(result.postingId)}>View opening posting</Link></Button>}
           {canReadStockDetail(account) && <Button asChild variant="outline" size="sm"><Link to={balancesPath}>View current balances</Link></Button>}
+          <CopyOperationReference operationId={result.operationId} />
         </div>
       </AlertDescription>
     </Alert>

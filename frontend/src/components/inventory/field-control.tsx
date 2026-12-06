@@ -2,6 +2,7 @@ import type { ComponentProps, ReactNode } from "react"
 import { Field, FieldDescription, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
+import { Checkbox } from "@/components/ui/checkbox"
 
 export function FieldControl({ id, label, description, error, required, children }: {
   id: string; label: string; description?: string; error?: string; required?: boolean; children: ReactNode
@@ -33,4 +34,14 @@ export function NotesField({ id, label, description, error, required, ...props }
     <Textarea id={id} required={required} aria-invalid={!!error} aria-describedby={fieldDescription(id, description, error)}
       className="min-h-24 text-base sm:text-sm" {...props} />
   </FieldControl>
+}
+
+export function AttestationField({ id, label, error, ...props }: Omit<TextFieldProps, "description"> & ComponentProps<typeof Checkbox>) {
+  return <div className="space-y-1">
+    <Field orientation="horizontal" data-invalid={!!error} className="items-start">
+      <Checkbox id={id} className="mt-0.5" aria-invalid={!!error} aria-describedby={fieldDescription(id, undefined, error)} {...props} />
+      <FieldLabel htmlFor={id}>{label}</FieldLabel>
+    </Field>
+    {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
+  </div>
 }

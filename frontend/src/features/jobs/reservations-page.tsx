@@ -220,7 +220,7 @@ function ReservationResult({ id, state, requirements }: {
       <TableBody>{lines.map((line) => {
         const material = materials.get(line.materialId)
         return <TableRow key={line.eventId}>
-          <TableCell>{material ? <MaterialName material={material} /> : line.materialId}</TableCell>
+          <TableCell>{material ? <MaterialName material={material} /> : "Material details unavailable"}</TableCell>
           <TableCell className="capitalize">{line.eventKind}</TableCell>
           <TableCell><Quantity value={line.deltaQuantity} unit={line.unitSymbol} /></TableCell>
           <TableCell><Quantity value={line.remainingQuantity} unit={line.unitSymbol} /></TableCell>

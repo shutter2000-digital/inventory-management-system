@@ -1,11 +1,16 @@
 import { useQuery } from "@tanstack/react-query"
+import { Link } from "react-router"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
+import { StaffReference } from "@/components/inventory/staff-reference"
 import { LoadingState } from "@/components/shared/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import type { JobMaterialReadinessDto, JobReadinessDto } from "@/lib/api/generated/types.gen"
+import { canReadStockHistory, jobAccess, meetsRequirement } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
+import { jobIssuesHistoryPath } from "@/lib/navigation/inventory-paths"
+import { jobClosurePath } from "@/lib/navigation/job-paths"
 import { jobReadiness } from "./api"
 import { JobCard, JobTable, MaterialName, Quantity, jobStatusLabels } from "./job-values"
 
@@ -40,7 +45,7 @@ export function JobReadiness({ id }: { id: string }) {
         ? <p className="text-sm">No approved material requirements.</p>
         : <ReadinessTable view={view} />}
       <p className="text-xs text-muted-foreground">As of <Timestamp value={view.asOf} /></p>
-      {view.status === "active" && view.materialObligationsActionable && <ClosureReadiness view={view} />}
+      {!historical && <ClosureReadiness view={view} />}
     </JobCard>
     {view.closure && <ClosureEvidence view={view} closure={view.closure} />}
   </>
@@ -72,25 +77,32 @@ function ReadinessTable({ view }: { view: JobReadinessDto }) {
 }
 
 function ClosureReadiness({ view }: { view: JobReadinessDto }) {
-  const completion = view.completionBlocker === "job.closureReconciliation"
-    ? "Reconcile issued quantities and outstanding reservations before completion."
-    : view.completionBlocker ? "The job cannot be completed in its current state."
-      : "Material requirements for normal completion are satisfied."
-  const cancellation = view.cancellationBlocker === "job.closureReconciliation"
-    ? "Reconcile net issued stock before cancellation."
-    : view.cancellationBlocker ? "The job cannot be cancelled in its current state." : undefined
-  return <div className="space-y-1 border-t pt-3 text-sm">
-    <p>{completion}</p>
-    {cancellation && <p>{cancellation}</p>}
+  const { account } = useVerifiedStaff()
+  const allowed = view.actorCanClose && !!view.reviewToken && meetsRequirement(account, jobAccess.close)
+  const cancelBlocked = view.cancellationBlocker === "job.closureReconciliation"
+  return <div className="space-y-3 border-t pt-3 text-sm">
+    {view.status === "active" && <p>{view.completionBlocker === "job.closureReconciliation"
+      ? "Reconcile issued quantities and outstanding reservations before completion."
+      : view.completionBlocker ? "The job cannot be completed in its current state."
+        : "Material requirements for normal completion are satisfied."}</p>}
+    {cancelBlocked && <p>Cancellation requires zero net issued stock. Review the original issues and eligible reusable returns.</p>}
+    <div className="flex flex-wrap gap-2">
+      {allowed && view.status === "active" && view.canComplete &&
+        <Button asChild><Link to={jobClosurePath(view.jobId, "complete")}>Complete job</Link></Button>}
+      {allowed && view.canCancel && <Button asChild variant="outline"><Link to={jobClosurePath(view.jobId, "cancel")}>Cancel job</Link></Button>}
+      {cancelBlocked && canReadStockHistory(account) && <Button asChild variant="outline">
+        <Link to={jobIssuesHistoryPath(view.jobId)}>View original issues</Link>
+      </Button>}
+    </div>
   </div>
 }
 
-function ClosureEvidence({ view, closure }: { view: JobReadinessDto; closure: NonNullable<JobReadinessDto["closure"]> }) {
-  const materials = new Map(view.requirements.map((line) => [line.material.materialId, line.material]))
+export function ClosureEvidence({ view, closure }: { view: JobReadinessDto | undefined; closure: NonNullable<JobReadinessDto["closure"]> }) {
+  const materials = new Map(view?.requirements.map((line) => [line.material.materialId, line.material]))
   const confirmation = closure.confirmation
   const fields = [
     ["Previous status", jobStatusLabels[closure.previousStatus]], ["Effective date", closure.effectiveDate],
-    ["Recorded", <Timestamp value={closure.recordedAt} />], ["Recorded by", closure.actorId],
+    ["Recorded", <Timestamp value={closure.recordedAt} />], ["Recorded by", <StaffReference id={closure.actorId} />],
     ["Approved revision", closure.approvedRevision ?? "No approved revision"], ["Closure reason", closure.reason],
     ...(confirmation ? [
       ["Installation", confirmation.installationConfirmed ? "Confirmed" : "Unconfirmed"],
@@ -111,7 +123,7 @@ function ClosureEvidence({ view, closure }: { view: JobReadinessDto; closure: No
       </TableRow></TableHeader>
       <TableBody>{closure.reviewedMaterials.map((line) => {
         const material = materials.get(line.materialId)
-        return <TableRow key={line.requirementId}><TableCell>{material ? <MaterialName material={material} /> : line.materialId}</TableCell>
+        return <TableRow key={line.requirementId}><TableCell>{material ? <MaterialName material={material} /> : "Material details unavailable"}</TableCell>
           {closureQuantities.map(([key]) => <TableCell key={key}><Quantity value={line[key]} unit={line.unitSymbol} /></TableCell>)}
         </TableRow>
       })}</TableBody>

@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { useBusinessOperation } from "@/lib/api/use-business-operation"
 import { useAuthSession } from "@/lib/auth/use-session"
 import { receivePath } from "@/lib/navigation/inventory-paths"
+import { CopyOperationReference } from "./copy-operation-reference"
 
 export function OperationStatusPanel() {
   const { state, check, retry, dismiss, clearReviewedReminder } = useBusinessOperation()
@@ -71,7 +72,6 @@ export function OperationStatusPanel() {
       <AlertTitle>{checking ? "Checking the operation…" : "Outcome unknown"}</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>{state.message ?? "Checking for an authorized committed result."}</p>
-        <p className="text-xs">Operation ID <code className="font-mono break-all">{state.id}</code></p>
         {!checking && <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => void check()}>Check operation status</Button>
           {state.canRetry ? (
@@ -95,6 +95,7 @@ export function OperationStatusPanel() {
               </AlertDialogContent>
             </AlertDialog>
           )}
+          <CopyOperationReference key={state.id} operationId={state.id} />
         </div>}
       </AlertDescription>
     </Alert>

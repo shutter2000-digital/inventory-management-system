@@ -6,9 +6,11 @@ import {
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
-  canPostReceipt, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, hasPermission, hasStandardMaterialScope,
-  jobAccess, meetsRequirement, openingAccess, permissions as p, receiptAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
+  canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
+  hasPermission, hasStandardMaterialScope, issueAccess, jobAccess, meetsRequirement, openingAccess, permissions as p,
+  receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
 } from "@/lib/auth/permissions"
+import { issuePath, returnsPath } from "./inventory-paths"
 import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
@@ -35,6 +37,8 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "suppliers", label: "Suppliers", icon: Truck, route: "/app/suppliers", group: "Operations", access: { all: [p.suppliersRead] }, availability: "implemented" },
   { id: "balances", label: "Stock balances", icon: PackageCheck, route: "/app/inventory/balances", group: "Operations", access: stockBalanceAccess, scope: canReadStock, availability: "implemented" },
   { id: "receive", label: "Receive stock", icon: PackageCheck, route: "/app/inventory/receive", group: "Operations", access: receiptAccess, scope: canPostReceipt, availability: "implemented", contextual: true },
+  { id: "issue", label: "Issue stock", icon: ArrowLeftRight, route: issuePath, group: "Operations", access: issueAccess, scope: canPostIssue, availability: "implemented", contextual: true },
+  { id: "returns", label: "Return stock", icon: ArchiveRestore, route: returnsPath, group: "Operations", access: returnAccess, scope: canPostReturn, availability: "implemented", contextual: true },
   { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: stockHistoryAccess, scope: canReadStockHistory, availability: "implemented" },
   { id: "jobs", label: "Jobs", icon: Wrench, route: jobsPath, group: "Operations", access: jobAccess.read, availability: "implemented" },
   { id: "counts", label: "Counts", icon: ClipboardList, route: "/app/reconciliation/counts", group: "Control", access: { all: [p.countsRead] }, availability: "planned" },
@@ -92,6 +96,8 @@ export function safeDestination(value: unknown, account: SessionDto) {
 const recordId = "[a-fA-F0-9]{8}(?:-[a-fA-F0-9]{4}){3}-[a-fA-F0-9]{12}"
 const balanceDetail = new RegExp(`^/app/inventory/balances/${recordId}$`)
 const historyDetail = new RegExp(`^/app/inventory/movements/(?:postings/)?${recordId}$`)
+const dispositionDetail = new RegExp(`^/app/inventory/movements/${recordId}/dispositions$`)
+const returnSource = new RegExp(`^${returnsPath}/${recordId}$`)
 const openingDetail = new RegExp(`^/app/opening-stock/${recordId}$`)
 const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
 const jobRecord = new RegExp(`^${jobsPath}/${recordId}(?:/(.*))?$`)
@@ -104,6 +110,8 @@ function jobDetailAccess(account: SessionDto, path: string) {
   const section = match[1]
   if (!section || section === "reservations") return meetsRequirement(account, jobAccess.read)
   if (section === "allocation") return canPreviewJobAllocation(account)
+  if (section === "issue") return meetsRequirement(account, jobAccess.read) && canPostIssue(account)
+  if (section === "complete" || section === "cancel") return meetsRequirement(account, jobAccess.close)
   if (jobRequirement.test(section)) return meetsRequirement(account, jobAccess.update)
   if (section.startsWith("revisions/") && isJobRevision(section.slice("revisions/".length))) {
     return meetsRequirement(account, jobAccess.read)
@@ -112,7 +120,8 @@ function jobDetailAccess(account: SessionDto, path: string) {
 
 function inventoryDetailAccess(account: SessionDto, path: string) {
   if (balanceDetail.test(path)) return canReadStockDetail(account)
-  if (historyDetail.test(path)) return canReadStockHistory(account)
+  if (historyDetail.test(path) || dispositionDetail.test(path)) return canReadStockHistory(account)
+  if (returnSource.test(path)) return canPostReturn(account)
   if (openingEdit.test(path)) return hasPermission(account, p.openingPrepare)
   if (openingDetail.test(path)) return meetsRequirement(account, openingAccess)
 }

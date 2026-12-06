@@ -10,7 +10,8 @@ import { hasPermission, permissions as p } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { batchPath, openingPath } from "@/lib/navigation/inventory-paths"
 import { batchesQuery } from "./api"
-import { BatchStatus, StaffReference, openingStatusLabels } from "./batch-evidence"
+import { StaffReference } from "@/components/inventory/staff-reference"
+import { BatchStatus, openingStatusLabels } from "./batch-evidence"
 
 const sorts = ["preparedAt"] as const
 const choices = [["all", "All batch states"] as const, ...Object.entries(openingStatusLabels)]
