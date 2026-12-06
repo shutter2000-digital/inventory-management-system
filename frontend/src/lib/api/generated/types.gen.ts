@@ -4,8 +4,54 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type ActivateJobAllocationRequest = {
+    expectedStockVersion: RevisionString;
+    materialId: string;
+    proposedAllocation: DecimalString;
+    requiredQuantity: DecimalString;
+    requirementId: string;
+};
+
+export type ActivateJobRequest = {
+    allocations: Array<ActivateJobAllocationRequest>;
+    expectedJobVersion: RevisionString;
+    expectedRequirementRevision: RevisionString;
+    reason: string;
+    signOffReference?: null | string;
+};
+
+export type ActivateJobResultDto = {
+    allocations: Array<ActivationLineResultDto>;
+    approvedAt: string;
+    approvedBy: string;
+    committedAt: string;
+    effectiveDate: string;
+    job: JobDetailDto;
+    operationId: string;
+    reason: string;
+    resultReferences: Array<OperationReference>;
+    reviewedDraftRevision: RevisionString;
+    signOffReference: null | string;
+};
+
+export type ActivationLineResultDto = {
+    allocatedQuantity: DecimalString;
+    baseUnitId: string;
+    eventId: null | string;
+    materialId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    quantityPrecision: number;
+    requiredQuantity: DecimalString;
+    requirementId: string;
+    reservationId: null | string;
+    shortage: DecimalString;
+    unitSymbol: string;
+};
+
 export type AllocationPlanDto = {
     activationEnabled: boolean;
+    actorCanActivate: boolean;
     asOf: string;
     canActivate: boolean;
     emptyBom: boolean;
@@ -14,6 +60,7 @@ export type AllocationPlanDto = {
     jobStatus: 'draft' | 'active' | 'completed' | 'cancelled';
     jobVersion: RevisionString;
     lines: Array<AllocationPlanLineDto>;
+    planEligible: boolean;
     requirementRevision: RevisionString;
 };
 
@@ -66,6 +113,41 @@ export type CategoryUpdateRequest = {
 export type ChangePasswordRequest = {
     currentPassword: string;
     newPassword: string;
+};
+
+export type CommittedIssueConsumptionDto = {
+    consumedQuantity: DecimalString;
+    eventId: string;
+    eventNo: number;
+    jobId: string;
+    materialId: string;
+    movementId: string;
+    positionVersion: RevisionString;
+    previousRemainingQuantity: DecimalString;
+    remainingQuantity: DecimalString;
+    requirementId: string;
+    reservationId: string;
+    reservationVersion: RevisionString;
+};
+
+export type CommittedIssueLineDto = {
+    baseUnitId: string;
+    issuedQuantity: DecimalString;
+    jobId: null | string;
+    kind: 'reserved' | 'unreservedJob' | 'unreservedNonJob';
+    lineNo: number;
+    materialId: string;
+    movementId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    purpose: null | string;
+    quantityDelta: DecimalString;
+    quantityPrecision: number;
+    requirementEffectiveNetIssued: null | DecimalString;
+    requirementId: null | string;
+    requirementOutstandingReserved: null | DecimalString;
+    requirementRemainingUnallocated: null | DecimalString;
+    unitSymbol: string;
 };
 
 export type CommittedReservationLineDto = {
@@ -147,6 +229,7 @@ export type JobReallocationOperationDto = {
 export type JobRequirementCommitmentDto = {
     allocatedTotal: DecimalString;
     approvedQuantity: DecimalString;
+    consumedTotal: DecimalString;
     currentAvailable: null | DecimalString;
     currentAvailableDisclosed: boolean;
     effectiveNetIssued: DecimalString;
@@ -175,10 +258,12 @@ export type JobRequirementRevisionDto = {
     lines: Array<JobRequirementDto>;
     reason: null | string;
     revision: RevisionString;
+    signOffReference?: null | string;
 };
 
 export type JobReservationDto = {
     allocatedQuantity: DecimalString;
+    consumedQuantity: DecimalString;
     createdAt: string;
     createdBy: string;
     eventCount: number;
@@ -573,7 +658,8 @@ export type ReservationEventDto = {
     effectiveDate: string;
     eventNo: number;
     id: string;
-    kind: 'allocated' | 'released';
+    issueMovementId: null | string;
+    kind: 'allocated' | 'released' | 'consumed';
     positionVersion: RevisionString;
     quantity: DecimalString;
     reason: null | string;
@@ -654,11 +740,73 @@ export type StockHistoryActorDto = {
     id: string;
 };
 
+export type StockIssueAllocationRequest = {
+    expectedReservationVersion: RevisionString;
+    quantity: DecimalString;
+    reservationId: string;
+};
+
+export type StockIssueLineRequest = {
+    allocations?: null | Array<StockIssueAllocationRequest>;
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedApprovedRevision?: string;
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedJobVersion?: string;
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedStockVersion?: string;
+    jobId?: null | string;
+    kind: 'reserved' | 'unreservedJob' | 'unreservedNonJob';
+    materialId: string;
+    purpose?: null | string;
+    quantity: DecimalString;
+    requirementId?: null | string;
+};
+
+export type StockIssueRequest = {
+    effectiveDate?: null | string;
+    lines: Array<StockIssueLineRequest>;
+    notes?: null | string;
+    reference?: null | string;
+};
+
+export type StockIssueResultDto = {
+    affectedJobs: Array<string>;
+    balances: Array<StockBalanceDto>;
+    committedAt: string;
+    consumedReservations: Array<CommittedIssueConsumptionDto>;
+    dispositionIds: Array<string>;
+    effectiveDate: string;
+    lines: Array<CommittedIssueLineDto>;
+    movementIds: Array<string>;
+    notes: null | string;
+    operationId: string;
+    postingId: string;
+    reference: null | string;
+    reservationEventIds: Array<string>;
+    resultReferences: Array<OperationReference>;
+};
+
+export type StockMovementConsumptionDto = {
+    eventId: string;
+    positionVersion: RevisionString;
+    quantity: DecimalString;
+    reservationId: string;
+};
+
 export type StockMovementDto = {
     actor: StockHistoryActorDto;
     baseUnitId: string;
+    consumedReservations?: null | Array<StockMovementConsumptionDto>;
     effectiveDate: string;
     id: string;
+    issueSource?: null | 'reserved' | 'unreserved_job' | 'non_job';
+    jobCardReference?: null | string;
     jobId?: null | string;
     kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
     lineNo: number;
@@ -684,6 +832,7 @@ export type StockPostingDto = {
     deliveryReference: null | string;
     effectiveDate: string;
     id: string;
+    issueReference?: null | string;
     kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
     movements: Array<StockMovementDto>;
     openingBatchId: null | string;
@@ -1522,6 +1671,79 @@ export type GetJobResponses = {
 };
 
 export type GetJobResponse = GetJobResponses[keyof GetJobResponses];
+
+export type ActivateJobData = {
+    body: ActivateJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/activate';
+};
+
+export type ActivateJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ActivateJobError = ActivateJobErrors[keyof ActivateJobErrors];
+
+export type ActivateJobResponses = {
+    /**
+     * OK
+     */
+    200: ActivateJobResultDto;
+};
+
+export type ActivateJobResponse = ActivateJobResponses[keyof ActivateJobResponses];
 
 export type PreviewJobAllocationPlanData = {
     body?: never;
@@ -2970,6 +3192,77 @@ export type GetStockBalanceResponses = {
 
 export type GetStockBalanceResponse = GetStockBalanceResponses[keyof GetStockBalanceResponses];
 
+export type PostStockIssueData = {
+    body: StockIssueRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/issues';
+};
+
+export type PostStockIssueErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type PostStockIssueError = PostStockIssueErrors[keyof PostStockIssueErrors];
+
+export type PostStockIssueResponses = {
+    /**
+     * Created
+     */
+    201: StockIssueResultDto;
+};
+
+export type PostStockIssueResponse = PostStockIssueResponses[keyof PostStockIssueResponses];
+
 export type LookupStockAvailabilityData = {
     body?: never;
     path?: never;
@@ -3048,6 +3341,10 @@ export type ListStockMovementsData = {
          * Filter by supplier, including archived suppliers. Requires suppliers.read.
          */
         supplierId?: string;
+        /**
+         * Filter by job UUID for job-linked issue movements. Requires jobs.read.
+         */
+        jobId?: string;
         /**
          * Filter by physical movement kind.
          */
