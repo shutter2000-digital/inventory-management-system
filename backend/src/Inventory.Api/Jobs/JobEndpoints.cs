@@ -71,6 +71,8 @@ internal static class JobEndpoints
                 operation.Description = "Append a draft snapshot. Supply null expectedRequirementVersion to add an absent material, or the current line version to edit it.";
                 return Task.CompletedTask;
             });
+
+        jobs.MapJobReservations();
     }
 
     private static async Task<IResult> ListAsync(HttpContext http, IJobStore jobs, CancellationToken ct)

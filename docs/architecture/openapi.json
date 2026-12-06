@@ -1,6 +1,134 @@
 {
   "components": {
     "schemas": {
+      "AllocationPlanDto": {
+        "properties": {
+          "activationEnabled": {
+            "type": "boolean"
+          },
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "canActivate": {
+            "type": "boolean"
+          },
+          "emptyBom": {
+            "type": "boolean"
+          },
+          "jobCardReference": {
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jobStatus": {
+            "enum": [
+              "draft",
+              "active",
+              "completed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "jobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/AllocationPlanLineDto"
+            },
+            "type": "array"
+          },
+          "requirementRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          }
+        },
+        "required": [
+          "jobId",
+          "jobCardReference",
+          "jobStatus",
+          "jobVersion",
+          "requirementRevision",
+          "activationEnabled",
+          "canActivate",
+          "emptyBom",
+          "asOf",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "AllocationPlanLineDto": {
+        "properties": {
+          "availableQuantity": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "eligible": {
+            "type": "boolean"
+          },
+          "ineligibilityReason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "enum": [
+                  "material_inactive",
+                  "opening_required"
+                ],
+                "type": "string"
+              }
+            ]
+          },
+          "material": {
+            "$ref": "#/components/schemas/JobMaterialDto"
+          },
+          "proposedAllocation": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "proposedShortage": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requiredQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requirementVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "stockPhysicalVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "stockVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          }
+        },
+        "required": [
+          "requirementId",
+          "requirementVersion",
+          "material",
+          "requiredQuantity",
+          "availableQuantity",
+          "proposedAllocation",
+          "proposedShortage",
+          "stockVersion",
+          "stockPhysicalVersion",
+          "eligible",
+          "ineligibilityReason"
+        ],
+        "type": "object"
+      },
       "ApiFieldError": {
         "properties": {
           "code": {
@@ -145,6 +273,92 @@
         ],
         "type": "object"
       },
+      "CommittedReservationLineDto": {
+        "properties": {
+          "allocatedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "deltaQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "eventId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eventKind": {
+            "enum": [
+              "allocated",
+              "released"
+            ],
+            "type": "string"
+          },
+          "eventNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "positionPhysicalVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "positionVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "previousRemainingQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "quantityPrecision": {
+            "format": "int16",
+            "type": "integer"
+          },
+          "remainingQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requirementRemainingUnallocated": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reservationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reservationVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "unitSymbol": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "reservationId",
+          "requirementId",
+          "materialId",
+          "baseUnitId",
+          "unitSymbol",
+          "quantityPrecision",
+          "allocatedQuantity",
+          "previousRemainingQuantity",
+          "remainingQuantity",
+          "deltaQuantity",
+          "reservationVersion",
+          "eventId",
+          "eventNo",
+          "eventKind",
+          "positionVersion",
+          "positionPhysicalVersion",
+          "requirementRemainingUnallocated"
+        ],
+        "type": "object"
+      },
       "CreateJobRequest": {
         "additionalProperties": false,
         "properties": {
@@ -275,6 +489,142 @@
         ],
         "type": "object"
       },
+      "JobReallocationOperationDto": {
+        "properties": {
+          "allocated": {
+            "items": {
+              "$ref": "#/components/schemas/CommittedReservationLineDto"
+            },
+            "type": "array"
+          },
+          "committedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "destinationApprovedRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "destinationJobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "destinationJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "released": {
+            "items": {
+              "$ref": "#/components/schemas/CommittedReservationLineDto"
+            },
+            "type": "array"
+          },
+          "resultReferences": {
+            "items": {
+              "$ref": "#/components/schemas/OperationReference"
+            },
+            "type": "array"
+          },
+          "sourceJobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sourceJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          }
+        },
+        "required": [
+          "operationId",
+          "operation",
+          "committedAt",
+          "effectiveDate",
+          "sourceJobId",
+          "sourceJobVersion",
+          "destinationJobId",
+          "destinationJobVersion",
+          "destinationApprovedRevision",
+          "reason",
+          "released",
+          "allocated",
+          "resultReferences"
+        ],
+        "type": "object"
+      },
+      "JobRequirementCommitmentDto": {
+        "properties": {
+          "allocatedTotal": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "approvedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "currentAvailable": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "currentAvailableDisclosed": {
+            "type": "boolean"
+          },
+          "effectiveNetIssued": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "material": {
+            "$ref": "#/components/schemas/JobMaterialDto"
+          },
+          "outstandingReserved": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "releasedTotal": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "requirementVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "shortage": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "unallocatedDemand": {
+            "$ref": "#/components/schemas/DecimalString"
+          }
+        },
+        "required": [
+          "requirementId",
+          "requirementVersion",
+          "material",
+          "approvedQuantity",
+          "effectiveNetIssued",
+          "allocatedTotal",
+          "releasedTotal",
+          "outstandingReserved",
+          "unallocatedDemand",
+          "shortage",
+          "currentAvailable",
+          "currentAvailableDisclosed"
+        ],
+        "type": "object"
+      },
       "JobRequirementDto": {
         "properties": {
           "id": {
@@ -352,6 +702,189 @@
           "approvedBy",
           "approvedAt",
           "lines"
+        ],
+        "type": "object"
+      },
+      "JobReservationDto": {
+        "properties": {
+          "allocatedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "createdBy": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "eventCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "material": {
+            "$ref": "#/components/schemas/JobMaterialDto"
+          },
+          "releasedQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "remainingQuantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/RevisionString"
+          }
+        },
+        "required": [
+          "id",
+          "requirementId",
+          "material",
+          "allocatedQuantity",
+          "releasedQuantity",
+          "remainingQuantity",
+          "version",
+          "createdBy",
+          "createdAt",
+          "eventCount"
+        ],
+        "type": "object"
+      },
+      "JobReservationOperationDto": {
+        "properties": {
+          "approvedRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "committedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "operation": {
+            "type": "string"
+          },
+          "operationId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "reservations": {
+            "items": {
+              "$ref": "#/components/schemas/CommittedReservationLineDto"
+            },
+            "type": "array"
+          },
+          "resultReferences": {
+            "items": {
+              "$ref": "#/components/schemas/OperationReference"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "operationId",
+          "operation",
+          "committedAt",
+          "effectiveDate",
+          "jobId",
+          "jobVersion",
+          "approvedRevision",
+          "reason",
+          "reservations",
+          "resultReferences"
+        ],
+        "type": "object"
+      },
+      "JobReservationsResponseDto": {
+        "properties": {
+          "currentApprovedRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "currentRequirementRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "hasApprovedRequirements": {
+            "type": "boolean"
+          },
+          "jobCardReference": {
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "originalApprovedRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "requirements": {
+            "items": {
+              "$ref": "#/components/schemas/JobRequirementCommitmentDto"
+            },
+            "type": "array"
+          },
+          "reservations": {
+            "$ref": "#/components/schemas/PageResponseOfJobReservationDto"
+          },
+          "status": {
+            "enum": [
+              "draft",
+              "active",
+              "completed",
+              "cancelled"
+            ],
+            "type": "string"
+          },
+          "version": {
+            "$ref": "#/components/schemas/RevisionString"
+          }
+        },
+        "required": [
+          "jobId",
+          "jobCardReference",
+          "status",
+          "version",
+          "currentRequirementRevision",
+          "originalApprovedRevision",
+          "currentApprovedRevision",
+          "hasApprovedRequirements",
+          "requirements",
+          "reservations"
         ],
         "type": "object"
       },
@@ -1412,6 +1945,35 @@
         ],
         "type": "object"
       },
+      "PageResponseOfJobReservationDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobReservationDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
       "PageResponseOfJobSummaryDto": {
         "properties": {
           "items": {
@@ -1504,6 +2066,35 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/OpeningBatchSummaryDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "PageResponseOfReservationEventDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReservationEventDto"
             },
             "type": "array"
           },
@@ -1655,6 +2246,87 @@
         ],
         "type": "object"
       },
+      "ReallocateJobStockLineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destinationRequirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expectedSourceReservationVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "sourceRequirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "sourceReservationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceReservationId",
+          "sourceRequirementId",
+          "destinationRequirementId",
+          "materialId",
+          "quantity",
+          "expectedSourceReservationVersion"
+        ],
+        "type": "object"
+      },
+      "ReallocateJobStockRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "destinationJobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "expectedDestinationApprovedRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "expectedDestinationJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "expectedSourceJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReallocateJobStockLineRequest"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "sourceJobId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceJobId",
+          "expectedSourceJobVersion",
+          "destinationJobId",
+          "expectedDestinationJobVersion",
+          "expectedDestinationApprovedRevision",
+          "reason",
+          "lines"
+        ],
+        "type": "object"
+      },
       "ReceiptLineRequest": {
         "additionalProperties": false,
         "properties": {
@@ -1740,6 +2412,188 @@
         },
         "required": [
           "deliveryReference",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "ReleaseJobReservationLineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedReservationVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reservationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reservationId",
+          "requirementId",
+          "materialId",
+          "quantity",
+          "expectedReservationVersion"
+        ],
+        "type": "object"
+      },
+      "ReleaseJobReservationRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReleaseJobReservationLineRequest"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "expectedJobVersion",
+          "reason",
+          "lines"
+        ],
+        "type": "object"
+      },
+      "ReservationEventDto": {
+        "properties": {
+          "actorDisplayName": {
+            "type": "string"
+          },
+          "actorId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "eventNo": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "kind": {
+            "enum": [
+              "allocated",
+              "released"
+            ],
+            "type": "string"
+          },
+          "positionVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "reservationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "reservationId",
+          "eventNo",
+          "kind",
+          "quantity",
+          "positionVersion",
+          "actorId",
+          "actorDisplayName",
+          "recordedAt",
+          "effectiveDate",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "ReserveJobStockLineRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedStockVersion": {
+            "description": "Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "type": "string"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "requirementId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "requirementId",
+          "materialId",
+          "quantity"
+        ],
+        "type": "object"
+      },
+      "ReserveJobStockRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedApprovedRevision": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "expectedJobVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "lines": {
+            "items": {
+              "$ref": "#/components/schemas/ReserveJobStockLineRequest"
+            },
+            "maxItems": 100,
+            "minItems": 1,
+            "type": "array"
+          },
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 0,
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        },
+        "required": [
+          "expectedJobVersion",
+          "expectedApprovedRevision",
           "lines"
         ],
         "type": "object"
@@ -4103,6 +4957,191 @@
         }
       }
     },
+    "/api/v1/jobs/reservations/reallocate": {
+      "post": {
+        "description": "Atomically release exact remaining reservations from one active source job and allocate the same materials to another active destination job under canonical UUID job and stock locks. Preserves total on-hand and reserved stock while advancing projection version once per affected material.",
+        "operationId": "ReallocateJobStock",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReallocateJobStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReallocationOperationDto"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.release",
+                "jobs.reserve",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
     "/api/v1/jobs/{id}": {
       "get": {
         "operationId": "GetJob",
@@ -4195,6 +5234,118 @@
             {
               "keys": [
                 "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/allocation-plan": {
+      "get": {
+        "description": "Read-only initial allocation and shortage preview for a draft job. Does not reserve stock, create events, or activate the job. Public activation stays disabled while Q-05 is under review.",
+        "operationId": "PreviewJobAllocationPlan",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AllocationPlanDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.read",
+                "stock.balance.read",
+                "materials.read"
               ],
               "mode": "all"
             }
@@ -4504,6 +5655,723 @@
             {
               "keys": [
                 "jobs.update",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/reservations": {
+      "get": {
+        "description": "Return approved requirement commitment summaries and bounded reservation history for a job. Current free stock is returned as a separate indicator only when the caller holds standard stock balance scope.",
+        "operationId": "GetJobReservations",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Positive page with an offset of at most 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size from 1 to 100.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Optional stable requirement UUID filter.",
+            "in": "query",
+            "name": "requirementId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Optional material UUID filter.",
+            "in": "query",
+            "name": "materialId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by whether remaining quantity is positive.",
+            "in": "query",
+            "name": "onlyOutstanding",
+            "schema": {
+              "enum": [
+                "true",
+                "false"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to createdAt.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "createdAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to descending on creation timestamp and UUID.",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReservationsResponseDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      },
+      "post": {
+        "description": "Atomically allocate exact available quantities to an active job\u0027s approved requirements without altering physical on-hand stock.",
+        "operationId": "ReserveJobStock",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReserveJobStockRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReservationOperationDto"
+                }
+              }
+            },
+            "description": "Created",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              },
+              "Location": {
+                "description": "Application-relative URL of the job\u0027s reservation list.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.reserve",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/reservations/release": {
+      "post": {
+        "description": "Atomically release exact partial or complete remaining quantities from an active job\u0027s reservations with a required reason. Retained reservation rows keep zero remaining quantity as history.",
+        "operationId": "ReleaseJobReservation",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseJobReservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReservationOperationDto"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.release",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/reservations/{reservationId}/events": {
+      "get": {
+        "description": "Return bounded immutable allocation and release events for one reservation belonging to the specified job.",
+        "operationId": "ListJobReservationEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "reservationId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Positive page with an offset of at most 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size from 1 to 100.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Defaults to recordedAt.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "recordedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to ascending on recorded time, operation event sequence and UUID.",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfReservationEventDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
                 "jobs.read"
               ],
               "mode": "all"

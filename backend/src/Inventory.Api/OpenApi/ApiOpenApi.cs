@@ -160,6 +160,26 @@ public static class ApiOpenApi
         {
             schema.Properties["status"] = JobEndpoints.StatusSchema();
         }
+        else if (type == typeof(JobReservationsResponseDto) && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = JobEndpoints.StatusSchema();
+        }
+        else if (type == typeof(AllocationPlanDto) && schema.Properties?.ContainsKey("jobStatus") == true)
+        {
+            schema.Properties["jobStatus"] = JobEndpoints.StatusSchema();
+        }
+        else if (type == typeof(AllocationPlanLineDto) && schema.Properties?.ContainsKey("ineligibilityReason") == true)
+        {
+            schema.Properties["ineligibilityReason"] = JobReservationEndpoints.NullableIneligibilitySchema();
+        }
+        else if (type == typeof(ReservationEventDto) && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = JobReservationEndpoints.EventKindSchema();
+        }
+        else if (type == typeof(CommittedReservationLineDto) && schema.Properties?.ContainsKey("eventKind") == true)
+        {
+            schema.Properties["eventKind"] = JobReservationEndpoints.EventKindSchema();
+        }
         else if (type == typeof(StockBalanceDto) && schema.Properties?.ContainsKey("lowStockStatus") == true)
         {
             schema.Properties["lowStockStatus"] = StockOpenApi.Choices(StockQueries.LowStockStatuses);
