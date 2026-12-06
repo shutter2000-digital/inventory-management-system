@@ -235,6 +235,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: FR-JOB-05/06; BR-14; API-T16.
 - Acceptance. Show readiness and shortages from approved version, net issues, reservations and explicit waste/replacements. Verify installation/handover for normal completion and require cancellation reason. Atomically release unused reservations, preserve issues and require explicit disposition. Deny post-terminal issues and unsupported exceptions.
+- Runtime status. Readiness, ordinary closure and atomic release are implemented for the reviewed subset. IMS-024/025 build the UI on the generated contracts. IMS-026 verifies the integrated sequence and records blocked waste and exceptional closure scenarios. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 **IMS-024 — Job list/detail and reservation forms**
 
@@ -433,7 +434,7 @@ Reviewed [IMS-001](https://github.com/shutter2000-digital/inventory-management-s
 
 ### Recommended next sequence
 
-Gate 2 now has durable jobs, reservations and activation, source-aware issues, and verified reusable returns. Next are Q-06 exception authority in IMS-028, IMS-023 readiness and normal closure under Q04-D4 and Q05-D6, and IMS-024/025 frontend screens. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. Verify Gate 2 before completing the prioritized controls, reports and delivery. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
+Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. Next are the IMS-024/025 screens and IMS-026 integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ## 10. Suggested issue template
 

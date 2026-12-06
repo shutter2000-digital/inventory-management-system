@@ -80,7 +80,9 @@ stateDiagram-v2
 
 ### 5.2 Closing and cancellation
 
-Completion follows installation and customer handover, authorized digitally by the Factory Manager after supervisor confirmation (Director approval and an external signed handover document are not mandatory for ordinary completion, `Q04-D4`; implemented in IMS-023). Cancellation requires a reason. Atomically release outstanding reservations on completion or cancellation (`Q05-D6`) and retain history for both. Issued stock remains issued until an authorized usable return, waste disposition or correction. A historical return or correction preserves the terminal job state.
+Completion follows installation and customer handover, authorized digitally by the Factory Manager after supervisor confirmation (`Q04-D4`). The authenticated actor attests material reconciliation. Cancellation requires a reason. Atomically release outstanding reservations on completion or cancellation (`Q05-D6`) and retain history for both. A later authorized return preserves the terminal state.
+
+IMS-023 supports ordinary completion when effective net issued meets the approved BOM exactly. A Draft may be cancelled. Active cancellation requires zero effective net issued for each requirement, including verified fully returned material. Exceptional reconciliation and ordinary under-consumption await review under IMS-028/030. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ## 6. Returns, waste and corrections (BR-05, BR-06, BR-08)
 

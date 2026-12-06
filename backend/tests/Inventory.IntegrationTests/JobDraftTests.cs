@@ -129,6 +129,8 @@ public sealed class JobDraftTests(AuthenticationDatabaseFixture database) : ICla
         await ProblemAsync(WriteAsync(manager, HttpMethod.Post, $"{Jobs}/{id}/activate", new { expectedVersion = "0" }),
             HttpStatusCode.BadRequest, "request.invalid");
         await ProblemAsync(WriteAsync(manager, HttpMethod.Post, $"{Jobs}/{id}/complete", new { expectedVersion = "0" }),
+            HttpStatusCode.BadRequest, "request.invalid");
+        await ProblemAsync(WriteAsync(manager, HttpMethod.Post, $"{Jobs}/{id}/exceptional-closure", new { expectedVersion = "0" }),
             HttpStatusCode.NotFound, "resource.notFound");
         await AssertGetProblemAsync(manager, Revision(Guid.NewGuid(), 1), HttpStatusCode.NotFound, "resource.notFound");
         await AssertGetProblemAsync(manager, Revision(id, 100), HttpStatusCode.NotFound, "resource.notFound");

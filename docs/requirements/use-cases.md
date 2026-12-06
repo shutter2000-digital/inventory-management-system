@@ -10,7 +10,7 @@
 
 This specification elaborates the seven use cases in SRS section 7 without renumbering them, and adds supporting use cases UC-08–UC-14 to cover the remaining MVP requirements. It defines observable actor interactions, expected outcomes and exception handling, not screen layouts, API endpoints or database tables. It is intended to guide design, development and user acceptance testing (UAT). The SRS controls scope; the business rules control inventory invariants; the roles document controls permission grants. A workflow cannot bypass any of those controls.
 
-The [decision register](company-validation.md) records company requirements and remaining workflow choices. Gate 1 includes the catalogue, verified manual opening, receipts and scoped stock reads. Backend draft jobs (IMS-019), reservations (IMS-020), confirmed runtime activation (Q-04/Q-05, [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md)) and source-aware stock issues (IMS-021, [ADR-021](../adr/021-source-aware-stock-issues.md)) and verified reusable returns (IMS-022) are implemented. Job completion/cancellation (IMS-023), job/issue UI (IMS-024/025), reconciliation, reporting and audit read workflows remain planned.
+Gate 1 includes the catalogue, verified manual opening, receipts and scoped stock reads. Gate 2 backend capabilities include draft jobs, reservations, confirmed activation, source-aware issues, reusable returns, readiness, and ordinary job completion and cancellation. The job and issue UI, exceptional approvals, reconciliation, reporting and audit read workflows continue under separate issues. [Company decision register](company-validation.md) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 **Actors.** MA = Management Approver, FM = Factory Manager, SK = Storekeeper or designated Assistant Manager, SUP = Production/Site Supervisor, SA = System Administrator. SK and SUP require the company-target [role scopes](roles-and-permissions.md#3-company-responsibilities). Gate 1 Staff Viewer and Operational Viewer are engineering bundles. Independent approval applies with combined roles.
 
@@ -126,7 +126,7 @@ After external measurement, quote, acceptance and advance, create draft using un
 
 ### UC-11 — Complete or cancel job
 
-FM authorizes ordinary completion digitally after installation and customer handover based on supervisor confirmation (Director approval and external signed handover document are not mandatory, `Q04-D4`; implemented in IMS-023), or an authorized actor records a cancellation reason. Reconcile issues, waste, returns and open exceptions before transition. Atomically release unused reservations (`Q05-D6`) and preserve prior issues. Explicitly record any return or waste under UC-04. Terminal jobs deny new issue or allocation. Unsupported exceptions stay disabled. Covers FR-JOB-06, AT-07 and BR-T15.
+The Factory Manager digitally authorizes ordinary completion after installation, customer handover and supervisor confirmation under Q04-D4. Review material usage with current readiness evidence. Completion in IMS-023 requires effective issues equal to approved demand. Draft cancellation records a reason and preserves the draft. Active cancellation requires zero effective net issued. Either closure releases unused reservations atomically under Q05-D6. Authorized returns remain separate and retain their source links after closure. Covers FR-JOB-06, AT-07 and BR-T15. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ### UC-12 — Prepare and approve opening stock
 
