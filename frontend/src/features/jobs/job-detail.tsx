@@ -4,6 +4,7 @@ import { Link, Outlet, useNavigate, useParams } from "react-router"
 import { TextField } from "@/components/inventory/field-control"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
 import { RecordLink } from "@/components/inventory/record-links"
+import { StaffReference } from "@/components/inventory/staff-reference"
 import { OpeningBadge } from "@/components/inventory/status-badge"
 import { PageHeader } from "@/components/shared/page-header"
 import { LoadingState } from "@/components/shared/states"
@@ -12,11 +13,11 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import type { JobRequirementRevisionDto, JobSummaryDto } from "@/lib/api/generated/types.gen"
 import { zGetJobPath } from "@/lib/api/generated/zod.gen"
 import {
-  canPreviewJobAllocation, canReadStockDetail, hasStandardMaterialScope, jobAccess, meetsRequirement,
+  canPostIssue, canPreviewJobAllocation, canReadStockDetail, hasStandardMaterialScope, jobAccess, meetsRequirement,
 } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { balancePath } from "@/lib/navigation/inventory-paths"
-import { isJobRevision, jobAllocationPath, jobRequirementPath, jobRevisionPath } from "@/lib/navigation/job-paths"
+import { isJobRevision, jobAllocationPath, jobIssuePath, jobRequirementPath, jobRevisionPath } from "@/lib/navigation/job-paths"
 import { jobDetail, jobRevision } from "./api"
 import { JobReadiness } from "./job-readiness"
 import { BackToJobs, JobCard, JobNavigation, JobStatus, JobTable, MaterialName, Quantity } from "./job-values"
@@ -40,6 +41,7 @@ export function JobDetailPage() {
   return <>
     <PageHeader title={job.title} description={`Job card ${job.jobCardReference}`} actions={<>
       <JobStatus status={job.status} />
+      {job.status === "active" && canPostIssue(account) && <Button asChild><Link to={jobIssuePath(id)}>Issue stock</Link></Button>}
       <BackToJobs />
     </>} />
     <JobNavigation id={id} />
@@ -123,9 +125,9 @@ function RevisionEvidence({ revision }: { revision: JobRequirementRevisionDto })
   return <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4">
     <div><dt className="text-muted-foreground">Revision</dt><dd>{revision.revision}</dd></div>
     <div><dt className="text-muted-foreground">Recorded</dt><dd><Timestamp value={revision.createdAt} /></dd></div>
-    <div><dt className="text-muted-foreground">Recorded by</dt><dd className="break-all">{revision.createdBy}</dd></div>
+    <div><dt className="text-muted-foreground">Recorded by</dt><dd><StaffReference id={revision.createdBy} /></dd></div>
     {revision.approvedAt && <div><dt className="text-muted-foreground">Approved</dt><dd><Timestamp value={revision.approvedAt} /></dd></div>}
-    {revision.approvedBy && <div><dt className="text-muted-foreground">Approved by</dt><dd className="break-all">{revision.approvedBy}</dd></div>}
+    {revision.approvedBy && <div><dt className="text-muted-foreground">Approved by</dt><dd><StaffReference id={revision.approvedBy} /></dd></div>}
     {revision.signOffReference && <div><dt className="text-muted-foreground">External sign-off reference</dt>
       <dd className="wrap-break-word">{revision.signOffReference}</dd></div>}
     {revision.reason && <div className="sm:col-span-2"><dt className="text-muted-foreground">Reason</dt>

@@ -122,7 +122,7 @@ export function RecordSaveError({ error, latest, onUseLatest }: {
     <div className="space-y-3">
       <ErrorState title={isStale(error) ? "Review the latest record" : "Change not saved"} description={writeError(error)} />
       {latest && isStale(error) && <div className="space-y-2 border px-3 py-3">
-        <p className="text-sm wrap-break-word">{latest.name} · {latest.code} · version {latest.version}
+        <p className="text-sm wrap-break-word">{latest.name} · {latest.code}
           {!latest.active && " · Archived"}</p>
         {onUseLatest && <Button type="button" variant="outline" onClick={onUseLatest}>Replace draft with latest values</Button>}
       </div>}

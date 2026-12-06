@@ -1,4 +1,4 @@
-import { useId, type ReactNode } from "react"
+import { useId, type ReactNode, type Ref } from "react"
 import {
   rowPaginationFeature, rowSortingFeature, tableFeatures, useTable, type ColumnDef, type RowData,
 } from "@tanstack/react-table"
@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChevronLeft, ChevronRight, RefreshCw, 
 import { EmptyState, ErrorState } from "@/components/shared/states"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { Field, FieldLabel } from "@/components/ui/field"
+import { Field, FieldError, FieldLabel } from "@/components/ui/field"
 import { Input } from "@/components/ui/input"
 import { Pagination, PaginationContent, PaginationItem } from "@/components/ui/pagination"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -19,19 +19,22 @@ const features = tableFeatures({ rowPaginationFeature, rowSortingFeature })
 export type InventoryColumn<Row extends RowData> = ColumnDef<typeof features, Row>
 type Page<Row> = { items: Row[]; page: number; totalCount: number }
 
-export function ListFilter({ label, value, onChange, choices }: {
+export function ListFilter({ label, value, onChange, choices, disabled, error, inputRef }: {
   label: string; value: string; onChange: (value: string) => void; choices: readonly (readonly [string, string])[]
+  disabled?: boolean; error?: string; inputRef?: Ref<HTMLButtonElement>
 }) {
   const id = useId()
   return (
-    <Field className="min-w-28 sm:w-auto">
+    <Field className="min-w-28 sm:w-auto" data-invalid={!!error}>
       <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="h-9 w-full text-sm"><SelectValue /></SelectTrigger>
+      <Select value={value} onValueChange={onChange} disabled={disabled}>
+        <SelectTrigger ref={inputRef} id={id} aria-invalid={!!error} aria-describedby={error ? `${id}-error` : undefined}
+          className="h-9 w-full text-sm"><SelectValue /></SelectTrigger>
         <SelectContent position="popper">
           {choices.map(([key, caption]) => <SelectItem key={key} value={key}>{caption}</SelectItem>)}
         </SelectContent>
       </Select>
+      {error && <FieldError id={`${id}-error`}>{error}</FieldError>}
     </Field>
   )
 }

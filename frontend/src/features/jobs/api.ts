@@ -4,7 +4,8 @@ import type { BusinessCommand } from "@/lib/api/business-operations"
 import { apiRequest, pathSegment, type ApiPath } from "@/lib/api/client"
 import type { GetJobReservationsData, ListJobReservationEventsData, ListJobsData } from "@/lib/api/generated/types.gen"
 import {
-  zActivateJobBody, zActivateJobResponse, zCreateJobDraftBody, zCreateJobDraftResponse, zGetJobReadinessResponse,
+  zActivateJobBody, zActivateJobResponse, zCancelJobBody, zCancelJobResponse, zCompleteJobBody, zCompleteJobResponse,
+  zCreateJobDraftBody, zCreateJobDraftResponse, zGetJobReadinessResponse,
   zGetJobRequirementRevisionResponse, zGetJobReservationsResponse, zGetJobResponse, zListJobReservationEventsResponse,
   zListJobsResponse, zPreviewJobAllocationPlanResponse, zReallocateJobStockBody, zReallocateJobStockResponse,
   zReleaseJobReservationBody, zReleaseJobReservationResponse, zReserveJobStockBody, zReserveJobStockResponse,
@@ -69,6 +70,7 @@ function command<T>(
 export const jobActions = {
   create: "CreateJobDraft", update: "SetDraftJobRequirement", activate: "ActivateJob",
   reserve: "ReserveJobStock", release: "ReleaseJobReservation", reallocate: "ReallocateJobStock",
+  complete: "CompleteJob", cancel: "CancelJob",
 } as const
 
 export function createJob(body: z.input<typeof zCreateJobDraftBody>) {
@@ -94,4 +96,12 @@ export function releaseReservation(id: string, body: z.input<typeof zReleaseJobR
 
 export function reallocateStock(body: z.input<typeof zReallocateJobStockBody>) {
   return command(jobActions.reallocate, `${jobs}/reservations/reallocate`, zReallocateJobStockBody.parse(body), zReallocateJobStockResponse)
+}
+
+export function completeJob(id: string, body: z.input<typeof zCompleteJobBody>) {
+  return command(jobActions.complete, `${job(id)}/complete`, zCompleteJobBody.parse(body), zCompleteJobResponse)
+}
+
+export function cancelJob(id: string, body: z.input<typeof zCancelJobBody>) {
+  return command(jobActions.cancel, `${job(id)}/cancel`, zCancelJobBody.parse(body), zCancelJobResponse)
 }

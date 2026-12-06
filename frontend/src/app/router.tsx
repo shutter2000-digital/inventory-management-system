@@ -2,8 +2,8 @@ import type { RouteObject } from "react-router"
 import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
-  canPostReceipt, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, jobAccess, openingAccess, permissions as p,
-  receiptAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails, userAccess,
+  canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
+  issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -11,6 +11,9 @@ const supplierForm = async () => ({ Component: (await import("@/features/supplie
 const optionForm = async () => ({ Component: (await import("@/features/catalogue/option-form")).OptionFormPage })
 const openingEditor = async () => ({ Component: (await import("@/features/opening/editor-page")).OpeningEditorPage })
 const jobRequirement = async () => ({ Component: (await import("@/features/jobs/draft-pages")).JobRequirementPage })
+const issue = async () => ({ Component: (await import("@/features/stock/issue-page")).IssuePage })
+const returnStock = async () => ({ Component: (await import("@/features/stock/return-page")).ReturnPage })
+const closure = async () => ({ Component: (await import("@/features/jobs/closure-page")).ClosurePage })
 
 export const routes: RouteObject[] = [
   {
@@ -72,12 +75,21 @@ export const routes: RouteObject[] = [
             { path: "inventory/receive", element: <PermissionRoute requirement={receiptAccess} scope={canPostReceipt} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/stock/receive-page")).ReceivePage }) },
             ] },
+            { path: "inventory/issue", element: <PermissionRoute requirement={issueAccess} scope={canPostIssue} />, children: [
+              { index: true, lazy: issue },
+            ] },
+            { path: "inventory/returns", element: <PermissionRoute requirement={returnAccess} scope={canPostReturn} />, children: [
+              { index: true, lazy: returnStock },
+              { path: ":movementId", handle: "Return from issue", lazy: returnStock },
+            ] },
             { path: "inventory/movements", element: <PermissionRoute requirement={stockHistoryAccess} scope={canReadStockHistory} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/stock/movements-page")).MovementsPage }) },
               { path: "postings/:postingId", handle: "Posting details",
                 lazy: async () => ({ Component: (await import("@/features/stock/history-detail-pages")).PostingDetailPage }) },
               { path: ":movementId", handle: "Movement details",
                 lazy: async () => ({ Component: (await import("@/features/stock/history-detail-pages")).MovementDetailPage }) },
+              { path: ":movementId/dispositions", handle: "Issue dispositions",
+                lazy: async () => ({ Component: (await import("@/features/stock/dispositions-page")).DispositionsPage }) },
             ] },
             { path: "jobs", element: <PermissionRoute requirement={jobAccess.read} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/jobs/job-list")).JobListPage }) },
@@ -93,6 +105,13 @@ export const routes: RouteObject[] = [
                 ] },
                 { path: "reservations", handle: "Reservations",
                   lazy: async () => ({ Component: (await import("@/features/jobs/reservations-page")).JobReservationsPage }) },
+                { path: "issue", element: <PermissionRoute requirement={jobIssueAccess} scope={canPostIssue} />, children: [
+                  { index: true, handle: "Issue stock", lazy: issue },
+                ] },
+                { element: <PermissionRoute requirement={jobAccess.close} />, children: [
+                  { path: "complete", handle: "Complete job", lazy: closure },
+                  { path: "cancel", handle: "Cancel job", lazy: closure },
+                ] },
                 { element: <PermissionRoute requirement={jobAccess.update} />, children: [
                   { path: "requirements/new", handle: "Add requirement", lazy: jobRequirement },
                   { path: "requirements/:materialId", handle: "Update requirement", lazy: jobRequirement },

@@ -229,7 +229,8 @@ test("recovers a committed lost response and requires review of a stale revision
   await page.getByRole("button", { name: "Create supplier" }).click();
   await expect(page.getByText("Outcome unknown", { exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Create supplier" })).toBeDisabled();
-  await expect(page.getByText(operationKey, { exact: true })).toBeVisible();
+  await expect(page.getByText(operationKey)).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Copy operation reference" })).toBeVisible();
   await capture(page, "12-unknown-outcome", 1440, 900);
   await page.getByRole("button", { name: "Check operation status" }).click();
   await expect(page.getByText("Committed change found")).toBeVisible();

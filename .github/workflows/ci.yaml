@@ -219,6 +219,14 @@ jobs:
           path: tests/e2e/test-results/ims-024-visual/
           if-no-files-found: ignore
           retention-days: 14
+      - name: Upload IMS-025 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-025-visual-review
+          path: tests/e2e/test-results/ims-025-visual/
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Remove disposable services
         if: always()
         run: |

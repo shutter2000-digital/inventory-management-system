@@ -1,16 +1,22 @@
 import { queryOptions } from "@tanstack/react-query"
 import { apiRequest, pathSegment } from "@/lib/api/client"
 import type { BusinessCommand } from "@/lib/api/business-operations"
-import type { ListStockBalancesData, ListStockMovementsData, OperationResultDto, PostStockReceiptData } from "@/lib/api/generated/types.gen"
+import type {
+  GetIssueDispositionsData, ListStockBalancesData, ListStockMovementsData, OperationResultDto,
+  PostStockIssueData, PostStockReceiptData, PostStockReturnData, StockIssueResultDto, StockReturnResultDto,
+} from "@/lib/api/generated/types.gen"
 import {
   zGetStockBalanceResponse, zGetStockMovementResponse, zGetStockPostingResponse, zListStockBalancesResponse,
-  zListStockMovementsResponse, zLookupStockAvailabilityResponse, zPostStockReceiptResponse,
+  zGetIssueDispositionsResponse, zListStockMovementsResponse, zLookupStockAvailabilityResponse,
+  zPostStockIssueResponse, zPostStockReceiptResponse, zPostStockReturnResponse,
 } from "@/lib/api/generated/zod.gen"
 import { protectedQueryKey, type IdentityScope } from "@/lib/auth/session"
 
 export type BalanceFilters = NonNullable<ListStockBalancesData["query"]>
 export type MovementFilters = NonNullable<ListStockMovementsData["query"]>
 export const receiptAction = "PostStockReceipt"
+export const issueAction = "PostStockIssue"
+export const returnAction = "PostStockReturn"
 
 export function balancesQuery(scope: IdentityScope, query: BalanceFilters) {
   return queryOptions({
@@ -66,7 +72,26 @@ export function postingQuery(scope: IdentityScope, id: string) {
   })
 }
 
+export function dispositionsQuery(scope: IdentityScope, id: string, query: NonNullable<GetIssueDispositionsData["query"]> = {}) {
+  return queryOptions({
+    queryKey: protectedQueryKey(scope, "stock", "dispositions", id, query),
+    queryFn: ({ signal }) => apiRequest(`/api/v1/stock/issues/${pathSegment(id)}/dispositions`, zGetIssueDispositionsResponse, {
+      query, signal: AbortSignal.any([scope.signal, signal]),
+    }),
+  })
+}
+
 export function receiptCommand(body: PostStockReceiptData["body"]): BusinessCommand<OperationResultDto> {
   return { path: "/api/v1/stock/receipts", method: "POST", action: receiptAction,
     status: 201, body, response: zPostStockReceiptResponse, retainResult: true }
+}
+
+export function issueCommand(body: PostStockIssueData["body"]): BusinessCommand<StockIssueResultDto> {
+  return { path: "/api/v1/stock/issues", method: "POST", action: issueAction,
+    status: 201, body, response: zPostStockIssueResponse, retainResult: true }
+}
+
+export function returnCommand(body: PostStockReturnData["body"]): BusinessCommand<StockReturnResultDto> {
+  return { path: "/api/v1/stock/returns", method: "POST", action: returnAction,
+    status: 201, body, response: zPostStockReturnResponse, retainResult: true }
 }

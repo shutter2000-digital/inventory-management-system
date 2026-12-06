@@ -3,7 +3,7 @@ import { isolatedAuthOrigin } from "./fixtures/isolated-auth-config";
 
 export default defineConfig({
   testDir: ".",
-  testMatch: ["auth-ui.spec.ts", "catalogue.spec.ts", "inventory.spec.ts", "jobs.spec.ts"],
+  testMatch: ["auth-ui.spec.ts", "catalogue.spec.ts", "inventory.spec.ts", "jobs.spec.ts", "issue-return-closure.spec.ts"],
   forbidOnly: Boolean(process.env.CI),
   reporter: "list",
   timeout: 60_000,

@@ -8,6 +8,8 @@ The Gate 1 walkthrough uses a synthetic run tag to match browser-created materia
 
 The job spec exercises draft editing, activation, later reservation, release, atomic reallocation, stale review, recovery, and read-only closure history against the real API. CI retains synthetic desktop, tablet and mobile views in `ims-024-visual-review`.
 
+The fulfillment spec exercises mixed-mode issue, reusable return, closure, competing reviews and recovery. The guarded UI database fixture grants synthetic stock-only posting authority to test non-job sources without job visibility. CI uploads `ims-025-visual-review`. Run `pnpm --dir tests/e2e test:auth-ui issue-return-closure.spec.ts` for a focused run.
+
 ## Reproduce browser checks locally
 
 ```sh

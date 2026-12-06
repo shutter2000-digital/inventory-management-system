@@ -476,9 +476,11 @@ test("stale opening drafts, independent rejection, verified zero and lost receip
   const { key } = receiptRequests[0];
   await capture(page, "14-uncertain-receipt-tablet", 768, 980);
   await page.getByRole("main").getByRole("link", { name: "Stock balances", exact: true }).click();
-  await expect(page.getByText(key, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy operation reference" })).toBeVisible();
+  await expect(page.getByText(key)).toHaveCount(0);
   await page.reload();
-  await expect(page.getByText(key, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy operation reference" })).toBeVisible();
+  await expect(page.getByText(key)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry same request" })).toHaveCount(0);
   const reminder = await page.evaluate((id) => Object.keys(sessionStorage)
     .filter((name) => name.startsWith("ims-pending-business-operation:"))
@@ -490,7 +492,8 @@ test("stale opening drafts, independent rejection, verified zero and lost receip
   expect((await page.request.get("/api/v1/operations/" + key)).status()).toBe(404);
   await switchUser(page, "ims-e2e-reviewer");
   await page.goto(receive);
-  await expect(page.getByText(key, { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Copy operation reference" })).toBeVisible();
+  await expect(page.getByText(key)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Retry same request" })).toHaveCount(0);
   await page.getByRole("button", { name: "Check operation status" }).click();
   await expect(page.getByText("Committed receipt found", { exact: true })).toBeVisible();
