@@ -1,3 +1,4 @@
+using Inventory.Application.Audit;
 using Inventory.Application.Stock;
 using Inventory.Application.Transactions;
 using Inventory.Infrastructure.Stock;
@@ -19,5 +20,6 @@ public static class TransactionServices
         .AddScoped<ReturnCommands>()
         .AddSingleton(ReturnCommands.Action)
         .AddScoped<IBusinessOperations, PostgreSqlBusinessOperations>()
-        .AddScoped<IOperationRecovery, PostgreSqlOperationRecovery>();
+        .AddScoped<IOperationRecovery, PostgreSqlOperationRecovery>()
+        .AddScoped<IAuditReader, AuditReader>();
 }

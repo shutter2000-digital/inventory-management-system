@@ -41,6 +41,7 @@ public sealed class OpenApiContractTests
         var paths = root.GetProperty("paths");
         Assert.Equal(new[]
         {
+            "/api/v1/audit/business", "/api/v1/audit/security",
             "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
@@ -64,7 +65,7 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(63, ids.Length);
+        Assert.Equal(65, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
@@ -119,6 +120,7 @@ public sealed class OpenApiContractTests
 
         AssertCatalogue(root, paths);
         AssertStaffAccountReads(root, paths);
+        AssertAuditReads(root, paths);
         AssertJobs(root, paths);
         AssertJobClosure(root, paths);
         var recovery = paths.GetProperty("/api/v1/operations/{clientOperationId}").GetProperty("get");
@@ -162,6 +164,46 @@ public sealed class OpenApiContractTests
             list.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()).Order());
         Assert.False(paths.TryGetProperty("/api/v1/auth/complete-recovery", out _));
         Assert.False(paths.TryGetProperty("/api/v1/users/{id}/password-reset", out _));
+    }
+
+    private static void AssertAuditReads(JsonElement root, JsonElement paths)
+    {
+        foreach (var (path, permission, operationId, actorFields, detailFields) in new[]
+        {
+            ("/api/v1/audit/business", PermissionKeys.AuditBusinessRead, "ListBusinessAuditEvents",
+                new[] { "displayName", "id" }, new[] { "after", "before", "redactions", "relatedReferences" }),
+            ("/api/v1/audit/security", PermissionKeys.AuditSecurityRead, "ListSecurityAuditEvents",
+                new[] { "displayName", "id", "username" }, new[] { "after", "approvalReference", "before", "redactions" })
+        })
+        {
+            // History is immutable through the API: each audit resource exposes GET only.
+            Assert.Equal("get", Assert.Single(paths.GetProperty(path).EnumerateObject()).Name);
+            var read = paths.GetProperty(path).GetProperty("get");
+            Assert.Equal(operationId, read.GetProperty("operationId").GetString());
+            AssertAccess(read, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+            var group = Assert.Single(read.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
+            Assert.Equal("all", group.GetProperty("mode").GetString());
+            Assert.Equal([permission], group.GetProperty("keys").EnumerateArray().Select(key => key.GetString()));
+            Assert.Equal(new[] { "action", "actorId", "direction", "from", "page", "pageSize", "sort", "targetId", "targetType", "to" },
+                read.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString())
+                    .Order(StringComparer.Ordinal));
+
+            var page = ResponseSchema(root, read, "200", "application/json");
+            var item = Resolve(root, page.GetProperty("properties").GetProperty("items").GetProperty("items"));
+            var fields = item.GetProperty("properties");
+            Assert.Equal(new[] { "action", "actor", "correlationId", "id", "reason", "recordedAt", "targetId", "targetType" }
+                    .Concat(detailFields).Order(StringComparer.Ordinal),
+                fields.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+            Assert.Equal(fields.EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal),
+                item.GetProperty("required").EnumerateArray().Select(value => value.GetString()).Order(StringComparer.Ordinal));
+            var actor = Resolve(root, fields.GetProperty("actor").GetProperty("oneOf").EnumerateArray()
+                .Single(option => option.TryGetProperty("$ref", out _)));
+            Assert.Equal(actorFields, actor.GetProperty("properties").EnumerateObject().Select(property => property.Name)
+                .Order(StringComparer.Ordinal));
+            var redaction = Resolve(root, fields.GetProperty("redactions").GetProperty("items"));
+            Assert.Equal(new[] { "sensitive", "unreadable", "unrecognized" }, redaction.GetProperty("properties")
+                .GetProperty("reason").GetProperty("enum").EnumerateArray().Select(value => value.GetString()).Order(StringComparer.Ordinal));
+        }
     }
 
     private static void AssertJobs(JsonElement root, JsonElement paths)

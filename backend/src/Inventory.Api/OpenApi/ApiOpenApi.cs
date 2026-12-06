@@ -1,10 +1,12 @@
 using System.Text.Json.Nodes;
+using Inventory.Api.Audit;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
 using Inventory.Api.Jobs;
 using Inventory.Api.Opening;
 using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
+using Inventory.Application.Audit;
 using Inventory.Application.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
@@ -246,6 +248,13 @@ public static class ApiOpenApi
             {
                 permissions.Enum = PermissionCatalogue.Definitions.Select(item => (JsonNode)JsonValue.Create(item.Key)).ToList();
             }
+        }
+        else if (type == typeof(AuditRedactionDto) && schema.Properties?["reason"] is OpenApiSchema reason)
+        {
+            reason.Enum = [
+                JsonValue.Create(AuditRedaction.Sensitive), JsonValue.Create(AuditRedaction.Unrecognized),
+                JsonValue.Create(AuditRedaction.Unreadable)
+            ];
         }
 
         return Task.CompletedTask;
