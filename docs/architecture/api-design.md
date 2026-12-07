@@ -170,8 +170,10 @@ Verified receipts (Gate 1), source-aware stock issues (IMS-021) and verified reu
 | `/stock/receipts` | `stock.receipt.post` + standard balance and movement scope | `{ supplierId?, deliveryReference, effectiveDate?, notes?, lines: [{ materialId, quantity }] }`. Linked receipts also require `suppliers.read`. |
 | `/stock/issues` | `stock.issue.post` + standard balance/movement scope (`+ jobs.read` if any line is job-linked) | `{ effectiveDate?, reference?, notes?, lines: [StockIssueLineRequest] }` (`PostStockIssue`, 1–100 lines, 128 KiB limit). Active job (`reserved`, `unreservedJob`) or authorized non-job purpose (`unreservedNonJob`). Returns `201 Created` `StockIssueResultDto` with `Location: /api/v1/stock/postings/{postingId}`. |
 | `/stock/returns` | `stock.return.post` + standard material, balance and movement scope (+ `jobs.read` for job sources) | `{ effectiveDate?, lines: [{ issueMovementId, quantity, reason }] }` with 1–100 ordered lines and a 128 KiB body limit. Returns `201 Created` `StockReturnResultDto`. |
-| In-stock write-off workflow (planned) | Scoped request and Director approval | Bind material, quantity, evidence and reason to the exact request. Recheck independent actor and current H/R in the authorized decision command before physical posting. Exact paths await Q-06/IMS-028. |
-| `/stock/post-issue-waste` (proposed) | Scoped waste permission and reviewed decision if required | Original issue, exact quantity and reason/evidence. Lock issue/dispositions and bound cumulative returns plus waste. No physical deduction. Q-06 gates approval and enablement. |
+| `/stock/write-off-requests` (proposed) | Scoped requester and independently authorized Director | Bind material, exact quantity, evidence and reviewed position. An approved decision deducts once from current free stock. |
+| `/stock/post-issue-waste-requests` (proposed) | Scoped verifier and reviewed independent decision | Bind one original issue and exact capacity review. The approved nonphysical disposition uses source capacity. Q-06 gates enablement. |
+
+The IMS-028 proposal details submission, review, decision and authorized results for both workflows. [Proposed API](exception-correction-proposal.md#proposed-http-contracts)
 
 ### Verified receipts
 
@@ -289,11 +291,13 @@ Closure uses named staff authentication, CSRF and a UUID `Idempotency-Key`. The 
 
 ### Planned approved revisions and exceptions
 
-Active BOM changes require an attributable approved revision that preserves the original approval. IMS-028 defines the contract for exceptional reduction, closure, replacement and overrun. IMS-030 applies that contract to job decisions. Each proposal binds the job, material, revision, quantity and reason to a single decision, with an independent approver where required. IMS-028 also reviews Director-approved write-off and post-issue waste under Q-06d.
+Active BOM changes require an attributable approved revision that preserves the original approval. IMS-030 applies the IMS-028 contract to job decisions.
+
+IMS-028 proposes `/jobs/{jobId}/exception-requests` for each typed reduction, scope change, closure, replacement or overrun. Each proposal binds the job, material, revision, quantity and reason to one decision. Approval executes the exact reviewed effect with conflict guards and audit. Exception authority and reviewer scope, including the Director-approved write-off and post-issue waste rules, await company and technical review under Q-06d. [Bound operation DTOs](exception-correction-proposal.md#common-request-and-decisions)
 
 ## 8. Counts, adjustment and correction (UC-05, UC-13)
 
-IMS-027 implements the count and adjustment routes below. The correction rows describe the proposed IMS-028/029 contract.
+IMS-027 implements the count and adjustment routes below. The separate IMS-028 proposal describes the scoped correction API.
 
 | Method and path | Permission | Request / response |
 |---|---|---|
@@ -303,16 +307,14 @@ IMS-027 implements the count and adjustment routes below. The correction rows de
 | POST `/stock/adjustments` | `adjustments.request` + `adjustments.read` | `{ countId, reason }`; derive signed difference from count |
 | POST `/stock/adjustments/{id}/approve` | `adjustments.approve` + `adjustments.read` | `{ expectedVersion, reason }`; independent review + physical posting |
 | POST `/stock/adjustments/{id}/reject` | `adjustments.approve` + `adjustments.read` | `{ expectedVersion, reason }`; terminal decision, no stock effect |
-| GET `/stock/corrections`, `/stock/corrections/{id}` | `stock.movements.read` (proposed scope mapping) | Correction queue/history; no sensitive evidence beyond business scope |
-| POST `/stock/corrections` | `stock.correction.request` | `{ reason, evidenceReference?, lines: [CorrectionLineDto] }` |
-| POST `/stock/corrections/{id}/approve` | `stock.correction.approve` | `{ expectedVersion, reason }`; independent review, all-or-none compensation |
-| POST `/stock/corrections/{id}/reject` | `stock.correction.approve` | `{ expectedVersion, reason }`; no compensation |
 
 The operator obtains the physical version from the balance before the observation, coordinates the observation with stockroom activity, then submits the observed quantity and version for one active material with verified opening. The server captures expected on-hand, base unit, precision, actor and submission times under the position lock. Zero observations and evidence below reserved stock are valid. The response includes `difference` (observed minus expected) and `physicalVersionAtCount`. The count and adjustment list routes support material and inclusive Colombo date filters, bounded pagination and recorded/requested time ordering. Adjustment lists also support `status`.
 
 Count recording and request creation return `201` with a detail `Location`. Decisions return `200`. Writes require CSRF and an idempotency key. The server derives the adjustment delta from count evidence and allows one pending or posted request per count with a nonzero discrepancy. Approval requires a distinct actor and rechecks the request version, count physical version and current reserved quantity under the position lock. A physical change, including moves with offsetting quantities, requires a fresh observation. A reservation-only change can block approval until authorized allocation resolution. Rejection records the decision and leaves the ledger untouched. Requests and decisions require a reason. [Stock reconciliation ADR](../adr/026-stock-counts-and-independent-adjustments.md)
 
-The adjustment response includes count evidence, status, version, requester, decision actor and reasons, and the posting ID when posted. Use standard operation recovery for committed references. The proposed `CorrectionLineDto`: `{ targetMovementId?, targetDispositionId?, quantity, reservationTreatment?, planNote? }`; exactly one target, server captures source physical revision and derives compensation direction. Proposed allowed reservationTreatment `none` or `releaseWithoutRestore`/`restoreEligibleReservation` only if supported by reviewed explicit plan and domain limits; never infer re-reservation or allow unbound arbitrary target. Final enum and reservation treatment mapping must be agreed with domain §9.2 and DB correction lines before code freeze. Reject unsupported nested corrections, overcompensation, already-disposed issue quantity, dependent records or stale state. A compensation preserves original records, links to request/target and updates balance/events atomically; no generic reverse-any-movement route. A pure post-issue waste compensation has no physical movement. Rejection changes only decision/audit, not stock. For requests, approval and rejection use same independent reviewer constraint as provisional RBAC workflow; no direct editing of submitted/terminal requests.
+The adjustment response includes count evidence, status, version, requester, decision actor and reasons, and the posting ID when posted. Use standard operation recovery for committed references.
+
+The proposed `/stock/corrections` queue and decision routes use reviewed submitter and reviewer scope. A correction line binds one eligible movement or disposition and an exact positive quantity. The server derives the effect and checks current source and dependency tokens at approval. The IMS-028 proposal holds the DTO and reservation-treatment definitions. [Correction API and authorization](exception-correction-proposal.md#proposed-http-contracts)
 
 ## 9. Opening stock and optional imports (UC-12)
 
