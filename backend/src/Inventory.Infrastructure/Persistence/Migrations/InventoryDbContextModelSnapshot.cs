@@ -2623,10 +2623,66 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.HasIndex("RecordedAt")
                         .HasDatabaseName("ix_control_audit_events_recorded");
 
+                    b.HasIndex("Scope", "RecordedAt", "Id")
+                        .HasDatabaseName("ix_control_audit_events_scope_recorded");
+
                     b.ToTable("audit_events", "control", t =>
                         {
                             t.HasCheckConstraint("ck_control_audit_events_scope", "scope = 'security' OR (scope = 'business' AND actor_id IS NOT NULL AND operation_receipt_id IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Transactions.BusinessAuditRow", b =>
+                {
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("AfterData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_data");
+
+                    b.Property<string>("BeforeData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_data");
+
+                    b.Property<Guid?>("CorrelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RelatedRefs")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("related_refs");
+
+                    b.Property<string>("TargetId")
+                        .HasColumnType("text")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_type");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("business_audit_events", "control");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Transactions.OperationReceipt", b =>
@@ -2687,6 +2743,59 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                             t.HasCheckConstraint("ck_operation_receipts_outcome", "(result_metadata IS NULL AND committed_at IS NULL) OR (result_metadata IS NOT NULL AND jsonb_typeof(result_metadata) = 'object' AND committed_at >= created_at AND committed_at IS NOT NULL)");
                         });
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Transactions.SecurityAuditRow", b =>
+                {
+                    b.Property<string>("Action")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("action");
+
+                    b.Property<Guid?>("ActorId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("actor_id");
+
+                    b.Property<string>("AfterData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("after_data");
+
+                    b.Property<string>("BeforeData")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("before_data");
+
+                    b.Property<Guid?>("CorrelationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("correlation_id");
+
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Reason")
+                        .HasColumnType("text")
+                        .HasColumnName("reason");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.Property<string>("RelatedRefs")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("related_refs");
+
+                    b.Property<string>("TargetId")
+                        .HasColumnType("text")
+                        .HasColumnName("target_id");
+
+                    b.Property<string>("TargetType")
+                        .IsRequired()
+                        .HasColumnType("text")
+                        .HasColumnName("target_type");
+
+                    b.ToTable((string)null);
+
+                    b.ToView("security_audit_events", "control");
                 });
 
             modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityRoleClaim<System.Guid>", b =>

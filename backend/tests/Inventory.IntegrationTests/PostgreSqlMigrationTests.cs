@@ -29,6 +29,7 @@ public sealed class PostgreSqlMigrationTests
     private const string StockIssuesMigration = "20261206093515_StockIssues";
     private const string JobActivationMigration = "20261206095045_JobActivationRuntime";
     private const string StockReturnsMigration = "20261206140859_StockReturns";
+    private const string JobClosureMigration = "20261206155040_JobClosure";
 
     [Theory]
     [InlineData(null, 0)]
@@ -103,6 +104,7 @@ public sealed class PostgreSqlMigrationTests
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
             Assert.Equal(16, reader.GetInt64(2));
+            Assert.Equal(20, reader.GetInt64(3));
             Assert.Equal(22, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
@@ -122,6 +124,14 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE identity.sessions SET authorization_version = 1",
             "SELECT * FROM control.audit_events",
             "DELETE FROM control.audit_events",
+            "UPDATE control.audit_events SET reason = 'changed'",
+            "TRUNCATE TABLE control.audit_events",
+            "INSERT INTO control.business_audit_events (id, action, target_type, recorded_at) VALUES (gen_random_uuid(), 'x', 'x', now())",
+            "UPDATE control.business_audit_events SET reason = 'changed'",
+            "DELETE FROM control.business_audit_events",
+            "INSERT INTO control.security_audit_events (id, action, target_type, recorded_at) VALUES (gen_random_uuid(), 'x', 'x', now())",
+            "UPDATE control.security_audit_events SET reason = 'changed'",
+            "DELETE FROM control.security_audit_events",
             "SELECT * FROM identity.user_claims",
             "SELECT * FROM public.future_table",
             "INSERT INTO identity.permissions (key, description) VALUES ('unreviewed.permission', 'Denied')",
@@ -185,6 +195,15 @@ public sealed class PostgreSqlMigrationTests
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
         }
 
+        // The runtime reads audit history only through the scope views, which expose no scope or receipt column.
+        foreach (var view in new[] { "control.business_audit_events", "control.security_audit_events" })
+        {
+            await PostgreSqlTestDatabase.ExecuteAsync(runtimeConnection, $"SELECT id, action FROM {view} LIMIT 1", cancellationToken);
+            var hidden = await Assert.ThrowsAsync<PostgresException>(() =>
+                PostgreSqlTestDatabase.ExecuteAsync(runtimeConnection, $"SELECT operation_receipt_id FROM {view}", cancellationToken));
+            Assert.Equal(PostgresErrorCodes.UndefinedColumn, hidden.SqlState);
+        }
+
         await ApiHealthTests.AssertHealthAsync(client, "/health/ready", HttpStatusCode.OK, "Healthy");
     }
 
@@ -202,6 +221,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StockIssuesMigration)]
     [InlineData(JobActivationMigration)]
     [InlineData(StockReturnsMigration)]
+    [InlineData(JobClosureMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();

@@ -2,6 +2,11 @@
 
 import * as z from 'zod';
 
+export const zAccountAuthorizationDto = z.object({
+    isActive: z.boolean(),
+    roleCodes: z.array(z.string())
+});
+
 export const zApiFieldError = z.object({
     code: z.string(),
     message: z.string(),
@@ -16,6 +21,25 @@ export const zApiProblemDetails = z.object({
     title: z.string(),
     traceId: z.string(),
     type: z.string()
+});
+
+export const zAuditRedactionDto = z.object({
+    path: z.string(),
+    reason: z.enum([
+        'sensitive',
+        'unrecognized',
+        'unreadable'
+    ])
+});
+
+export const zAuditReferenceDto = z.object({
+    id: z.uuid(),
+    type: z.string()
+});
+
+export const zBusinessAuditActorDto = z.object({
+    displayName: z.string(),
+    id: z.uuid()
 });
 
 export const zCategoryCreateRequest = z.object({
@@ -90,6 +114,23 @@ export const zJobMaterialDto = z.object({
     unitSymbol: z.string()
 });
 
+export const zJsonNode = z.unknown();
+
+export const zBusinessAuditEventDto = z.object({
+    action: z.string(),
+    actor: zBusinessAuditActorDto.nullable(),
+    after: zJsonNode.nullable(),
+    before: zJsonNode.nullable(),
+    correlationId: z.uuid().nullable(),
+    id: z.uuid(),
+    reason: z.string().nullable(),
+    recordedAt: z.iso.datetime({ offset: true }),
+    redactions: z.array(zAuditRedactionDto),
+    relatedReferences: z.array(zAuditReferenceDto),
+    targetId: z.string().nullable(),
+    targetType: z.string()
+});
+
 export const zLoginRequest = z.object({
     password: z.string().min(1).max(1024),
     username: z.string().min(1).max(256)
@@ -150,6 +191,13 @@ export const zOperationalMaterialLookup = z.object({
     code: z.string(),
     name: z.string(),
     unit: z.string()
+});
+
+export const zPageResponseOfBusinessAuditEventDto = z.object({
+    items: z.array(zBusinessAuditEventDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
 export const zPasswordChangeResponse = z.object({
@@ -836,6 +884,34 @@ export const zRoleDto = z.object({
     permissions: z.array(z.string())
 });
 
+export const zSecurityAuditActorDto = z.object({
+    displayName: z.string(),
+    id: z.uuid(),
+    username: z.string()
+});
+
+export const zSecurityAuditEventDto = z.object({
+    action: z.string(),
+    actor: zSecurityAuditActorDto.nullable(),
+    after: zAccountAuthorizationDto.nullable(),
+    approvalReference: z.string().nullable(),
+    before: zAccountAuthorizationDto.nullable(),
+    correlationId: z.uuid().nullable(),
+    id: z.uuid(),
+    reason: z.string().nullable(),
+    recordedAt: z.iso.datetime({ offset: true }),
+    redactions: z.array(zAuditRedactionDto),
+    targetId: z.string().nullable(),
+    targetType: z.string()
+});
+
+export const zPageResponseOfSecurityAuditEventDto = z.object({
+    items: z.array(zSecurityAuditEventDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
 export const zSessionDto = z.object({
     displayName: z.string(),
     mustChangePassword: z.boolean(),
@@ -1302,6 +1378,42 @@ export const zPageResponseOfUserDto = z.object({
     pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
+
+export const zListBusinessAuditEventsQuery = z.object({
+    page: z.int().gte(1).lte(100001).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(25),
+    sort: z.enum(['recordedAt']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    actorId: z.uuid().optional(),
+    action: z.string().max(128).regex(/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/).optional(),
+    targetType: z.string().max(64).regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
+    targetId: z.string().min(1).max(128).optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional()
+});
+
+/**
+ * OK
+ */
+export const zListBusinessAuditEventsResponse = zPageResponseOfBusinessAuditEventDto;
+
+export const zListSecurityAuditEventsQuery = z.object({
+    page: z.int().gte(1).lte(100001).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(25),
+    sort: z.enum(['recordedAt']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    actorId: z.uuid().optional(),
+    action: z.string().max(128).regex(/^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)*$/).optional(),
+    targetType: z.string().max(64).regex(/^[a-z][a-z0-9_]{0,63}$/).optional(),
+    targetId: z.string().min(1).max(128).optional(),
+    from: z.iso.datetime({ offset: true }).optional(),
+    to: z.iso.datetime({ offset: true }).optional()
+});
+
+/**
+ * OK
+ */
+export const zListSecurityAuditEventsResponse = zPageResponseOfSecurityAuditEventDto;
 
 export const zChangeStaffPasswordBody = zChangePasswordRequest;
 
