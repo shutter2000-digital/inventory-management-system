@@ -16,8 +16,9 @@ const countsScreen = "/app/reconciliation/counts";
 const adjustmentsScreen = "/app/reconciliation/adjustments";
 const tag = process.env.IMS_E2E_RECONCILIATION_TAG ?? randomBytes(3).toString("hex").toUpperCase();
 if (!/^[0-9A-F]{6}$/.test(tag)) throw new Error("IMS_E2E_RECONCILIATION_TAG must be six uppercase hexadecimal characters.");
-const manager = "ims-e2e-manager";
-const director = "ims-e2e-reviewer";
+const operator = "ims-e2e-recon-operator";
+const reviewer = "ims-e2e-recon-reviewer";
+const dualRoleOperator = "ims-e2e-recon-dual";
 
 const countRecord = async (page: Page, id: string) => zGetStockCountResponse.parse(await read(page, counts + "/" + id));
 const adjustmentRecord = async (page: Page, id: string) => zGetStockAdjustmentResponse.parse(await read(page, adjustments + "/" + id));
@@ -25,7 +26,7 @@ const canonical = (quantity: string) => quantity.includes(".") ? quantity.replac
 
 async function fixture(page: Page, scenario: string, quantity: string, precision: 0 | 2 = 0) {
   const [material] = await materialSet(page, tag + "RC" + scenario,
-    [{ name: "Synthetic reconciliation " + scenario + " " + tag, quantity, precision }]);
+    [{ name: "Synthetic reconciliation " + scenario + " " + tag, quantity, precision }], reviewer);
   return material;
 }
 
@@ -134,7 +135,7 @@ async function decide(page: Page, id: string, decision: "Approve" | "Reject", re
 
 test("records a physical discrepancy and posts one positive adjustment through an independent reviewer", async ({ page }) => {
   test.setTimeout(100_000);
-  await signIn(page, "ims-e2e-dual");
+  await signIn(page, dualRoleOperator);
   const item = await fixture(page, "A", "10");
   await expectBalance(page, item, "10", "0", "10");
   const count = await record(page, item, "12", { visual: true });
@@ -155,7 +156,7 @@ test("records a physical discrepancy and posts one positive adjustment through a
   await keys("positive", { self });
   await expectBalance(page, item, "10", "0", "10");
   await expectMovements(page, item, 1);
-  await switchUser(page, director);
+  await switchUser(page, reviewer);
   await page.goto(adjustmentsScreen + "?materialId=" + item.id);
   const queue = page.getByRole("table", { name: "Stock adjustments" });
   await expect(queue.getByText("Awaiting approval")).toBeVisible();
@@ -184,11 +185,11 @@ test("records a physical discrepancy and posts one positive adjustment through a
 
 test("blocks a deduction below reserved stock and allows approval after an authorized release", async ({ page }) => {
   test.setTimeout(100_000);
-  await signIn(page);
+  await signIn(page, operator);
   const [item, protectedItem] = await materialSet(page, tag + "RCB", [
     { name: "Synthetic reconciliation B " + tag, quantity: "12", precision: 0 },
     { name: "Synthetic unrelated allocation " + tag, quantity: "3", precision: 0 },
-  ]);
+  ], reviewer);
   const jobId = await activateFixture(page, "RECON-B-" + tag, item, "5");
   const otherJob = await activateFixture(page, "RECON-B-OTHER-" + tag, protectedItem, "1");
   const otherReservation = (await reservations(page, otherJob)).reservations;
@@ -198,7 +199,7 @@ test("blocks a deduction below reserved stock and allows approval after an autho
   expect(requestRow.quantityDelta).toBe("-8");
   await expectBalance(page, item, "12", "5", "7");
   await expectMovements(page, item, 1);
-  await switchUser(page, director);
+  await switchUser(page, reviewer);
   await page.goto(adjustmentsScreen + "/" + requestRow.id);
   const denied = await decide(page, requestRow.id, "Approve", "Reviewed the physical shortage.");
   expect(denied.status()).toBe(409);
@@ -210,7 +211,7 @@ test("blocks a deduction below reserved stock and allows approval after an autho
   await expectMovements(page, item, 1);
   await expectBalance(page, item, "12", "5", "7");
 
-  await switchUser(page, manager);
+  await switchUser(page, operator);
   await page.goto("/app/jobs/" + jobId + "/reservations");
   await page.getByRole("row", { name: new RegExp(item.code) })
     .filter({ has: page.getByRole("button", { name: "Release", exact: true }) }).getByRole("button", { name: "Release", exact: true }).click();
@@ -221,21 +222,21 @@ test("blocks a deduction below reserved stock and allows approval after an autho
   await expect(page.getByRole("heading", { name: "Original release result" })).toBeVisible();
   const released = await expectBalance(page, item, "12", "3", "9");
   expect(released.physicalVersion).toBe(count.physicalVersionAtCount);
-  await switchUser(page, director);
+  await switchUser(page, reviewer);
   await page.goto(adjustmentsScreen + "/" + requestRow.id);
   expect((await decide(page, requestRow.id, "Approve", "Verified the authorized release and physical count.")).status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Recorded decision" })).toBeVisible();
   await expectBalance(page, item, "4", "3", "1");
   await expectAdjustmentMovement(page, (await adjustmentRecord(page, requestRow.id)).postingId, "-8");
   expect(await countRecord(page, count.id)).toEqual(count);
-  await switchUser(page, manager);
+  await switchUser(page, operator);
   await expectBalance(page, protectedItem, "3", "1", "2");
   expect((await reservations(page, otherJob)).reservations).toEqual(otherReservation);
 });
 
 test("requires a fresh observation after offsetting movements and independently rejects the stale request", async ({ page }) => {
   test.setTimeout(100_000);
-  await signIn(page);
+  await signIn(page, operator);
   const item = await fixture(page, "C", "6");
   const count = await record(page, item, "5");
   const requestRow = await request(page);
@@ -246,7 +247,7 @@ test("requires a fresh observation after offsetting movements and independently 
     purpose: "Synthetic workshop maintenance.", quantity: "1", expectedStockVersion: afterReceipt.version }] });
   const offset = await expectBalance(page, item, "6", "0", "6");
   expect(offset.physicalVersion).not.toBe(count.physicalVersionAtCount);
-  await switchUser(page, director);
+  await switchUser(page, reviewer);
   await page.goto(adjustmentsScreen + "/" + requestRow.id);
   const stale = await decide(page, requestRow.id, "Approve", "Attempted to review the original observation.");
   expect(stale.status()).toBe(409);
@@ -265,7 +266,7 @@ test("requires a fresh observation after offsetting movements and independently 
 
 test("records both matching stock and a genuine zero observation as evidence only", async ({ page }) => {
   test.setTimeout(75_000);
-  await signIn(page);
+  await signIn(page, operator);
   const item = await fixture(page, "D", "4");
   const matched = await record(page, item, "4");
   expect(matched).toMatchObject({ observedQuantity: "4", expectedOnHand: "4", difference: "0" });
@@ -284,7 +285,7 @@ test("records both matching stock and a genuine zero observation as evidence onl
 
 test("replays an exact decimal approval after a lost committed response without posting twice", async ({ page }) => {
   test.setTimeout(100_000);
-  await signIn(page);
+  await signIn(page, operator);
   const item = await fixture(page, "E", "10.50", 2);
   const jobId = await activateFixture(page, "RECON-E-" + tag, item, "2.00");
   const initial = await reservations(page, jobId);
@@ -294,7 +295,7 @@ test("replays an exact decimal approval after a lost committed response without 
   const requestReason = maximumLengthEvidence("Synthetic length discrepancy reviewed.");
   const requestRow = await request(page, requestReason);
   expect(requestRow).toMatchObject({ quantityDelta: "-0.75", reason: requestReason });
-  await switchUser(page, director);
+  await switchUser(page, reviewer);
   await page.goto(adjustmentsScreen + "/" + requestRow.id);
   const path = adjustments + "/" + requestRow.id + "/approve";
   const attempts: { key: string; body: string | null }[] = [];
@@ -331,7 +332,7 @@ test("replays an exact decimal approval after a lost committed response without 
   expect(posted.decisionReason).toBe(decisionReason);
   await expectAdjustmentMovement(page, posted.postingId, "-0.75");
   expect(await countRecord(page, count.id)).toEqual(count);
-  await switchUser(page, manager);
+  await switchUser(page, operator);
   expect((await reservations(page, jobId)).reservations).toEqual(initial.reservations);
   expect((await page.request.get("/api/v1/operations/" + key)).status()).toBe(404);
 });

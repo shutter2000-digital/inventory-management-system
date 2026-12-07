@@ -12,11 +12,11 @@ DO $$ BEGIN RAISE EXCEPTION 'Reconciliation evidence requires ims_e2e_ui and a s
 WITH
 cases(scenario, initial_h, final_h, final_r, final_physical_version, precision, movements, observations,
     job_reference, allocated, released, decision, discrepancy, requester) AS (VALUES
-    ('A', 10::numeric, 12::numeric, 0::numeric, 2, 0, 2, 1, NULL::text, 0::numeric, 0::numeric, 'posted', 2::numeric, 'ims-e2e-dual'),
-    ('B', 12, 4, 3, 2, 0, 2, 1, 'RECON-B-', 5, 2, 'posted', -8, 'ims-e2e-manager'),
-    ('C', 6, 6, 0, 3, 0, 3, 1, NULL, 0, 0, 'rejected', -1, 'ims-e2e-manager'),
-    ('D', 4, 4, 0, 1, 0, 1, 2, NULL, 0, 0, NULL, NULL, 'ims-e2e-manager'),
-    ('E', 10.50, 9.75, 2, 2, 2, 2, 1, 'RECON-E-', 2, 0, 'posted', -0.75, 'ims-e2e-manager')
+    ('A', 10::numeric, 12::numeric, 0::numeric, 2, 0, 2, 1, NULL::text, 0::numeric, 0::numeric, 'posted', 2::numeric, 'ims-e2e-recon-dual'),
+    ('B', 12, 4, 3, 2, 0, 2, 1, 'RECON-B-', 5, 2, 'posted', -8, 'ims-e2e-recon-operator'),
+    ('C', 6, 6, 0, 3, 0, 3, 1, NULL, 0, 0, 'rejected', -1, 'ims-e2e-recon-operator'),
+    ('D', 4, 4, 0, 1, 0, 1, 2, NULL, 0, 0, NULL, NULL, 'ims-e2e-recon-operator'),
+    ('E', 10.50, 9.75, 2, 2, 2, 2, 1, 'RECON-E-', 2, 0, 'posted', -0.75, 'ims-e2e-recon-operator')
 ),
 scenario_materials AS (
     SELECT c.*, m.id AS material_id, m.base_unit_id, p.on_hand, p.reserved, p.physical_version, p.opening_established
@@ -63,7 +63,7 @@ decision_checks AS (
     SELECT m.scenario, 'Distinct reviewer and exact terminal decision' AS assertion,
         r.status = m.decision AND r.version = 1 AND r.quantity_delta = m.discrepancy
         AND r.quantity_delta = c.observed_quantity - c.expected_on_hand
-        AND r.request_actor = m.requester AND r.decision_actor = 'ims-e2e-reviewer'
+        AND r.request_actor = m.requester AND r.decision_actor = 'ims-e2e-recon-reviewer'
         AND r.decided_by <> r.requested_by AND r.decided_at >= r.requested_at
         AND r.reason = CASE WHEN m.scenario = 'E'
             THEN left('Synthetic length discrepancy reviewed.' || chr(10) || repeat('evidence', 125), 1000)

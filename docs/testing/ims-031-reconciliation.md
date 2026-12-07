@@ -4,7 +4,7 @@ Increment A covers physical count, adjustment request, independent review and hi
 
 ## Browser and PostgreSQL evidence
 
-The Playwright scenarios use the built application, same-origin API, synthetic named staff and the disposable `ims_e2e_ui` database. Quantities below are on hand, reserved and available, in the material’s own unit.
+The Playwright scenarios use the built application, same-origin API and the disposable `ims_e2e_ui` database. Dedicated synthetic reconciliation accounts use the existing role bundles and sign in through the application. Their browser sessions have their own account rate-limit buckets. Quantities below are on hand, reserved and available, in the material’s own unit.
 
 | Scenario | Expected record and balance |
 | --- | --- |
@@ -52,8 +52,9 @@ Local checks used Node 24.23.0, pnpm 11.9.0 and .NET SDK 10.0.404.
 | `dotnet test backend/tests/Inventory.UnitTests/Inventory.UnitTests.csproj --configuration Release --no-build` | All 124 unit tests passed. |
 | `node frontend/scripts/generate-api.mjs --check --no-build` | Both contract checks passed. The OpenAPI contract still has 73 operations and the generated TypeScript and Zod match. |
 | `pnpm --dir tests/e2e test:auth-ui reconciliation.spec.ts` and `psql` with `reconciliation-evidence.sql` | All five browser tests and 53 SQL assertions passed. The verification retained the seven synthetic screenshots. |
+| `pnpm --dir tests/e2e test:auth-ui` and `psql` with the Gate 1, Gate 2 and reconciliation SQL files | All 21 staff browser tests passed in one session. Gate 1 reconciliation passed, along with 164 supported Gate 2 assertions and 53 IMS-031 assertions. |
 
-The local browser check used the production frontend build through a loopback Vite preview proxy, ASP.NET Core and a disposable native PostgreSQL 18.1 database. Windows could not open the `dockerDesktopLinuxEngine` named pipe. The full PostgreSQL integration and Compose suites use the standard GitHub CI jobs. [CI configuration](../../.github/workflows/ci.yaml)
+The local browser checks used the production frontend build through a loopback Vite preview proxy, ASP.NET Core and a disposable native PostgreSQL 18.1 database. Windows could not open the `dockerDesktopLinuxEngine` named pipe. The full PostgreSQL integration and Compose suites use the standard GitHub CI jobs. [CI configuration](../../.github/workflows/ci.yaml)
 
 ## IS3200 demonstration
 
