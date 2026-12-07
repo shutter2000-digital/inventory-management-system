@@ -52,6 +52,11 @@ export const zChangePasswordRequest = z.object({
     newPassword: z.string().min(1).max(1024)
 });
 
+export const zCompleteRecoveryRequest = z.object({
+    newPassword: z.string().min(1).max(1024),
+    token: z.string().min(1).max(128)
+});
+
 export const zCreateAdjustmentRequest = z.object({
     countId: z.uuid(),
     reason: z.string().min(1).max(1000)
@@ -202,6 +207,15 @@ export const zPageResponseOfBusinessAuditEventDto = z.object({
 
 export const zPasswordChangeResponse = z.object({
     requiresSignIn: z.boolean()
+});
+
+export const zPasswordResetRequest = z.object({
+    reason: z.string().min(1).max(500)
+});
+
+export const zPasswordResetResponse = z.object({
+    expiresAt: z.iso.datetime({ offset: true }),
+    purpose: z.string()
 });
 
 export const zReceiptLineRequest = z.object({
@@ -1360,12 +1374,21 @@ export const zUnitUpdateRequest = z.object({
     symbol: z.string().min(1).max(32)
 });
 
+export const zUserCreateRequest = z.object({
+    displayName: z.string().min(1).max(200),
+    email: z.string().min(3).max(254).nullish(),
+    reason: z.string().min(1).max(500),
+    username: z.string().min(3).max(64)
+});
+
 export const zUserDto = z.object({
     createdAt: z.iso.datetime({ offset: true }),
     displayName: z.string(),
+    enrollmentPending: z.boolean(),
     id: z.uuid(),
     isActive: z.boolean(),
     mustChangePassword: z.boolean(),
+    recoveryEmailHint: z.string().nullable(),
     roleCodes: z.array(z.string()),
     updatedAt: z.iso.datetime({ offset: true }),
     username: z.string(),
@@ -1377,6 +1400,25 @@ export const zPageResponseOfUserDto = z.object({
     page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zUserEmailRequest = z.object({
+    email: z.string().min(3).max(254).nullable(),
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(500)
+});
+
+export const zUserRolesRequest = z.object({
+    authorizationReference: z.string().min(1).max(128).nullish(),
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(500),
+    roleCodes: z.array(z.string()).max(5)
+});
+
+export const zUserStatusRequest = z.object({
+    expectedVersion: zRevisionString,
+    isActive: z.boolean(),
+    reason: z.string().min(1).max(500)
 });
 
 export const zListBusinessAuditEventsQuery = z.object({
@@ -1425,6 +1467,17 @@ export const zChangeStaffPasswordHeaders = z.object({
  * OK
  */
 export const zChangeStaffPasswordResponse = zPasswordChangeResponse;
+
+export const zCompleteStaffRecoveryBody = zCompleteRecoveryRequest;
+
+export const zCompleteStaffRecoveryHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1)
+});
+
+/**
+ * OK
+ */
+export const zCompleteStaffRecoveryResponse = zPasswordChangeResponse;
 
 /**
  * OK
@@ -2360,6 +2413,17 @@ export const zListStaffAccountsQuery = z.object({
  */
 export const zListStaffAccountsResponse = zPageResponseOfUserDto;
 
+export const zCreateStaffAccountBody = zUserCreateRequest;
+
+export const zCreateStaffAccountHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateStaffAccountResponse = zUserDto;
+
 export const zGetStaffAccountPath = z.object({
     id: z.uuid()
 });
@@ -2368,6 +2432,66 @@ export const zGetStaffAccountPath = z.object({
  * OK
  */
 export const zGetStaffAccountResponse = zUserDto;
+
+export const zSetStaffAccountEmailBody = zUserEmailRequest;
+
+export const zSetStaffAccountEmailHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1)
+});
+
+export const zSetStaffAccountEmailPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zSetStaffAccountEmailResponse = zUserDto;
+
+export const zSendStaffPasswordLinkBody = zPasswordResetRequest;
+
+export const zSendStaffPasswordLinkHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1)
+});
+
+export const zSendStaffPasswordLinkPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * Accepted
+ */
+export const zSendStaffPasswordLinkResponse = zPasswordResetResponse;
+
+export const zSetStaffAccountRolesBody = zUserRolesRequest;
+
+export const zSetStaffAccountRolesHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1)
+});
+
+export const zSetStaffAccountRolesPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zSetStaffAccountRolesResponse = zUserDto;
+
+export const zSetStaffAccountStatusBody = zUserStatusRequest;
+
+export const zSetStaffAccountStatusHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1)
+});
+
+export const zSetStaffAccountStatusPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zSetStaffAccountStatusResponse = zUserDto;
 
 /**
  * OK

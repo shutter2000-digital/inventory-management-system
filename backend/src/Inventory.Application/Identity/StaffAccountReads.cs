@@ -2,7 +2,7 @@ namespace Inventory.Application.Identity;
 
 public sealed record StaffAccountView(Guid Id, string Username, string DisplayName, bool IsActive,
     IReadOnlyList<string> RoleCodes, bool MustChangePassword, long Version,
-    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt);
+    DateTimeOffset CreatedAt, DateTimeOffset UpdatedAt, bool EnrollmentPending, string? RecoveryEmailHint);
 
 public sealed record StaffRoleView(string Code, string DisplayName, IReadOnlyList<string> Permissions);
 public sealed record StaffAccountQuery(int Offset, int Limit, string? Search, bool? Active,

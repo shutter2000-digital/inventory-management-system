@@ -177,10 +177,16 @@ public static class AuthorizationProblems
         AccessDecision.PasswordChangeRequired => ApiProblems.Create(403, ApiErrorCodes.PasswordChangeRequired, "Change your password to continue."),
         AccessDecision.ResourceHidden => ApiProblems.ForStatus(404),
         AccessDecision.SelfApproval => ApiProblems.Create(403, ApiErrorCodes.SelfApproval, "An independent approver is required."),
-        AccessDecision.SelfPrivilegeChange or AccessDecision.LastAdministrator or
-            AccessDecision.InvalidRoleSelection or AccessDecision.RoleGrantNotApproved =>
-                ApiProblems.Create(403, ApiErrorCodes.PrivilegeChangeDenied, "The account change is forbidden."),
+        // The detail lets an account administrator correct the request; it reveals nothing beyond their own grant.
+        AccessDecision.SelfPrivilegeChange => PrivilegeDenied("You cannot change your own roles or deactivate your own account."),
+        AccessDecision.LastAdministrator => PrivilegeDenied("Another active System Administrator must remain."),
+        AccessDecision.InvalidRoleSelection => PrivilegeDenied("Select predefined roles, each once."),
+        AccessDecision.RoleGrantNotApproved => PrivilegeDenied(
+            "Granting a business role needs verified approval evidence, which is not configured."),
         AccessDecision.Forbidden => ApiProblems.Create(403, ApiErrorCodes.Forbidden, "Access denied."),
         _ => throw new ArgumentOutOfRangeException(nameof(decision))
     };
+
+    private static IResult PrivilegeDenied(string detail) =>
+        ApiProblems.Create(403, ApiErrorCodes.PrivilegeChangeDenied, "The account change is forbidden.", detail);
 }

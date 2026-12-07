@@ -275,6 +275,11 @@ export type CompleteJobRequest = {
     supervisorConfirmation: string;
 };
 
+export type CompleteRecoveryRequest = {
+    newPassword: string;
+    token: string;
+};
+
 export type CreateAdjustmentRequest = {
     countId: string;
     reason: string;
@@ -861,6 +866,15 @@ export type PasswordChangeResponse = {
     requiresSignIn: boolean;
 };
 
+export type PasswordResetRequest = {
+    reason: string;
+};
+
+export type PasswordResetResponse = {
+    expiresAt: string;
+    purpose: string;
+};
+
 export type ReallocateJobStockLineRequest = {
     destinationRequirementId: string;
     expectedSourceReservationVersion: RevisionString;
@@ -1263,16 +1277,44 @@ export type UnitUpdateRequest = {
     symbol: string;
 };
 
+export type UserCreateRequest = {
+    displayName: string;
+    email?: null | string;
+    reason: string;
+    username: string;
+};
+
 export type UserDto = {
     createdAt: string;
     displayName: string;
+    enrollmentPending: boolean;
     id: string;
     isActive: boolean;
     mustChangePassword: boolean;
+    recoveryEmailHint: null | string;
     roleCodes: Array<string>;
     updatedAt: string;
     username: string;
     version: RevisionString;
+};
+
+export type UserEmailRequest = {
+    email: null | string;
+    expectedVersion: RevisionString;
+    reason: string;
+};
+
+export type UserRolesRequest = {
+    authorizationReference?: null | string;
+    expectedVersion: RevisionString;
+    reason: string;
+    roleCodes: Array<string>;
+};
+
+export type UserStatusRequest = {
+    expectedVersion: RevisionString;
+    isActive: boolean;
+    reason: string;
 };
 
 export type ListBusinessAuditEventsData = {
@@ -1469,6 +1511,49 @@ export type ChangeStaffPasswordResponses = {
 };
 
 export type ChangeStaffPasswordResponse = ChangeStaffPasswordResponses[keyof ChangeStaffPasswordResponses];
+
+export type CompleteStaffRecoveryData = {
+    body: CompleteRecoveryRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/auth/complete-recovery';
+};
+
+export type CompleteStaffRecoveryErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Too Many Requests
+     */
+    429: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type CompleteStaffRecoveryError = CompleteStaffRecoveryErrors[keyof CompleteStaffRecoveryErrors];
+
+export type CompleteStaffRecoveryResponses = {
+    /**
+     * OK
+     */
+    200: PasswordChangeResponse;
+};
+
+export type CompleteStaffRecoveryResponse = CompleteStaffRecoveryResponses[keyof CompleteStaffRecoveryResponses];
 
 export type GetAuthCsrfData = {
     body?: never;
@@ -5599,6 +5684,61 @@ export type ListStaffAccountsResponses = {
 
 export type ListStaffAccountsResponse = ListStaffAccountsResponses[keyof ListStaffAccountsResponses];
 
+export type CreateStaffAccountData = {
+    body: UserCreateRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/users';
+};
+
+export type CreateStaffAccountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type CreateStaffAccountError = CreateStaffAccountErrors[keyof CreateStaffAccountErrors];
+
+export type CreateStaffAccountResponses = {
+    /**
+     * Created
+     */
+    201: UserDto;
+};
+
+export type CreateStaffAccountResponse = CreateStaffAccountResponses[keyof CreateStaffAccountResponses];
+
 export type GetStaffAccountData = {
     body?: never;
     path: {
@@ -5641,6 +5781,258 @@ export type GetStaffAccountResponses = {
 };
 
 export type GetStaffAccountResponse = GetStaffAccountResponses[keyof GetStaffAccountResponses];
+
+export type SetStaffAccountEmailData = {
+    body: UserEmailRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/email';
+};
+
+export type SetStaffAccountEmailErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type SetStaffAccountEmailError = SetStaffAccountEmailErrors[keyof SetStaffAccountEmailErrors];
+
+export type SetStaffAccountEmailResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type SetStaffAccountEmailResponse = SetStaffAccountEmailResponses[keyof SetStaffAccountEmailResponses];
+
+export type SendStaffPasswordLinkData = {
+    body: PasswordResetRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/password-reset';
+};
+
+export type SendStaffPasswordLinkErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Bad Gateway
+     */
+    502: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type SendStaffPasswordLinkError = SendStaffPasswordLinkErrors[keyof SendStaffPasswordLinkErrors];
+
+export type SendStaffPasswordLinkResponses = {
+    /**
+     * Accepted
+     */
+    202: PasswordResetResponse;
+};
+
+export type SendStaffPasswordLinkResponse = SendStaffPasswordLinkResponses[keyof SendStaffPasswordLinkResponses];
+
+export type SetStaffAccountRolesData = {
+    body: UserRolesRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/roles';
+};
+
+export type SetStaffAccountRolesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type SetStaffAccountRolesError = SetStaffAccountRolesErrors[keyof SetStaffAccountRolesErrors];
+
+export type SetStaffAccountRolesResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type SetStaffAccountRolesResponse = SetStaffAccountRolesResponses[keyof SetStaffAccountRolesResponses];
+
+export type SetStaffAccountStatusData = {
+    body: UserStatusRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/set-status';
+};
+
+export type SetStaffAccountStatusErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type SetStaffAccountStatusError = SetStaffAccountStatusErrors[keyof SetStaffAccountStatusErrors];
+
+export type SetStaffAccountStatusResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type SetStaffAccountStatusResponse = SetStaffAccountStatusResponses[keyof SetStaffAccountStatusResponses];
 
 export type GetLivenessData = {
     body?: never;

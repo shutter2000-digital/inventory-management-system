@@ -3,7 +3,11 @@ using System.Collections.Immutable;
 namespace Inventory.Application.Authorization;
 
 public sealed record AccountSecurityChange(
-    Guid TargetUserId, bool? IsActive = null, IReadOnlyList<string>? RoleCodes = null, string? ApprovalReference = null);
+    Guid TargetUserId, bool? IsActive = null, IReadOnlyList<string>? RoleCodes = null, string? ApprovalReference = null,
+    long? ExpectedVersion = null, string? Reason = null);
+
+/// <summary>An account change result. A stale expected version is a refresh signal, not an authorization denial.</summary>
+public sealed record AccountChangeOutcome(AccessDecision Decision, bool StaleVersion = false);
 
 public sealed record AccountSecurityState(bool IsActive, ImmutableArray<string> RoleCodes);
 

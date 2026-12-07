@@ -11,7 +11,8 @@ public sealed class StaffAccountReadsTests(AuthenticationDatabaseFixture databas
     private const string Users = "/api/v1/users";
     private const string Roles = "/api/v1/roles";
     private static readonly string[] UserFields =
-        ["createdAt", "displayName", "id", "isActive", "mustChangePassword", "roleCodes", "updatedAt", "username", "version"];
+        ["createdAt", "displayName", "enrollmentPending", "id", "isActive", "mustChangePassword", "recoveryEmailHint", "roleCodes",
+         "updatedAt", "username", "version"];
 
     [Fact]
     public async Task ListsAndReadsOnlySafeMetadataWithStablePagingAndLiteralSearch()
@@ -58,6 +59,7 @@ public sealed class StaffAccountReadsTests(AuthenticationDatabaseFixture databas
         var row = await GetAsync(client, Users + "/" + second.Id);
         AssertFields(row, UserFields);
         Assert.Equal("9007199254740993", row.GetProperty("version").GetString());
+        Assert.False(row.GetProperty("enrollmentPending").GetBoolean());
         Assert.Equal(StaffRoles.OperationalViewer, Assert.Single(row.GetProperty("roleCodes").EnumerateArray()).GetString());
         Assert.False(row.GetProperty("isActive").GetBoolean());
         var byUsername = await GetAsync(client, Users + "?search=" + first.Username);

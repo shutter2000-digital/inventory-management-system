@@ -8,16 +8,12 @@ import { useAuthSession } from "@/lib/auth/use-session"
 import { AuthHeading, AuthLayout } from "./auth-layout"
 import { CredentialFeedback, SessionNotice } from "./credential-feedback"
 import { PasswordInput } from "./password-input"
+import { passwordRequirements, validNewPassword } from "./password-rules"
 import { useCredentialAction } from "./use-credential-action"
 
 type PasswordFields = ChangePasswordRequest & { confirmation: string }
 
-const requirements = "Use at least 12 characters with an uppercase letter, a lowercase letter, a number and a symbol."
-
-function validNewPassword(value: string) {
-  return zChangePasswordRequest.shape.newPassword.safeParse(value).success && value.length >= 12
-    && /[A-Z]/.test(value) && /[a-z]/.test(value) && /[0-9]/.test(value) && /[^A-Za-z0-9]/.test(value)
-}
+const requirements = passwordRequirements
 
 export function ChangePasswordPage() {
   const { auth, session } = useAuthSession()

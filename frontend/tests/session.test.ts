@@ -14,6 +14,7 @@ function setup() {
     login: vi.fn(async () => administrator),
     logout: vi.fn(async () => undefined),
     changePassword: vi.fn(async () => ({ requiresSignIn: true })),
+    completeRecovery: vi.fn(async () => ({ requiresSignIn: true })),
   }
   const auth = createAuthSession(queries, api)
   return { auth, queries, api }

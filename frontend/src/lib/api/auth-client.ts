@@ -1,11 +1,11 @@
 import { apiRequest, ApiError } from "./client"
 import type {
-  ChangeStaffPasswordData, ChangeStaffPasswordResponse,
+  ChangeStaffPasswordData, ChangeStaffPasswordResponse, CompleteStaffRecoveryData, CompleteStaffRecoveryResponse,
   GetAuthCsrfData, GetAuthCsrfResponse, GetStaffSessionData, GetStaffSessionResponse,
   StaffLoginData, StaffLoginResponse, StaffLogoutData, StaffLogoutResponse,
 } from "./generated/types.gen"
 import {
-  zChangeStaffPasswordResponse, zGetAuthCsrfResponse, zGetStaffSessionResponse,
+  zChangeStaffPasswordResponse, zCompleteStaffRecoveryResponse, zGetAuthCsrfResponse, zGetStaffSessionResponse,
   zStaffLoginResponse, zStaffLogoutResponse,
 } from "./generated/zod.gen"
 
@@ -15,12 +15,14 @@ const paths = {
   me: "/api/v1/auth/me",
   logout: "/api/v1/auth/logout",
   changePassword: "/api/v1/auth/change-password",
+  completeRecovery: "/api/v1/auth/complete-recovery",
 } as const satisfies {
   csrf: GetAuthCsrfData["url"]
   login: StaffLoginData["url"]
   me: GetStaffSessionData["url"]
   logout: StaffLogoutData["url"]
   changePassword: ChangeStaffPasswordData["url"]
+  completeRecovery: CompleteStaffRecoveryData["url"]
 }
 
 function obsoleteToken() {
@@ -125,6 +127,10 @@ export function createAuthClient() {
     },
     changePassword(body: ChangeStaffPasswordData["body"], signal?: AbortSignal): Promise<ChangeStaffPasswordResponse> {
       return changeIdentity((csrfToken) => apiRequest(paths.changePassword, zChangeStaffPasswordResponse,
+        { method: "POST", json: body, csrfToken, expectedStatus: 200, signal }), signal)
+    },
+    completeRecovery(body: CompleteStaffRecoveryData["body"], signal?: AbortSignal): Promise<CompleteStaffRecoveryResponse> {
+      return changeIdentity((csrfToken) => apiRequest(paths.completeRecovery, zCompleteStaffRecoveryResponse,
         { method: "POST", json: body, csrfToken, expectedStatus: 200, signal }), signal)
     },
   }

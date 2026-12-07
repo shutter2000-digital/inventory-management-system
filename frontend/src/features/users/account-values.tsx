@@ -1,7 +1,7 @@
 import { useCallback } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router"
-import { ArrowLeft, CircleCheck, CircleMinus, KeyRound } from "lucide-react"
+import { ArrowLeft, CircleCheck, CircleMinus, Hourglass, KeyRound } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { roleLabels } from "@/lib/auth/permissions"
@@ -21,6 +21,15 @@ export function PasswordChangeRequired() {
   return (
     <Badge variant="outline" className="border-warning/30 bg-warning/8 text-warning">
       <KeyRound aria-hidden="true" />Password change required
+    </Badge>
+  )
+}
+
+/** The account has no credential yet, so it cannot sign in until an approved enrollment sets one. */
+export function EnrollmentPending() {
+  return (
+    <Badge variant="outline" className="border-warning/30 bg-warning/8 text-warning">
+      <Hourglass aria-hidden="true" />Awaiting enrollment
     </Badge>
   )
 }

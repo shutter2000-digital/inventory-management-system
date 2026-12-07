@@ -37,6 +37,10 @@ internal static class AuthConfiguration
                 && options.LockoutDuration >= TimeSpan.FromSeconds(10)
                 && options.LockoutDuration <= TimeSpan.FromHours(24), "Invalid authentication session or lockout settings.")
             .ValidateOnStart();
+        // Email recovery stays off unless enabled; an enabled but incomplete configuration fails at startup.
+        services.AddOptions<StaffRecoveryOptions>().Bind(builder.Configuration.GetSection(StaffRecoveryOptions.Section))
+            .Validate(options => !options.Enabled || options.IsConfigured, "Invalid Identity:Recovery email settings.")
+            .ValidateOnStart();
 
         services.AddSingleton<AuthKeyRing>();
         services.AddSingleton<IDataProtectionProvider>(provider =>

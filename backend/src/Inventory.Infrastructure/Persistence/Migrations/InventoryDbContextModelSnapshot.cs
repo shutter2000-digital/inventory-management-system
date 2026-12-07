@@ -2059,6 +2059,75 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Infrastructure.Identity.StaffRecoveryToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("ConsumedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("consumed_at");
+
+                    b.Property<DateTimeOffset>("ExpiresAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("expires_at");
+
+                    b.Property<DateTimeOffset>("IssuedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("issued_at");
+
+                    b.Property<Guid>("IssuedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("issued_by");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("purpose");
+
+                    b.Property<DateTimeOffset?>("RevokedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("revoked_at");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("token_hash");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_identity_recovery_tokens");
+
+                    b.HasIndex("IssuedBy")
+                        .HasDatabaseName("ix_identity_recovery_tokens_issuer");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique()
+                        .HasDatabaseName("ux_identity_recovery_tokens_hash");
+
+                    b.HasIndex("UserId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_identity_recovery_tokens_open")
+                        .HasFilter("consumed_at IS NULL AND revoked_at IS NULL");
+
+                    b.ToTable("recovery_tokens", "identity", t =>
+                        {
+                            t.HasCheckConstraint("ck_identity_recovery_tokens_closed", "(consumed_at IS NULL OR revoked_at IS NULL) AND (consumed_at IS NULL OR consumed_at >= issued_at) AND (revoked_at IS NULL OR revoked_at >= issued_at)");
+
+                            t.HasCheckConstraint("ck_identity_recovery_tokens_expiry", "expires_at > issued_at");
+
+                            t.HasCheckConstraint("ck_identity_recovery_tokens_hash", "token_hash ~ '^[0-9a-f]{64}$'");
+
+                            t.HasCheckConstraint("ck_identity_recovery_tokens_purpose", "purpose IN ('enrollment', 'reset')");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Identity.StaffSessionRecord", b =>
                 {
                     b.Property<Guid>("Id")
@@ -3288,6 +3357,23 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_identity_role_permissions_roles");
+                });
+
+            modelBuilder.Entity("Inventory.Infrastructure.Identity.StaffRecoveryToken", b =>
+                {
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("IssuedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_identity_recovery_tokens_issuer");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_identity_recovery_tokens_user");
                 });
 
             modelBuilder.Entity("Inventory.Infrastructure.Identity.StaffSessionRecord", b =>

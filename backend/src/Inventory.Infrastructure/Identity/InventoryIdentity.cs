@@ -28,6 +28,9 @@ public static class InventoryIdentity
         services.TryAddSingleton(TimeProvider.System);
         services.AddSingleton<StaffPasswordTiming>();
         services.AddScoped<StaffAuthentication>();
+        services.AddOptions<StaffRecoveryOptions>();
+        services.TryAddSingleton<IStaffRecoveryMail, SmtpStaffRecoveryMail>();
+        services.AddScoped<StaffAccountRecovery>();
         services.AddScoped<IStaffAccountReader, StaffAccountReader>();
         services.AddScoped<AdminBootstrap>();
         services.AddSingleton<AccountSignInEligibility>();

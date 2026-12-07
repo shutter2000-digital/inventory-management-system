@@ -58,7 +58,11 @@ internal sealed class StaffAccountReader(InventoryDbContext db) : IStaffAccountR
             (from membership in db.UserRoles
              join role in KnownRoles on membership.RoleId equals role.Id
              where membership.UserId == user.Id
-             select role.Name!).ToArray(), user.MustChangePassword, user.AuthorizationVersion, user.CreatedAt, user.UpdatedAt));
+             select role.Name!).ToArray(), user.MustChangePassword, user.AuthorizationVersion, user.CreatedAt, user.UpdatedAt,
+            // Only whether a credential exists is projected; the hash itself never leaves the database.
+            user.PasswordHash == null,
+            // The recovery address leaves the reader only as a masked hint.
+            StaffAccountRecovery.EmailHint(user.Email)));
 
     private static StaffAccountView OrderRoles(StaffAccountView row) =>
         row with { RoleCodes = row.RoleCodes.Order(StringComparer.Ordinal).ToArray() };

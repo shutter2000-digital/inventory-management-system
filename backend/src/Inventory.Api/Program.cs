@@ -47,6 +47,7 @@ builder.Services.AddInventoryOpening();
 builder.Services.AddInventoryJobs();
 builder.AddStaffAuthentication();
 builder.Services.AddScoped<AccountSecurityChanges>();
+builder.Services.AddScoped<StaffAccountCreation>();
 builder.Services.AddScoped<SchemaReadiness>();
 builder.Services.AddHealthChecks().AddCheck<DatabaseHealthCheck>(
     "postgresql", tags: ["ready"], timeout: TimeSpan.FromSeconds(3));
@@ -58,6 +59,7 @@ app.UseStaffAuthentication();
 var api = app.MapGroup("/api/v1");
 api.MapStaffAuthentication();
 api.MapStaffAccountReads();
+api.MapStaffAccountWrites();
 api.MapAuditReads();
 api.MapCatalogue();
 api.MapSuppliers();

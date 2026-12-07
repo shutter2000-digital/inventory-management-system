@@ -1,7 +1,7 @@
 import type { QueryClient, QueryKey } from "@tanstack/react-query"
 import { createAuthClient } from "@/lib/api/auth-client"
 import { ApiError } from "@/lib/api/client"
-import type { ChangePasswordRequest, LoginRequest, SessionDto } from "@/lib/api/generated/types.gen"
+import type { ChangePasswordRequest, CompleteRecoveryRequest, LoginRequest, SessionDto } from "@/lib/api/generated/types.gen"
 
 type AuthClient = ReturnType<typeof createAuthClient>
 type CredentialOperation = "sign-in" | "sign-out" | "password-change"
@@ -258,6 +258,15 @@ export function createAuthSession(queries: QueryClient, client: AuthClient = cre
       const result = await client.changePassword(body)
       if (!result.requiresSignIn) throw new ApiError("Unexpected password change result.", "client.invalidResponse")
     }),
+    /** Redeems an emailed password link. The server signs this browser out, so the session is checked again. */
+    completeRecovery: async (body: CompleteRecoveryRequest) => {
+      if (state.pending) throw new ApiError("An authentication change is in progress.", "client.authTransition")
+      const result = await client.completeRecovery(body)
+      if (!result.requiresSignIn) throw new ApiError("Unexpected password link result.", "client.invalidResponse")
+      clearProtected()
+      channel?.postMessage("session-changed")
+      void verify()
+    },
   }
 }
 

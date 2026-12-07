@@ -26,6 +26,8 @@ export const routes: RouteObject[] = [
       { element: <PublicAuthRoute />, children: [
         { path: "login", lazy: async () => ({ Component: (await import("@/features/auth/login-page")).LoginPage }) },
       ] },
+      // Emailed setup and reset links open here whether or not someone is signed in on this browser.
+      { path: "recover", lazy: async () => ({ Component: (await import("@/features/auth/recover-page")).RecoverPage }) },
       { path: "app/change-password", element: <ProtectedRoute passwordChange />, children: [
         { index: true, lazy: async () => ({ Component: (await import("@/features/auth/change-password-page")).ChangePasswordPage }) },
       ] },

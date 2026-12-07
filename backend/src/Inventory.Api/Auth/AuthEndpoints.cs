@@ -37,6 +37,47 @@ internal static class AuthEndpoints
             .WithMetadata(new AllowInitialPasswordChange()).WithName("ChangeStaffPassword")
             .Accepts<ChangePasswordRequest>("application/json").Produces<PasswordChangeResponse>()
             .ProducesApiProblems(400, 401);
+        group.MapPost("/complete-recovery", CompleteRecovery).AllowPublicEndpoint().WithName("CompleteStaffRecovery")
+            .RequireRateLimiting(SignInLimits.IpPolicy)
+            .Accepts<CompleteRecoveryRequest>("application/json").Produces<PasswordChangeResponse>()
+            .ProducesApiProblems(400, 404, 429)
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                operation.Description = "Sets a password with the one-time secret from an emailed setup or reset link. " +
+                    "Invalid, used, withdrawn or expired links, and inactive accounts, return 400 recovery.invalidToken. " +
+                    "A password the policy rejects returns 400 request.invalid on newPassword and leaves the link usable. " +
+                    "Success signs the account out everywhere; the person then signs in. Returns 404 when email recovery is " +
+                    "not configured.";
+                return Task.CompletedTask;
+            });
+    }
+
+    private static async Task<IResult> CompleteRecovery(HttpContext context, StaffAccountRecovery recovery)
+    {
+        // Disabled deployments keep the route indistinguishable from an absent one.
+        if (!recovery.IsConfigured) return ApiProblems.ForStatus(404);
+        var request = await ReadCredentialsAsync<CompleteRecoveryRequest>(context);
+        if (request is null || request.Token is not { Length: > 0 and <= 128 } || !ValidPasswordInput(request.NewPassword))
+        {
+            return ApiProblems.InvalidRequest(
+                new ApiFieldError("body", ApiErrorCodes.InvalidRequest, "Supply the link token and a new password."));
+        }
+
+        var result = await recovery.CompleteAsync(request.Token, request.NewPassword!, context.RequestAborted);
+        switch (result.Status)
+        {
+            case RecoveryCompletionStatus.Completed:
+                await ClearCookiesAsync(context);
+                return TypedResults.Ok(new PasswordChangeResponse(true));
+            case RecoveryCompletionStatus.RejectedPassword:
+                return ApiProblems.InvalidRequest(new ApiFieldError("newPassword", ApiErrorCodes.InvalidRequest,
+                    "Choose a longer or less common password."));
+            case RecoveryCompletionStatus.Unavailable:
+                return ApiProblems.ForStatus(404);
+            default:
+                return ApiProblems.Create(400, "recovery.invalidToken", "This link is invalid or has expired.",
+                    "Ask an administrator to send a new link.");
+        }
     }
 
     private static async Task<IResult> Login(HttpContext context, StaffAuthentication authentication,
@@ -165,6 +206,10 @@ internal sealed record LoginRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record ChangePasswordRequest(
     [property: JsonRequired, StringLength(1024, MinimumLength = 1)] string CurrentPassword,
+    [property: JsonRequired, StringLength(1024, MinimumLength = 1)] string NewPassword);
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record CompleteRecoveryRequest(
+    [property: JsonRequired, StringLength(128, MinimumLength = 1)] string Token,
     [property: JsonRequired, StringLength(1024, MinimumLength = 1)] string NewPassword);
 internal sealed record CsrfResponse([property: JsonRequired, MinLength(1)] string RequestToken);
 internal sealed record PasswordChangeResponse(bool RequiresSignIn);

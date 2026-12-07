@@ -33,7 +33,10 @@ export const permissions = {
   openingApprove: "opening.approve",
   businessAuditRead: "audit.business.read",
   usersRead: "users.read",
+  usersCreate: "users.create",
+  usersStatusManage: "users.status.manage",
   usersRolesAssign: "users.roles.assign",
+  usersPasswordReset: "users.password.reset",
   securityAuditRead: "audit.security.read",
 } as const satisfies Record<string, Permission>
 
@@ -135,4 +138,9 @@ export const supplierDetails = [permissions.suppliersRead, permissions.suppliers
 export const userAccess = {
   read: { all: [permissions.usersRead] },
   roles: { any: [permissions.usersRead, permissions.usersRolesAssign] },
+  // Account pages need users.read; each write is offered only with its own grant.
+  create: { all: [permissions.usersRead, permissions.usersCreate] },
+  status: { all: [permissions.usersRead, permissions.usersStatusManage] },
+  assignRoles: { all: [permissions.usersRead, permissions.usersRolesAssign] },
+  recovery: { all: [permissions.usersRead, permissions.usersPasswordReset] },
 } as const satisfies Record<string, PermissionRequirement>

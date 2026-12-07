@@ -103,9 +103,9 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(17, reader.GetInt64(2));
+            Assert.Equal(18, reader.GetInt64(2));
             Assert.Equal(22, reader.GetInt64(3));
-            Assert.Equal(11, reader.GetInt64(4));
+            Assert.Equal(12, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
         await AssertPermissionSeedsAsync(runtimeConnection, cancellationToken);
@@ -131,6 +131,9 @@ public sealed class PostgreSqlMigrationTests
             "INSERT INTO control.security_audit_events (id, action, target_type, recorded_at) VALUES (gen_random_uuid(), 'x', 'x', now())",
             "UPDATE control.security_audit_events SET reason = 'changed'",
             "DELETE FROM control.security_audit_events",
+            "DELETE FROM identity.recovery_tokens",
+            "UPDATE identity.recovery_tokens SET token_hash = repeat('0', 64)",
+            "UPDATE identity.recovery_tokens SET expires_at = now()",
             "SELECT * FROM identity.user_claims",
             "SELECT * FROM public.future_table",
             "INSERT INTO identity.permissions (key, description) VALUES ('unreviewed.permission', 'Denied')",

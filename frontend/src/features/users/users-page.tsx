@@ -12,9 +12,11 @@ import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import type { UserDto } from "@/lib/api/generated/types.gen"
+import { meetsRequirement, userAccess } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { userPath } from "@/lib/navigation/user-paths"
-import { AccountStatus, PasswordChangeRequired, useRoleLabel } from "./account-values"
+import { CreateAccountDialog } from "./account-actions"
+import { AccountStatus, EnrollmentPending, PasswordChangeRequired, useRoleLabel } from "./account-values"
 import { roleCatalogue, usersList } from "./api"
 
 const sorts = ["username", "displayName"] as const
@@ -22,10 +24,12 @@ const statusChoices = [["all", "All accounts"], ["true", "Active"], ["false", "I
 
 export function UsersPage() {
   const [params, setParams] = useSearchParams()
+  const { account } = useVerifiedStaff()
   const view = params.get("view") === "roles" ? "roles" : "accounts"
   return <>
     <PageHeader title="Users and roles"
-      description="Review staff accounts and the permissions each role grants. Account changes are not available here yet." />
+      description="Review staff accounts and the permissions each role grants. Open an account to change its status or roles."
+      actions={meetsRequirement(account, userAccess.create) ? <CreateAccountDialog /> : undefined} />
     <Tabs value={view} onValueChange={(value) => setParams(value === "roles" ? { view: "roles" } : {})}>
       <TabsList aria-label="Administration view">
         <TabsTrigger value="accounts">Accounts</TabsTrigger>
@@ -66,7 +70,7 @@ function accountColumns(label: (code: string) => string): InventoryColumn<UserDt
     </span> },
     { id: "status", header: "Status", cell: ({ row }) => <span className="flex flex-wrap gap-1.5">
       <AccountStatus active={row.original.isActive} />
-      {row.original.mustChangePassword && <PasswordChangeRequired />}
+      {row.original.enrollmentPending ? <EnrollmentPending /> : row.original.mustChangePassword && <PasswordChangeRequired />}
     </span> },
     { id: "updatedAt", header: "Last updated", cell: ({ row }) => <LocalTime value={row.original.updatedAt} /> },
   ]

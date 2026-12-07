@@ -30,6 +30,42 @@ internal static class UserOpenApi
             return Task.CompletedTask;
         });
 
+    internal static RouteHandlerBuilder DescribeUserCreate(this RouteHandlerBuilder endpoint) => Describe(endpoint,
+        "Creates an inactive named account with no roles and no credential (enrollmentPending is true), and an optional " +
+        "recovery email. The account cannot sign in until a password setup link is used. A taken username returns 409 users.usernameTaken. Records a " +
+        "security audit event with the reason in the same transaction.");
+
+    internal static RouteHandlerBuilder DescribeUserStatus(this RouteHandlerBuilder endpoint) => Describe(endpoint,
+        "Activates or deactivates an account at expectedVersion. Deactivating yourself or the last active System " +
+        "Administrator returns 403 users.privilegeChangeDenied. A changed account returns 409 resource.staleVersion; " +
+        "reload it before retrying. A change increments the version, revokes the account's sessions and records a " +
+        "security audit event.");
+
+    internal static RouteHandlerBuilder DescribeUserRoles(this RouteHandlerBuilder endpoint) => Describe(endpoint,
+        "Replaces the account's predefined roles at expectedVersion. Changing your own roles, removing the last active " +
+        "System Administrator, unknown or repeated roles, and business-role grants without verified approval evidence " +
+        "return 403 users.privilegeChangeDenied. A changed account returns 409 resource.staleVersion. A change " +
+        "increments the version, revokes the account's sessions and records a security audit event.");
+
+    internal static RouteHandlerBuilder DescribeUserEmail(this RouteHandlerBuilder endpoint) => Describe(endpoint,
+        "Sets or removes (null) the account's recovery email at expectedVersion. The address is never returned; reads show " +
+        "only recoveryEmailHint. A change increments the version, signs the account out, withdraws any open password link " +
+        "and records a security audit event with the reason. Changing your own address returns 403 users.privilegeChangeDenied.");
+
+    internal static RouteHandlerBuilder DescribePasswordLink(this RouteHandlerBuilder endpoint) => Describe(endpoint,
+        "Emails a one-time password link to the account's recovery email: a setup link when the account has no password, " +
+        "otherwise a reset link. The current password keeps working until the link is used. A new link withdraws the " +
+        "previous one. Returns 409 recovery.accountInactive or recovery.emailMissing, 503 recovery.unavailable when email " +
+        "recovery is not configured, and 502 recovery.deliveryFailed when sending fails (the link is withdrawn). " +
+        "The link and its secret never appear in the response.");
+
+    private static RouteHandlerBuilder Describe(RouteHandlerBuilder endpoint, string description) =>
+        endpoint.AddOpenApiOperationTransformer((operation, _, _) =>
+        {
+            operation.Description = description;
+            return Task.CompletedTask;
+        });
+
     private static OpenApiSchema Choices(params string[] values) => new()
     {
         Type = JsonSchemaType.String,

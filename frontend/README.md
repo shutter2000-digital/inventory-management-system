@@ -144,18 +144,18 @@ Staff screens use material codes, job card references, recorded units and the na
 
 IMS-026 follows with integrated Gate 2 verification. Q-03 role projections, Q-06/IMS-028/030 waste, write-off and exception policy, and Q-09c printable output priorities remain under review. [Company decisions](../docs/requirements/company-validation.md)
 
-## User administration (IMS-033, read-only slice)
+## User administration (IMS-033)
 
-The screens use only the IMS-032 read endpoints: `ListStaffAccounts`, `GetStaffAccount` and `ListStaffRoles`. [Account read API](../backend/README.md#read-staff-administration-metadata-ims-032-first-slice)
+The screens use the IMS-032 account endpoints. [Account API](../backend/README.md#staff-account-administration-ims-032) · [ADR-027](../docs/adr/027-account-administration-writes.md)
 
 | Route under `/app/admin/users` | Workflow | Required access |
 | --- | --- | --- |
-| `/` | Search by username or display name, filter active or inactive accounts, sort by username or display name, and page through results. The Roles tab (`?view=roles`) lists each role bundle and its permissions. | `users.read` |
-| `/:id` | Read one account’s status, roles, pending password change and timestamps. The signed-in administrator’s own account is labelled. | `users.read` |
+| `/` | Search by username or display name, filter active or inactive accounts, sort, and page through results. The Roles tab (`?view=roles`) lists each role bundle and its permissions. **Create account** opens a dialog for username, display name and reason. | `users.read`; creation also needs `users.create` |
+| `/:id` | Read one account's status, roles, password state and timestamps. **Activate account** or **Deactivate account** and **Change roles** each ask for a reason. | `users.read`, plus `users.status.manage` or `users.roles.assign` for each change |
 
-Responses are parsed with the generated schemas, so fields outside the reviewed account projection never reach the query cache. Account queries use the protected, identity-scoped cache and clear on sign-out, revocation or account switching. A `users.roles.assign`-only account can call the role catalogue but cannot open these pages, because the account list requires `users.read`.
+A new account is inactive with no roles and shows **Awaiting enrollment** until a password is set. With `users.password.reset`, an administrator can set a recovery email (shown afterwards only as a masked hint) and, for an active account, send a one-time **setup link** or **reset link**. The link opens the public `/recover` page, which removes the secret from the address bar, asks for a new password and then sends the person to sign in. While email links are not configured, sending shows that they are not set up. The administrator's own account has no change controls. Each change dialog captures the version shown when it opened. A `409 resource.staleVersion` reloads the account and asks the administrator to review it and try again; nothing is retried automatically. A refused change (`users.privilegeChangeDenied`), such as removing the last administrator or granting a business role without verified evidence, shows the server's reason and keeps the session. Other `401`/`403` responses go through the shared session check. Writes send CSRF but no operation key, and keep nothing in browser storage.
 
-The page offers no account changes. Account creation, role assignment and removal, activation and deactivation, password reset initiation and recovery completion, reason capture and stale-version handling wait for the remaining IMS-032 endpoints and their contracts. Do not add these controls before reviewed endpoints, optimistic versions, operation receipts and the recovery and business-role grant decisions exist.
+Responses are parsed with the generated schemas, so fields outside the reviewed account projection never reach the query cache. Account queries use the protected, identity-scoped cache and clear on sign-out, revocation or account switching. A `users.roles.assign`-only account can call the role catalogue but cannot open these pages, because the account list requires `users.read`. Run `pnpm --dir tests/e2e test:auth-ui users.spec.ts` against the disposable Compose UI database; screenshots are written to `tests/e2e/test-results/ims-033-visual/`.
 
 ## Audit viewers (IMS-037)
 

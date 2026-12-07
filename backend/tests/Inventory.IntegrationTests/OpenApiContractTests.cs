@@ -42,7 +42,7 @@ public sealed class OpenApiContractTests
         Assert.Equal(new[]
         {
             "/api/v1/audit/business", "/api/v1/audit/security",
-            "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
+            "/api/v1/auth/change-password", "/api/v1/auth/complete-recovery", "/api/v1/auth/csrf", "/api/v1/auth/login",
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
             "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
@@ -63,11 +63,12 @@ public sealed class OpenApiContractTests
             "/api/v1/stock/returns",
             "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive",
-            "/api/v1/users", "/api/v1/users/{id}", "/health/live"
+            "/api/v1/users", "/api/v1/users/{id}", "/api/v1/users/{id}/email", "/api/v1/users/{id}/password-reset",
+            "/api/v1/users/{id}/roles", "/api/v1/users/{id}/set-status", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(73, ids.Length);
+        Assert.Equal(79, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
@@ -89,6 +90,12 @@ public sealed class OpenApiContractTests
         AssertAccess(me, cookieRequired: true, csrfRequired: false, pendingPasswordChange: true);
         AssertAccess(logout, cookieRequired: true, csrfRequired: true, pendingPasswordChange: true);
         AssertAccess(change, cookieRequired: true, csrfRequired: true, pendingPasswordChange: true);
+        var complete = paths.GetProperty("/api/v1/auth/complete-recovery").GetProperty("post");
+        AssertAccess(complete, cookieRequired: false, csrfRequired: true, pendingPasswordChange: false);
+        Assert.Equal("CompleteStaffRecovery", complete.GetProperty("operationId").GetString());
+        Assert.Equal(new[] { "newPassword", "token" }, Resolve(root, complete.GetProperty("requestBody").GetProperty("content")
+                .GetProperty("application/json").GetProperty("schema")).GetProperty("properties").EnumerateObject()
+            .Select(property => property.Name).Order(StringComparer.Ordinal));
         AssertAccess(paths.GetProperty("/health/live").GetProperty("get"), cookieRequired: false,
             csrfRequired: false, pendingPasswordChange: true);
         Assert.False(logout.GetProperty("responses").GetProperty("204").TryGetProperty("content", out _));
@@ -146,7 +153,8 @@ public sealed class OpenApiContractTests
     {
         foreach (var path in new[] { "/api/v1/users", "/api/v1/users/{id}", "/api/v1/roles" })
         {
-            Assert.Equal("get", Assert.Single(paths.GetProperty(path).EnumerateObject()).Name);
+            Assert.Equal(path == "/api/v1/users" ? ["get", "post"] : new[] { "get" },
+                paths.GetProperty(path).EnumerateObject().Select(method => method.Name).Order(StringComparer.Ordinal));
             var read = paths.GetProperty(path).GetProperty("get");
             AssertAccess(read, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
             var group = Assert.Single(read.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
@@ -157,15 +165,35 @@ public sealed class OpenApiContractTests
         }
         var detail = paths.GetProperty("/api/v1/users/{id}").GetProperty("get");
         var user = ResponseSchema(root, detail, "200", "application/json");
-        Assert.Equal(new[] { "createdAt", "displayName", "id", "isActive", "mustChangePassword", "roleCodes", "updatedAt", "username", "version" },
+        Assert.Equal(new[] { "createdAt", "displayName", "enrollmentPending", "id", "isActive", "mustChangePassword", "recoveryEmailHint",
+                "roleCodes", "updatedAt", "username", "version" },
             user.GetProperty("properties").EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
         Assert.Equal("string", Resolve(root, user.GetProperty("properties").GetProperty("version")).GetProperty("type").GetString());
         Assert.Equal("uuid", Assert.Single(detail.GetProperty("parameters").EnumerateArray()).GetProperty("schema").GetProperty("format").GetString());
         var list = paths.GetProperty("/api/v1/users").GetProperty("get");
         Assert.Equal(new[] { "active", "direction", "page", "pageSize", "search", "sort" },
             list.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()).Order());
-        Assert.False(paths.TryGetProperty("/api/v1/auth/complete-recovery", out _));
-        Assert.False(paths.TryGetProperty("/api/v1/users/{id}/password-reset", out _));
+        foreach (var (path, method, permission, operationId, fields) in new[]
+        {
+            ("/api/v1/users", "post", PermissionKeys.UsersCreate, "CreateStaffAccount", new[] { "displayName", "email", "reason", "username" }),
+            ("/api/v1/users/{id}/email", "put", PermissionKeys.UsersPasswordReset, "SetStaffAccountEmail",
+                new[] { "email", "expectedVersion", "reason" }),
+            ("/api/v1/users/{id}/password-reset", "post", PermissionKeys.UsersPasswordReset, "SendStaffPasswordLink",
+                new[] { "reason" }),
+            ("/api/v1/users/{id}/set-status", "post", PermissionKeys.UsersStatusManage, "SetStaffAccountStatus",
+                new[] { "expectedVersion", "isActive", "reason" }),
+            ("/api/v1/users/{id}/roles", "put", PermissionKeys.UsersRolesAssign, "SetStaffAccountRoles",
+                new[] { "authorizationReference", "expectedVersion", "reason", "roleCodes" })
+        })
+        {
+            var write = paths.GetProperty(path).GetProperty(method);
+            Assert.Equal(operationId, write.GetProperty("operationId").GetString());
+            AssertAccess(write, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+            var group = Assert.Single(write.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
+            Assert.Equal(permission, Assert.Single(group.GetProperty("keys").EnumerateArray()).GetString());
+            var body = Resolve(root, write.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+            Assert.Equal(fields, body.GetProperty("properties").EnumerateObject().Select(property => property.Name).Order(StringComparer.Ordinal));
+        }
     }
 
     private static void AssertAuditReads(JsonElement root, JsonElement paths)

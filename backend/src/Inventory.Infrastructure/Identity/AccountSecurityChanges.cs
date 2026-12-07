@@ -17,8 +17,12 @@ public sealed class AccountSecurityChanges(
     TimeProvider clock,
     IBusinessRoleGrantApprovalSource? approvalSource = null)
 {
-    public async Task<AccessDecision> ApplyAsync(AccountSecurityChange change, CancellationToken cancellationToken)
+    public async Task<AccessDecision> ApplyAsync(AccountSecurityChange change, CancellationToken cancellationToken) =>
+        (await ChangeAsync(change, cancellationToken)).Decision;
+
+    public async Task<AccountChangeOutcome> ChangeAsync(AccountSecurityChange change, CancellationToken cancellationToken)
     {
+        var stale = false;
         var required = new List<string>();
         if (change.RoleCodes is not null)
         {
@@ -48,12 +52,22 @@ public sealed class AccountSecurityChanges(
             if (decision == AccessDecision.Allowed)
             {
                 var target = accounts.SingleOrDefault(account => account.Id == change.TargetUserId);
-                decision = target is not null && currentActor!.UserId == actor.UserId
-                    ? await CheckAndApplyAsync(currentActor.UserId, target, change, proposedRoles, cancellationToken)
-                    : AccessDecision.ResourceHidden;
+                if (target is null || currentActor!.UserId != actor.UserId)
+                {
+                    decision = AccessDecision.ResourceHidden;
+                }
+                else if (change.ExpectedVersion is { } expected && expected != target.AuthorizationVersion)
+                {
+                    // Checked under the account lock, so a retried or concurrent change cannot apply twice.
+                    stale = true;
+                }
+                else
+                {
+                    decision = await CheckAndApplyAsync(currentActor.UserId, target, change, proposedRoles, cancellationToken);
+                }
             }
 
-            if (decision == AccessDecision.Allowed)
+            if (decision == AccessDecision.Allowed && !stale)
             {
                 await transaction.CommitAsync(cancellationToken);
             }
@@ -64,7 +78,7 @@ public sealed class AccountSecurityChanges(
             await audit.RecordAsync(actor.UserId, decision, permission, cancellationToken);
         }
 
-        return decision;
+        return new AccountChangeOutcome(decision, stale);
     }
 
     private async Task<AccessDecision> CheckAndApplyAsync(Guid actorId, InventoryUser target,
@@ -110,7 +124,7 @@ public sealed class AccountSecurityChanges(
             return AccessDecision.Allowed;
         }
 
-        await ApplyChangeAsync(actorId, target, current, proposed, added, removed, approvedReference, ct);
+        await ApplyChangeAsync(actorId, target, current, proposed, added, removed, approvedReference, change.Reason, ct);
         return AccessDecision.Allowed;
     }
 
@@ -130,7 +144,8 @@ public sealed class AccountSecurityChanges(
     }
 
     private async Task ApplyChangeAsync(Guid actorId, InventoryUser target, AccountSecurityState current,
-        AccountSecurityState proposed, string[] added, string[] removed, string? approvedReference, CancellationToken ct)
+        AccountSecurityState proposed, string[] added, string[] removed, string? approvedReference, string? reason,
+        CancellationToken ct)
     {
         var now = clock.GetUtcNow();
         var version = checked(target.AuthorizationVersion + 1);
@@ -161,6 +176,7 @@ public sealed class AccountSecurityChanges(
             TargetType = "staff_account",
             TargetId = target.Id.ToString(),
             RecordedAt = now,
+            Reason = reason,
             CorrelationId = AuthorizationDenialAudit.CurrentCorrelationId(),
             BeforeData = JsonSerializer.Serialize(new { isActive = current.IsActive, roleCodes = current.RoleCodes }),
             AfterData = JsonSerializer.Serialize(new { isActive = proposed.IsActive, roleCodes = proposed.RoleCodes }),
