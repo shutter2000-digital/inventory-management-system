@@ -2,6 +2,8 @@
 
 **Proposed for design review.** This is the implementation contract for reviewed variants of IMS-022, IMS-029 and IMS-030. Enable a variant only after its decisions, persistence, action registration, authorization and tests are approved. Generated OpenAPI describes the live contract. [Effects and eligible combinations](../design/exception-correction-contracts.md) · [Company decisions](../requirements/ims-028-company-decisions.md)
 
+The project owner approved the conservative D1/D2 scope. IMS-022 implements that subset using unbundled capability appointments and current stock and job scope. The live API, typed migration and tests document the actual behavior. Correction and bound job contracts below remain follow-on designs. [Implemented D1/D2 decision](../adr/029-controlled-write-off-and-post-issue-waste.md) · [Live API](api-design.md)
+
 ## Live extension points
 
 | Baseline at `d5ebca8` | Extension required by the proposed design |

@@ -205,7 +205,7 @@ The issue screen supports reserved job, unreserved job and approved internal-pur
 
 Find the original committed issue by material, effective date or an authorized job. Dispositions show the original unit, issued quantity, returned quantity, recorded waste and current capacity. Staff record a reason and confirm physical suitability for each exact return. The 1.00 m remnant guidance applies to fit and condition checks for rails, bars and slats. A capacity conflict retains the entered evidence for another review. An archived or incompatible source is referred to the Factory Manager. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
 
-Future post-issue waste uses the original issue capacity and has no second physical stock effect. In-stock damage uses a Director-approved write-off request with evidence, independent review under the proposed safe rule and current allocation checks. Q-06 governs which variants are enabled. Replacement and overrun authority require separate evidence. Corrections preserve the original source and reviewed compensation scope.
+IMS-022 enables the conservative write-off and post-issue waste APIs. Existing issue history displays approved waste and the reduced return capacity. Job readiness shows net issued and recorded waste separately, with the applicable settlement blocker. The dedicated request, review and history screens follow in IMS-031. A controlled write-off review shows exact proposed stock effects and directs an authorized user to the separate allocation workflow when necessary. [Implementation and UI handoff](../testing/ims-022-waste-writeoff.md)
 
 ### IMS-031 controlled request and decision handoff
 

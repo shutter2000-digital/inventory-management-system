@@ -237,9 +237,9 @@ Trace: FR-JOB-01–06, BR-02–04/14, UC-02/03/10/11, WF-01/02/06.
 
 ### 9.1 IssueDisposition
 
-IMS-022 records each verified reusable return against the original issue and its job when present. The positive physical movement and its immutable disposition commit together with actor, time, exact quantity and reason. Measure verified usable length in aggregate. For guide rails, bottom bars and slats, the 1.00 m continuous-piece guidance supports staff decisions about fit and condition. Return lines use the original unit and applicable precision. Job reservations and BOM revisions stay as recorded. The future post-issue waste event uses the same source capacity without a physical movement. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
+IMS-022 records each verified reusable return against the original issue and its job when present. The positive physical movement and its immutable disposition commit together with actor, time, exact quantity and reason. Measure verified usable length in aggregate in the original unit and precision. The 1.00 m guidance helps staff judge fit and condition for guide rails, bottom bars and slats. Approved waste against an ordinary issue on an Active job uses the same disposition capacity and has a typed request link with no physical movement. Its exact quantity W stays within net issued and supplies a distinct job settlement obligation. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md) · [Controlled write-off and waste ADR](../adr/029-controlled-write-off-and-post-issue-waste.md)
 
-Under locks, cumulative effective returns plus post-issue waste cannot exceed the effective original issue. Reject the wrong material/job and stale or excessive disposition. In-stock write-off instead uses current usable stock and a bounded Director-approved request. Keep decisions on universal approval, thresholds and independent overrun/replacement in Q-06 and IMS-028.
+Under locks, cumulative effective returns plus post-issue waste cannot exceed the effective original issue. A write-off instead uses current available stock and an exact Director-approved request. Typed decisions preserve attribution and the reviewed basis. Replacement and overrun stay in their separate Q-06 contracts.
 
 ### 9.2 CorrectionRequest (root)
 

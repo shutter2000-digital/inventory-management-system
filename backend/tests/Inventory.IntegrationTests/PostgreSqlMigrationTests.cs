@@ -103,9 +103,9 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(17, reader.GetInt64(2));
-            Assert.Equal(22, reader.GetInt64(3));
-            Assert.Equal(11, reader.GetInt64(4));
+            Assert.Equal(18, reader.GetInt64(2));
+            Assert.Equal(26, reader.GetInt64(3));
+            Assert.Equal(12, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
         await AssertPermissionSeedsAsync(runtimeConnection, cancellationToken);

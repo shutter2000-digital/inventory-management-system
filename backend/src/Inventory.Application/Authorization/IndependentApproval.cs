@@ -5,7 +5,8 @@ public enum ApprovalKind
     Adjustment,
     Correction,
     Opening,
-    JobException
+    JobException,
+    StockControl
 }
 
 public static class IndependentApproval
@@ -18,6 +19,7 @@ public static class IndependentApproval
             ApprovalKind.Correction => PermissionKeys.StockCorrectionApprove,
             ApprovalKind.Opening => PermissionKeys.OpeningApprove,
             ApprovalKind.JobException => PermissionKeys.JobsExceptionApprove,
+            ApprovalKind.StockControl => PermissionKeys.DirectorDecide,
             _ => string.Empty
         };
         var decision = StaffAuthorization.Check(actor, [permission]);

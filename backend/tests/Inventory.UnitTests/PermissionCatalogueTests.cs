@@ -32,7 +32,10 @@ public sealed class PermissionCatalogueTests
         foreach (var (key, cells) in expected)
         {
             var granted = Roles.Where((_, index) => cells[index + 3] == "Y").ToArray();
-            Assert.InRange(granted.Length, 1, Roles.Length - 1);
+            if (key is PermissionKeys.StockWriteOffRequest or PermissionKeys.StockPostIssueWasteRequest or PermissionKeys.DirectorDecide)
+                Assert.Empty(granted);
+            else
+                Assert.InRange(granted.Length, 1, Roles.Length - 1);
             Assert.Equal(cells[2], catalogue[key].Description);
             Assert.Equal(granted, catalogue[key].RoleCodes);
 

@@ -157,7 +157,7 @@ Each confirmed action uses the shared actor-scoped operation store. Retained ini
 
 Staff screens use material codes, job card references, recorded units and the names available in the authorized view. Job and opening evidence use a readable staff label when the response supplies only an account reference. Use **Copy operation reference** for reconciliation support.
 
-IMS-026 follows with integrated Gate 2 verification. Q-03 role projections, Q-06/IMS-028/030 waste, write-off and exception policy, and Q-09c printable output priorities remain under review. [Company decisions](../docs/requirements/company-validation.md)
+Issue disposition history shows approved post-issue waste and remaining reusable return capacity. Job readiness shows waste and non-waste net issued with the separate settlement blocker. Dedicated write-off and waste request and review screens follow in IMS-031. [IMS-022 compatibility and handoff](../docs/testing/ims-022-waste-writeoff.md)
 
 ## User administration (IMS-033, read-only slice)
 

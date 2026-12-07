@@ -96,12 +96,16 @@ A posting consumed three units from a job’s reservation, although only two wer
 
 ## Response record
 
+The project owner’s **Q06-D1–D7 approval update** supplied with IMS-022 confirms the conservative recommendations below. This is reported project-owner policy approval. A signed company record, named appointments, an approval date, formal UAT, and production authorization were not supplied.
+
 | Proposal | Actual decision and scope | Approving authority | Evidence reference |
 | --- | --- | --- | --- |
-| Q06-D1 | | | |
-| Q06-D2 | | | |
-| Q06-D3 | | | |
-| Q06-D4 | | | |
-| Q06-D5 | | | |
-| Q06-D6 | | | |
-| Q06-D7 | | | |
+| Q06-D1 | Approve an exact Factory Manager or explicitly delegated request with verified damage, reason and handling or segregation evidence. An appointed Director distinct from the requester decides. Deduct from available stock after any separate authorized allocation resolution. A changed reviewed position requires fresh submitted evidence. | Project owner, reported approval | Q06-D1–D7 approval update supplied with IMS-022, sections 1, 3 and 4 |
+| Q06-D2 | Approve independently reviewed exact waste against an ordinary original issue on an Active job. Require a verified source and an appointed Director distinct from the requester. Share disposition capacity with reusable returns, preserve stock and track unresolved settlement. The initial scope has no threshold exemption. | Project owner, reported approval | Same update, sections 1, 3 and 4 |
+| Q06-D3 | Approve one exact replacement issue at independent approval, bound to approved waste and its unreplaced quantity. Preserve separately attributable issue evidence and the original approved BOM. | Project owner, reported approval | Same update, section 3 |
+| Q06-D4 | Approve one exact independently approved overrun from free stock. Treat engineering scope change as a separate attributable approved BOM revision with evidence. Preserve the original BOM. Numerical Factory Manager delegation limits remain unspecified. | Project owner, reported approval | Same update, section 3 |
+| Q06-D5 | Approve bound requirement reductions and exceptional closure with exact material settlement and authenticated operational evidence. Preserve terminal history. | Project owner, reported approval | Same update, section 3 |
+| Q06-D6 | Approve independently reviewed, source-specific compensating corrections within the reviewed combinations and dependent-record checks. Use fresh physical reconciliation for unexplained discrepancies and unsupported opening or adjustment correction cases. | Project owner, reported approval | Same update, section 3 |
+| Q06-D7 | Approved corrections restore general availability by default and keep original reservation consumption in history. A separate restoration variant requires specifically reviewed authority, provenance and capacity. | Project owner, reported approval | Same update, section 3 |
+
+The response record covers policy. Technical review, implementation evidence, named company provisioning, and formal acceptance are tracked separately. D1 and D2 are the IMS-022 increment. D3–D7 are follow-on contracts for IMS-029 and IMS-030.

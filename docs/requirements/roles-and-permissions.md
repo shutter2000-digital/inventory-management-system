@@ -76,6 +76,9 @@ Every active authenticated account may view its own account summary, change its 
 | `stock.issue.post` | Post reserved/unreserved issue, including approved non-job purpose | Y | Y | — | — | — |
 | `stock.return.post` | Post verified reusable return linked to original issue | Y | Y | — | — | — |
 | `stock.waste.post` | Record in-stock damage or post-issue waste | Y | Y | — | — | — |
+| `stock.writeoff.request` | Submit verified in-stock write-off requests within standard stock scope | — | — | — | — | — |
+| `stock.postissuewaste.request` | Submit verified post-issue waste requests within stock and job scope | — | — | — | — | — |
+| `controls.director.decide` | Exercise an explicit Director appointment with the required decision and resource scope | — | — | — | — | — |
 | `stock.correction.request` | Propose compensating correction of a posted record | Y | Y | — | — | — |
 | `stock.correction.approve` | Approve and post a valid compensating correction requested by another user | Y | — | — | — | — |
 | `jobs.read` | View job records and material requirements/readiness | Y | Y | Y | — | — |
@@ -109,6 +112,8 @@ IMS-023 uses `jobs.read` for readiness and historical closure evidence and adds 
 Manual opening requires signed count evidence and independent Director approval. Optional import prepares drafts under the same corresponding permissions. Routine receipts and issues use a named authorized operator. Returns also require their approved scope and source checks.
 
 ## 5. Conditional authorization and separation of duties
+
+The three stock-control permissions with no base-role grants require recorded account appointments. A requester uses the family capability with standard stock scope. Waste also requires `jobs.read`. An appointed Director uses `controls.director.decide` with `stock.waste.post` and the same resource scope, and must be distinct from the stored requester. Queue, decision, replay and recovery all use current grants. Named company appointments belong to reviewed provisioning. [Stock-control authorization](../adr/029-controlled-write-off-and-post-issue-waste.md)
 
 ### 5.1 Adjustments and corrections
 

@@ -47,7 +47,7 @@ public sealed class JobClosureTests(AuthenticationDatabaseFixture database) : IC
         Assert.Equal("2", line.GetProperty("currentlyCoverableShortage").GetString());
         Assert.Equal(item.Unit, line.GetProperty("material").GetProperty("baseUnitId").GetGuid());
         Assert.True(readiness.GetProperty("materialObligationsActionable").GetBoolean());
-        Assert.False(readiness.GetProperty("postIssueWasteRecordingSupported").GetBoolean());
+        Assert.True(readiness.GetProperty("postIssueWasteRecordingSupported").GetBoolean());
         Assert.False(readiness.GetProperty("replacementApprovalSupported").GetBoolean());
         Assert.False(readiness.GetProperty("actorCanClose").GetBoolean());
 

@@ -14,6 +14,8 @@ IMS-026 extends that suite with the tagged two-decimal and verified-zero piece j
 
 IMS-031 increment A adds the count and adjustment browser scenarios under the same disposable staff fixture. The separately tagged, read-only PostgreSQL query reconciles the counts, decisions, movement and reservation ledgers, audit and operation recovery. CI retains `ims-031-reconciliation-evidence` and `ims-031-visual-review`. Run `pnpm --dir tests/e2e test:auth-ui reconciliation.spec.ts` for the focused browser suite. [Reconciliation runbook](../../docs/testing/ims-031-reconciliation.md)
 
+IMS-022 uses dedicated synthetic stock-control appointments for the API workflows and checks their existing staff history and readiness screens. CI retains `ims-022-stock-control-evidence` with the browser report, synthetic operation keys and the tagged PostgreSQL reconciliation. Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` for the focused checks. [Stock-control runbook](../../docs/testing/ims-022-waste-writeoff.md)
+
 ## Reproduce browser checks locally
 
 ```sh

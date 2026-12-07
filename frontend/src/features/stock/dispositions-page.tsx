@@ -57,9 +57,11 @@ function SourceHistory({ id }: { id: string }) {
         <TableHeader><TableRow>{["Event", "Quantity", "Reason", "Effective date", "Recorded", "Recorded by"].map((label) =>
           <TableHead key={label} scope="col">{label}</TableHead>)}</TableRow></TableHeader>
         <TableBody>{capacity.dispositions.items.map((row) => <TableRow key={row.id}>
-          <TableCell><RecordLink to={movementPath(row.returnMovementId)}>Reusable return {row.eventNo}</RecordLink></TableCell>
+          <TableCell>{row.returnMovementId
+            ? <RecordLink to={movementPath(row.returnMovementId)}>Reusable return {row.eventNo}</RecordLink>
+            : "Post-issue waste"}</TableCell>
           <TableCell><Quantity value={row.quantity} unit={capacity.unit.symbol} /></TableCell>
-          <TableCell className="max-w-56 whitespace-pre-wrap wrap-break-word">{row.reason}</TableCell>
+          <TableCell className="max-w-56 whitespace-pre-wrap wrap-break-word">{row.reason ?? "Approved waste"}</TableCell>
           <TableCell>{row.effectiveDate}</TableCell>
           <TableCell><Timestamp value={row.recordedAt} /></TableCell>
           <TableCell>{row.actor.displayName}</TableCell>

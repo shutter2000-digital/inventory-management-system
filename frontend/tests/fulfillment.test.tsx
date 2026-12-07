@@ -75,7 +75,8 @@ const readiness: JobReadinessDto = {
   cancellationBlocker: "job.closureReconciliation", closure: null, postIssueWasteRecordingSupported: false, replacementApprovalSupported: false,
   requirements: [{
     material, requirementId, requirementVersion: version, approvedQuantity: "5.00", originalApprovedQuantity: "5.00", grossIssued: "5.00",
-    reusableReturned: "0", effectiveNetIssued: "5.00", outstandingReserved: "0", unallocatedDemand: "0", remainingIssueDemand: "0",
+    reusableReturned: "0", effectiveNetIssued: "5.00", effectivePostIssueWaste: "0", nonWasteNetIssued: "5.00",
+    outstandingReserved: "0", unallocatedDemand: "0", remainingIssueDemand: "0",
     coverage: "covered", fullyNetIssued: true, currentAvailable: null, currentlyCoverableShortage: null, stockVersion: null, stockPhysicalVersion: null,
   }],
 }

@@ -106,7 +106,8 @@ public sealed class StaffAuthentication(
             IdleExpiresAt = Earlier(now + settings.IdleTimeout, expiresAt),
             AbsoluteExpiresAt = expiresAt
         };
-        var current = await StaffAuthorizationData.ReadAccounts(context).SingleAsync(user => user.UserId == account.Id, ct);
+        var accountSnapshots = await StaffAuthorizationData.ReadAccountsAsync(context, ct);
+        var current = await accountSnapshots.SingleAsync(user => user.UserId == account.Id, ct);
         context.StaffSessions.Add(session);
         RecordSessionEvent("auth.signIn.succeeded", session, now);
         await context.SaveChangesAsync(ct);
@@ -325,11 +326,14 @@ public sealed class StaffAuthentication(
     private Task<StaffSessionRecord?> ReadStoredSessionAsync(string hash, CancellationToken ct) =>
         context.StaffSessions.AsNoTracking().SingleOrDefaultAsync(session => session.TicketKeyHash == hash, ct);
 
-    private Task<SessionSnapshot?> ReadSnapshotAsync(string hash, CancellationToken ct) =>
-        (from session in context.StaffSessions.AsNoTracking()
-         join account in StaffAuthorizationData.ReadAccounts(context) on session.UserId equals account.UserId
-         where session.TicketKeyHash == hash
-         select new SessionSnapshot(session, account)).SingleOrDefaultAsync(ct);
+    private async Task<SessionSnapshot?> ReadSnapshotAsync(string hash, CancellationToken ct)
+    {
+        var accounts = await StaffAuthorizationData.ReadAccountsAsync(context, ct);
+        return await (from session in context.StaffSessions.AsNoTracking()
+            join account in accounts on session.UserId equals account.UserId
+            where session.TicketKeyHash == hash
+            select new SessionSnapshot(session, account)).SingleOrDefaultAsync(ct);
+    }
 
     private async Task<int> RevokeAccountRecordsAsync(Guid userId, string reason, DateTimeOffset now, CancellationToken ct)
     {
