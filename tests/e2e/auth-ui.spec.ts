@@ -118,6 +118,9 @@ test("staff signs in, changes the temporary password and signs out of a protecte
   await capture(page, "06-sidebar-icon-rail-1024");
   await toggle.click();
   await checkReflow(page, 390, 844);
+  // The sidebar switches to its mobile sheet on a media-query change; activating the toggle before that
+  // re-render would collapse the desktop sidebar instead of opening the navigation dialog.
+  await expect(toggle).toHaveAttribute("aria-haspopup", "dialog");
   await toggle.focus();
   await page.keyboard.press("Enter");
   const mobileNav = page.getByRole("dialog", { name: "Navigation" });
