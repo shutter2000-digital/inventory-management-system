@@ -141,6 +141,17 @@ Catalogue writes use `IBusinessOperations` to start the READ COMMITTED transacti
 
 See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for concurrency and operating decisions and the [canonical permission matrix](../docs/requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) for the proposed grants.
 
+## Read business and security audit (IMS-036)
+
+`GET /api/v1/audit/business` requires `audit.business.read` and `GET /api/v1/audit/security` requires `audit.security.read`, at the endpoint and in the handler. Neither permission grants the other resource. The runtime reads the scope views `control.business_audit_events` and `control.security_audit_events` and remains insert-only on `control.audit_events`. `AuditRedaction` withholds credential, session, recovery and contact values, and lists each one in `redactions` without returning it. Security details are limited to the reviewed account-authorization shape. Business audit writes are unchanged and still commit with their operation. [Decision and limits](../docs/adr/025-audit-read-api.md)
+
+```powershell
+dotnet test backend/tests/Inventory.UnitTests -c Release --filter 'FullyQualifiedName~AuditRedactionTests'
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --filter 'FullyQualifiedName~AuditReadsTests|FullyQualifiedName~AuditAnonymousTests|FullyQualifiedName~PostgreSqlMigrationTests|FullyQualifiedName~OpenApiContractTests'
+```
+
+The integration suite needs Docker. It covers separate permissions for each resource across all bundles and anonymous callers, same-commit stock receipt evidence, synthetic sensitive values planted through the migration owner, the security allowlist, newest-first paging, exact filters, half-open time ranges, rejected queries and refused mutation methods. The migration test checks view SELECT, hidden scope and receipt columns, and denied insert, update and delete through the views. The interim Management-only business audit grant (Q-03f) and the redaction denylist await company review.
+
 ## Read staff administration metadata (IMS-032 first slice)
 
 `GET /api/v1/users` and `GET /api/v1/users/{id}` require `users.read` at the endpoint and handler. `GET /api/v1/roles` requires `users.read` or `users.roles.assign`. They reuse current session validation, the existing Identity tables and persisted Gate 1 role bundles. User queries project only administrative fields; no credential, contact or recovery data is returned. The API design documents paging, literal search, ordering, filters, errors and the string authorization version.

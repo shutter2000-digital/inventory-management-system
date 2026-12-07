@@ -337,7 +337,7 @@ Opening writes use standard CSRF, idempotency and no-store rules. The creator co
 
 ## 10. Reports, audit and operational endpoints
 
-The report, audit and readiness routes below are proposed. Only liveness is part of the Gate 1 contract in this section. Operational reports are for Management and Factory Manager. An operator's scoped issue slip and a Supervisor's job allocation view do not confer report access.
+The report and readiness routes below are proposed. Liveness and the two audit reads (IMS-036, [ADR 025](../adr/025-audit-read-api.md)) are implemented. Operational reports are for Management and Factory Manager. An operator's scoped issue slip and a Supervisor's job allocation view do not confer report access.
 
 | Method and path | Permission | Scope |
 |---|---|---|
@@ -349,12 +349,12 @@ The report, audit and readiness routes below are proposed. Only liveness is part
 | GET `/reports/discrepancies` | `reports.read` | Count/request status, observed/expected/delta, decisions |
 | GET `/reports/material-trends` | `reports.read` | Optional FR-RPT-03; material/unit grouped receipts/usage |
 | GET `/reports/{reportKey}/export` (proposed) | `reports.export` + `reports.read` | Allowlisted report and same filters. CSV is Excel-compatible. Confirm CSV/PDF, printed issue slips and job summary priorities under Q-09c. |
-| GET `/audit/business` | `audit.business.read` | Scoped business events, actor/action/target/date filters |
-| GET `/audit/security` | `audit.security.read` | Scoped security events, redacted sensitive fields |
+| GET `/audit/business` | `audit.business.read` (Management only, interim Q-03f) | `ListBusinessAuditEvents`: paged business events, newest first; exact `actorId`, `action`, `targetType`, `targetId`; UTC `from` (inclusive) and `to` (exclusive). Actor `{id, displayName}`, redacted `before`/`after` JSON, typed `relatedReferences`, `redactions`. |
+| GET `/audit/security` | `audit.security.read` (System Admin only) | `ListSecurityAuditEvents`: same paging and filters. Actor adds `username`; `before`/`after` limited to `{isActive, roleCodes}` plus `approvalReference`; every other value withheld and listed in `redactions`. |
 | GET `/health/live` | Deployment health route outside API prefix (minimal public or internal) | Process health only |
 | GET `/health/ready` | Internal infrastructure access | DB/schema readiness; no secrets, sanitized status |
 
-Return typed rows with current or historical basis, applied filters, timezone and effective/recorded cutoff or approved snapshot policy. Reconstruct historical H and R from matching event scopes. Show historical H only when R cannot be reconstructed. Mark unestablished materials at cutoff. Do not sum unlike units. Authorized CSV neutralizes formula-triggering text and uses no-store. Any PDF/print projection retains scope and filter context. Separate typed redacted business and security audit; no credentials or record mutation.
+Return typed rows with current or historical basis, applied filters, timezone and effective/recorded cutoff or approved snapshot policy. Reconstruct historical H and R from matching event scopes. Show historical H only when R cannot be reconstructed. Mark unestablished materials at cutoff. Do not sum unlike units. Authorized CSV neutralizes formula-triggering text and uses no-store. Any PDF/print projection retains scope and filter context. Separate typed redacted business and security audit; no credentials or record mutation. Audit reads reject `search` and unknown or repeated parameters, and have no mutation route; neither audit permission implies the other.
 
 ## 11. Error contract
 

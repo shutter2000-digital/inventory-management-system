@@ -33,6 +33,7 @@ export const permissions = {
   openingApprove: "opening.approve",
   businessAuditRead: "audit.business.read",
   usersRead: "users.read",
+  usersRolesAssign: "users.roles.assign",
   securityAuditRead: "audit.security.read",
 } as const satisfies Record<string, Permission>
 
@@ -130,3 +131,8 @@ export function canPostReturn(account: SessionDto) {
 }
 
 export const supplierDetails = [permissions.suppliersRead, permissions.suppliersUpdate] as const
+
+export const userAccess = {
+  read: { all: [permissions.usersRead] },
+  roles: { any: [permissions.usersRead, permissions.usersRolesAssign] },
+} as const satisfies Record<string, PermissionRequirement>
