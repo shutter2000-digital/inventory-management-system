@@ -126,6 +126,17 @@ Run `pnpm --dir tests/e2e test:auth-ui jobs.spec.ts` against the disposable Comp
 
 IMS-026 follows IMS-025 with integrated Gate 2 verification. Q-03 Storekeeper and Supervisor projections and Q-06/IMS-028 waste, replacement and exceptional closure decisions still require review. [Company workflow decisions](../docs/requirements/company-validation.md)
 
+## Audit viewers (IMS-037)
+
+| Route | Shows | Required access |
+| --- | --- | --- |
+| `/app/audit/business` | Business events, such as stock postings and catalogue changes | `audit.business.read` (Management Approver under the interim Q-03f policy) |
+| `/app/audit/security` | Sign-in, session, denial and account authorization events | `audit.security.read` (System Administrator) |
+
+Each route has its own guard and navigation entry. Neither permission grants the other, so a System Administrator has no business history by default. The list uses server paging, newest first, with the shared table. Filters are exact action, actor account ID, target type and target ID, and whole UTC days. Filters are validated with the API's rules before a request, and an invalid URL filter is explained without a request. There is no free-text search.
+
+Details open in a read-only side panel and show only what the API returned after server redaction. Each withheld value is listed by path and reason. The value itself never reaches the browser. There is no edit, delete or export action. Requests use `cache: "no-store"` in addition to the API's `no-store` header. Results are kept only in memory under the identity-scoped `protected` query key, are dropped 30 seconds after leaving the screen, and are cleared on sign-out. Nothing is written to logs or browser storage. Run `pnpm --dir tests/e2e test:auth-ui audit.spec.ts` against the disposable Compose UI database; screenshots are written to `tests/e2e/test-results/ims-037-visual/`. [Audit API decision](../docs/adr/025-audit-read-api.md)
+
 ## Verification
 
 ```sh

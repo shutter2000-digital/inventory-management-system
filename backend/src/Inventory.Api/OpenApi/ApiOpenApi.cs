@@ -249,6 +249,12 @@ public static class ApiOpenApi
                 permissions.Enum = PermissionCatalogue.Definitions.Select(item => (JsonNode)JsonValue.Create(item.Key)).ToList();
             }
         }
+        else if ((type == typeof(BusinessAuditEventDto) || type == typeof(SecurityAuditEventDto))
+            && schema.Properties?["correlationId"] is OpenApiSchema correlation)
+        {
+            correlation.Format = null;
+            correlation.Pattern = AuditCorrelation.Pattern;
+        }
         else if (type == typeof(AuditRedactionDto) && schema.Properties?["reason"] is OpenApiSchema reason)
         {
             reason.Enum = [

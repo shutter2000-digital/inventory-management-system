@@ -39,6 +39,8 @@ public sealed class AuditReadsTests(AuthenticationDatabaseFixture database) : IC
         Assert.Equal("stock_posting", row.GetProperty("targetType").GetString());
         Assert.Equal(posting.ToString(), row.GetProperty("targetId").GetString());
         Assert.EndsWith("Z", row.GetProperty("recordedAt").GetString());
+        // Business events carry the request trace ID, which is generally not a valid RFC 4122 UUID.
+        Assert.Matches("^[0-9a-f]{32}$", row.GetProperty("correlationId").GetString());
         AssertFields(row.GetProperty("actor"), ["displayName", "id"]);
         Assert.Equal(manager.Staff.Id, row.GetProperty("actor").GetProperty("id").GetGuid());
         Assert.Equal(JsonValueKind.Object, row.GetProperty("after").ValueKind);
