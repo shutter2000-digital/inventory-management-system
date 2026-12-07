@@ -54,6 +54,27 @@ export type ActivationLineResultDto = {
     unitSymbol: string;
 };
 
+export type AdjustmentDto = {
+    baseUnitId: string;
+    countId: string;
+    decidedAt: null | string;
+    decidedBy: null | string;
+    decisionReason: null | string;
+    expectedOnHand: DecimalString;
+    id: string;
+    materialId: string;
+    observedQuantity: DecimalString;
+    physicalVersionAtCount: RevisionString;
+    postingId: null | string;
+    quantityDelta: DecimalString;
+    quantityPrecision: number;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    status: string;
+    version: RevisionString;
+};
+
 export type AllocationPlanDto = {
     activationEnabled: boolean;
     actorCanActivate: boolean;
@@ -254,6 +275,11 @@ export type CompleteJobRequest = {
     supervisorConfirmation: string;
 };
 
+export type CreateAdjustmentRequest = {
+    countId: string;
+    reason: string;
+};
+
 export type CreateJobRequest = {
     jobCardReference: string;
     requirements: Array<JobLineRequest>;
@@ -262,6 +288,11 @@ export type CreateJobRequest = {
 
 export type CsrfResponse = {
     requestToken: string;
+};
+
+export type DecideAdjustmentRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
 };
 
 /**
@@ -716,6 +747,8 @@ export type OperationalMaterialLookup = {
 
 export type PageResponseOfBusinessAuditEventDto = {
     items: Array<BusinessAuditEventDto>;
+export type PageResponseOfAdjustmentDto = {
+    items: Array<AdjustmentDto>;
     page: number;
     pageSize: number;
     totalCount: number;
@@ -779,6 +812,13 @@ export type PageResponseOfSecurityAuditEventDto = {
 
 export type PageResponseOfStockBalanceDto = {
     items: Array<StockBalanceDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfStockCountDto = {
+    items: Array<StockCountDto>;
     page: number;
     pageSize: number;
     totalCount: number;
@@ -853,6 +893,13 @@ export type ReceiptRequest = ({
      */
     notes?: null | string;
     supplierId?: null | string;
+};
+
+export type RecordStockCountRequest = {
+    expectedPhysicalVersion: RevisionString;
+    materialId: string;
+    notes?: null | string;
+    observedQuantity: DecimalString;
 };
 
 export type ReleaseJobReservationLineRequest = {
@@ -979,6 +1026,21 @@ export type StockBalanceUnitDto = {
     symbol: string;
 };
 
+export type StockCountDto = {
+    baseUnitId: string;
+    countedAt: string;
+    countedBy: string;
+    difference: DecimalString;
+    expectedOnHand: DecimalString;
+    id: string;
+    materialId: string;
+    notes: null | string;
+    observedQuantity: DecimalString;
+    physicalVersionAtCount: RevisionString;
+    quantityPrecision: number;
+    recordedAt: string;
+};
+
 export type StockHistoryActorDto = {
     displayName: string;
     id: string;
@@ -1053,7 +1115,7 @@ export type StockMovementDto = {
     issueSource?: null | 'reserved' | 'unreserved_job' | 'non_job';
     jobCardReference?: null | string;
     jobId?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
     lineNo: number;
     materialCode: string;
     materialId: string;
@@ -1078,7 +1140,7 @@ export type StockPostingDto = {
     effectiveDate: string;
     id: string;
     issueReference?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
     movements: Array<StockMovementDto>;
     openingBatchId: null | string;
     reason: null | string;
@@ -3757,6 +3819,312 @@ export type ListStaffRolesResponses = {
 
 export type ListStaffRolesResponse = ListStaffRolesResponses[keyof ListStaffRolesResponses];
 
+export type ListStockAdjustmentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'requestedAt';
+        direction?: 'asc' | 'desc';
+        status?: 'pending' | 'posted' | 'rejected';
+    };
+    url: '/api/v1/stock/adjustments';
+};
+
+export type ListStockAdjustmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStockAdjustmentsError = ListStockAdjustmentsErrors[keyof ListStockAdjustmentsErrors];
+
+export type ListStockAdjustmentsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfAdjustmentDto;
+};
+
+export type ListStockAdjustmentsResponse = ListStockAdjustmentsResponses[keyof ListStockAdjustmentsResponses];
+
+export type RequestStockAdjustmentData = {
+    body: CreateAdjustmentRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/adjustments';
+};
+
+export type RequestStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RequestStockAdjustmentError = RequestStockAdjustmentErrors[keyof RequestStockAdjustmentErrors];
+
+export type RequestStockAdjustmentResponses = {
+    /**
+     * Created
+     */
+    201: AdjustmentDto;
+};
+
+export type RequestStockAdjustmentResponse = RequestStockAdjustmentResponses[keyof RequestStockAdjustmentResponses];
+
+export type GetStockAdjustmentData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/adjustments/{id}';
+};
+
+export type GetStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetStockAdjustmentError = GetStockAdjustmentErrors[keyof GetStockAdjustmentErrors];
+
+export type GetStockAdjustmentResponses = {
+    /**
+     * OK
+     */
+    200: AdjustmentDto;
+};
+
+export type GetStockAdjustmentResponse = GetStockAdjustmentResponses[keyof GetStockAdjustmentResponses];
+
+export type ApproveStockAdjustmentData = {
+    body: DecideAdjustmentRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/adjustments/{id}/approve';
+};
+
+export type ApproveStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveStockAdjustmentError = ApproveStockAdjustmentErrors[keyof ApproveStockAdjustmentErrors];
+
+export type ApproveStockAdjustmentResponses = {
+    /**
+     * OK
+     */
+    200: AdjustmentDto;
+};
+
+export type ApproveStockAdjustmentResponse = ApproveStockAdjustmentResponses[keyof ApproveStockAdjustmentResponses];
+
+export type RejectStockAdjustmentData = {
+    body: DecideAdjustmentRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/adjustments/{id}/reject';
+};
+
+export type RejectStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectStockAdjustmentError = RejectStockAdjustmentErrors[keyof RejectStockAdjustmentErrors];
+
+export type RejectStockAdjustmentResponses = {
+    /**
+     * OK
+     */
+    200: AdjustmentDto;
+};
+
+export type RejectStockAdjustmentResponse = RejectStockAdjustmentResponses[keyof RejectStockAdjustmentResponses];
+
 export type ListStockBalancesData = {
     body?: never;
     path?: never;
@@ -3873,6 +4241,165 @@ export type GetStockBalanceResponses = {
 };
 
 export type GetStockBalanceResponse = GetStockBalanceResponses[keyof GetStockBalanceResponses];
+
+export type ListStockCountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'recordedAt';
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/stock/counts';
+};
+
+export type ListStockCountsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStockCountsError = ListStockCountsErrors[keyof ListStockCountsErrors];
+
+export type ListStockCountsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockCountDto;
+};
+
+export type ListStockCountsResponse = ListStockCountsResponses[keyof ListStockCountsResponses];
+
+export type RecordStockCountData = {
+    body: RecordStockCountRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/counts';
+};
+
+export type RecordStockCountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RecordStockCountError = RecordStockCountErrors[keyof RecordStockCountErrors];
+
+export type RecordStockCountResponses = {
+    /**
+     * Created
+     */
+    201: StockCountDto;
+};
+
+export type RecordStockCountResponse = RecordStockCountResponses[keyof RecordStockCountResponses];
+
+export type GetStockCountData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/counts/{id}';
+};
+
+export type GetStockCountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetStockCountError = GetStockCountErrors[keyof GetStockCountErrors];
+
+export type GetStockCountResponses = {
+    /**
+     * OK
+     */
+    200: StockCountDto;
+};
+
+export type GetStockCountResponse = GetStockCountResponses[keyof GetStockCountResponses];
 
 export type PostStockIssueData = {
     body: StockIssueRequest;
@@ -4082,7 +4609,7 @@ export type ListStockMovementsData = {
         /**
          * Filter by physical movement kind.
          */
-        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return';
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
         /**
          * Inclusive lower effective-date bound.
          */

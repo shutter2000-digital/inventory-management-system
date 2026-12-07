@@ -1,107 +1,18 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { randomBytes } from "node:crypto";
 import { mkdir } from "node:fs/promises";
 import { join } from "node:path";
 import { expect, test, type Locator, type Page } from "@playwright/test";
-import type { AllocationPlanDto, JobDetailDto, MaterialDto } from "../../frontend/src/lib/api/generated/types.gen";
+import type { MaterialDto } from "../../frontend/src/lib/api/generated/types.gen";
 import {
-  zGetJobReadinessResponse, zGetJobReservationsResponse, zGetJobResponse, zGetStockBalanceResponse, zListJobReservationEventsResponse,
-  zPostStockIssueResponse, zPreviewJobAllocationPlanResponse,
+  zGetJobResponse, zListJobReservationEventsResponse, zPostStockIssueResponse,
 } from "../../frontend/src/lib/api/generated/zod.gen";
+import {
+  activateFixture, draft, expectStock, materialSet, openActivation, pickMaterial, read, readiness, reservations, signIn, switchUser, write,
+} from "./fixtures/job-stock-workflows";
 
 const jobs = "/api/v1/jobs";
-const batches = "/api/v1/opening/batches";
-const password = process.env.IMS_E2E_AUTH_PASSWORD!;
 const tag = () => randomBytes(3).toString("hex").toUpperCase();
 const jobPage = (id: string) => "/app/jobs/" + id;
-
-async function signIn(page: Page, user = "ims-e2e-manager") {
-  await page.goto("/login");
-  await page.getByLabel("Username").fill(user);
-  await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
-  await expect(page).toHaveURL(/\/app(?:\/|$)/);
-}
-
-async function switchUser(page: Page, user: string) {
-  await page.getByRole("button", { name: "Account menu" }).click();
-  await page.getByRole("menuitem", { name: "Sign out" }).click();
-  await expect(page.getByRole("heading", { name: "Staff sign in" })).toBeVisible();
-  await signIn(page, user);
-}
-
-async function write<T>(page: Page, path: string, data: object, status: 200 | 201 = 201) {
-  const csrf = await page.request.get("/api/v1/auth/csrf");
-  expect(csrf.status()).toBe(200);
-  const response = await page.request.post(path, { data, headers: {
-    "X-CSRF-Token": (await csrf.json()).requestToken, "Idempotency-Key": randomUUID(),
-  } });
-  expect(response.status(), path).toBe(status);
-  return await response.json() as T;
-}
-
-async function read(page: Page, path: string) {
-  const response = await page.request.get(path);
-  expect(response.status(), path).toBe(200);
-  return await response.json() as unknown;
-}
-
-const reservations = async (page: Page, id: string) =>
-  zGetJobReservationsResponse.parse(await read(page, jobs + "/" + id + "/reservations"));
-const readiness = async (page: Page, id: string) =>
-  zGetJobReadinessResponse.parse(await read(page, jobs + "/" + id + "/readiness"));
-
-async function expectStock(page: Page, item: MaterialDto, onHand: string, reserved: string, available: string) {
-  const value = zGetStockBalanceResponse.parse(await read(page, "/api/v1/stock/balances/" + item.id));
-  expect(value).toMatchObject({ onHand, reserved, available });
-  return value;
-}
-
-async function materialSet(page: Page, reference: string, names: { name: string; quantity?: string; precision: 0 | 3 }[]) {
-  const category = await write<{ id: string }>(page, "/api/v1/categories", { code: "JOB-" + reference, name: "Job verification " + reference });
-  const units = new Map<number, string>();
-  const materials: MaterialDto[] = [];
-  for (const [index, line] of names.entries()) {
-    let unit = units.get(line.precision);
-    if (!unit) {
-      const prefix = line.precision === 0 ? "pc" : "m";
-      const record = await write<{ id: string }>(page, "/api/v1/units", {
-        code: prefix + "-" + reference, symbol: prefix + "-" + reference, name: prefix + " verification " + reference, precision: line.precision,
-      });
-      unit = record.id;
-      units.set(line.precision, unit);
-    }
-    materials.push(await write<MaterialDto>(page, "/api/v1/materials", {
-      code: "JM-" + reference + "-" + index, name: line.name, categoryId: category.id, baseUnitId: unit, quantityPrecision: line.precision,
-    }));
-  }
-  const lines = names.flatMap((line, index) => line.quantity === undefined ? [] : [{
-    materialId: materials[index].id, baseUnitId: materials[index].baseUnitId, quantity: line.quantity,
-  }]);
-  if (lines.length) {
-    const batch = await write<{ id: string; version: string }>(page, batches, {
-      baselineDate: "2026-06-10", sourceReference: "Job test count " + reference, lines,
-    });
-    const submitted = await write<{ version: string }>(page, batches + "/" + batch.id + "/submit", { expectedVersion: batch.version }, 200);
-    const reviewer = await page.context().browser()!.newContext({ baseURL: test.info().project.use.baseURL });
-    try {
-      const approval = await reviewer.newPage();
-      await signIn(approval, "ims-e2e-reviewer");
-      await write(approval, batches + "/" + batch.id + "/approve", {
-        expectedVersion: submitted.version, signOffReference: "COUNT-" + reference, reason: "Independent synthetic count verification.",
-      }, 200);
-    } finally {
-      await reviewer.close();
-    }
-  }
-  return materials;
-}
-
-async function pickMaterial(page: Page, label: string, material: MaterialDto) {
-  await page.getByRole("button", { name: label, exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Choose " + label.toLowerCase() });
-  await picker.getByRole("searchbox", { name: "Search materials" }).fill(material.code);
-  await picker.getByRole("button", { name: new RegExp(material.code) }).click();
-}
 
 async function capture(page: Page, name: string, width: number, height: number, fullPage = true) {
   await page.setViewportSize({ width, height });
@@ -115,30 +26,6 @@ async function capture(page: Page, name: string, width: number, height: number, 
   const folder = join(test.info().config.rootDir, "test-results", "ims-024-visual");
   await mkdir(folder, { recursive: true });
   await page.screenshot({ path: join(folder, name + ".png"), fullPage, animations: "disabled" });
-}
-
-async function draft(page: Page, reference: string, title: string, lines: { material: MaterialDto; quantity: string }[] = []) {
-  await page.goto("/app/jobs");
-  await page.getByRole("link", { name: "New job draft" }).click();
-  await page.getByLabel("Job reference").fill(reference);
-  await page.getByLabel("Job title").fill(title);
-  for (const [index, line] of lines.entries()) {
-    await page.getByRole("button", { name: "Add material" }).click();
-    await pickMaterial(page, "Material " + (index + 1), line.material);
-    await page.getByLabel(/Required quantity/).nth(index).fill(line.quantity);
-  }
-  return async () => {
-    await page.getByRole("button", { name: "Save draft" }).click();
-    await expect(page).toHaveURL(/\/app\/jobs\/[a-f0-9-]{36}$/);
-    await expect(page.getByRole("heading", { name: title, exact: true })).toBeFocused();
-    return zGetJobResponse.parse(await read(page, new URL(page.url()).pathname.replace("/app", "/api/v1")));
-  };
-}
-
-async function openActivation(page: Page, id: string, reason: string) {
-  await page.goto(jobPage(id));
-  await page.getByRole("link", { name: "Preview allocation" }).click();
-  await page.getByLabel("Activation reason").fill(reason);
 }
 
 const activationTable = (page: Page) => page.getByRole("table", { name: "Allocation by material" });
@@ -363,22 +250,6 @@ test("decimal and zero previews hold exact values and a stale plan needs renewed
   });
 });
 
-async function activateFixture(page: Page, reference: string, material: MaterialDto, quantity: string) {
-  const draft = await write<JobDetailDto>(page, jobs, {
-    jobCardReference: reference, title: "Synthetic " + reference, requirements: [{ materialId: material.id, requiredQuantity: quantity }],
-  });
-  const path = jobs + "/" + draft.job.id;
-  const plan: AllocationPlanDto = zPreviewJobAllocationPlanResponse.parse(await read(page, path + "/allocation-plan"));
-  expect(plan.canActivate).toBe(true);
-  await write(page, path + "/activate", {
-    expectedJobVersion: plan.jobVersion, expectedRequirementRevision: plan.requirementRevision,
-    reason: "Synthetic material approval.", allocations: plan.lines.map((line) => ({
-      requirementId: line.requirementId, materialId: material.id, requiredQuantity: line.requiredQuantity,
-      proposedAllocation: line.proposedAllocation, expectedStockVersion: line.stockVersion,
-    })),
-  }, 200);
-  return draft.job.id;
-}
 
 test("completed and cancelled jobs show closure evidence and later reusable returns as history", async ({ page }) => {
   const key = tag();
@@ -427,5 +298,9 @@ test("completed and cancelled jobs show closure evidence and later reusable retu
   await page.goto(jobPage(cancelId));
   await expect(page.getByRole("heading", { name: "Original closure evidence" })).toBeVisible();
   await expect(page.getByText("Synthetic job card withdrawn before issue.")).toBeVisible();
-  await expect(page.getByRole("button", { name: /cancel job|complete job|issue stock|record return/i })).toHaveCount(0);
+  for (const role of ["button", "link"] as const) {
+    await expect(page.getByRole(role, { name: /cancel job|complete job|issue stock/i })).toHaveCount(0);
+  }
+  await page.goto("/app/inventory/movements/" + issue.movementIds[0] + "/dispositions");
+  await expect(page.getByRole("link", { name: "Record reusable return" })).toBeVisible();
 });

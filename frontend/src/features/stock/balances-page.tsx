@@ -12,9 +12,9 @@ import { Field, FieldLabel } from "@/components/ui/field"
 import { catalogueDetail } from "@/features/catalogue/api"
 import { OptionPicker } from "@/features/catalogue/option-picker"
 import type { StockBalanceDto } from "@/lib/api/generated/types.gen"
-import { canPostReceipt, canReadStockDetail, meetsRequirement, openingAccess } from "@/lib/auth/permissions"
+import { canPostIssue, canPostReceipt, canReadStockDetail, meetsRequirement, openingAccess } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
-import { balancePath, openingPath, receivePath } from "@/lib/navigation/inventory-paths"
+import { balancePath, issuePath, openingPath, receivePath } from "@/lib/navigation/inventory-paths"
 import { balancesQuery } from "./api"
 import { BalanceQuantity, LowStockBadge, balanceQuantities, lowStockLabels } from "./balance-values"
 import { RestrictedAvailability } from "./restricted-availability"
@@ -57,7 +57,10 @@ function StandardBalances() {
 
   return <>
     <PageHeader title="Stock balances" description="Check available, on-hand and reserved stock by material."
-      actions={canPostReceipt(account) && <AddRecord to={receivePath}>Receive stock</AddRecord>} />
+      actions={<>
+        {canPostReceipt(account) && <AddRecord to={receivePath}>Receive stock</AddRecord>}
+        {canPostIssue(account) && <AddRecord to={issuePath}>Issue stock</AddRecord>}
+      </>} />
     <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-muted-foreground">
       <p>Pending materials require an approved opening before they can receive stock.
         {meetsRequirement(account, openingAccess) && <Button asChild variant="link" className="h-auto px-1"><Link to={openingPath}>Opening stock</Link></Button>}

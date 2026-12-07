@@ -19,6 +19,12 @@ public static class TransactionServices
         .AddSingleton(IssueCommands.Action)
         .AddScoped<ReturnCommands>()
         .AddSingleton(ReturnCommands.Action)
+        .AddScoped<IStockReconciliationStore, StockReconciliationRepository>()
+        .AddScoped<StockReconciliationCommands>()
+        .AddSingleton(StockReconciliationCommands.RecordAction)
+        .AddSingleton(StockReconciliationCommands.RequestAction)
+        .AddSingleton(StockReconciliationCommands.ApproveAction)
+        .AddSingleton(StockReconciliationCommands.RejectAction)
         .AddScoped<IBusinessOperations, PostgreSqlBusinessOperations>()
         .AddScoped<IOperationRecovery, PostgreSqlOperationRecovery>()
         .AddScoped<IAuditReader, AuditReader>();

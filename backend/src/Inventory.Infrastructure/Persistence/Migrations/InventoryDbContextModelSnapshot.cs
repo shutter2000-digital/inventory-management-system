@@ -1008,6 +1008,178 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         });
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Stock.AdjustmentRequest", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("CountId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("count_id");
+
+                    b.Property<DateTimeOffset?>("DecidedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("decided_at");
+
+                    b.Property<Guid?>("DecidedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decided_by");
+
+                    b.Property<Guid?>("DecisionOperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("decision_operation_id");
+
+                    b.Property<string>("DecisionReason")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("decision_reason");
+
+                    b.Property<decimal>("QuantityDelta")
+                        .HasColumnType("numeric")
+                        .HasColumnName("quantity_delta");
+
+                    b.Property<string>("Reason")
+                        .IsRequired()
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("reason");
+
+                    b.Property<Guid>("RequestOperationId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("request_operation_id");
+
+                    b.Property<DateTimeOffset>("RequestedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("requested_at");
+
+                    b.Property<Guid>("RequestedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("requested_by");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("status");
+
+                    b.Property<long>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("bigint")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_adjustment_requests");
+
+                    b.HasIndex("CountId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_adjustment_requests_open_count")
+                        .HasFilter("status IN ('pending', 'posted')");
+
+                    b.HasIndex("DecidedBy");
+
+                    b.HasIndex("DecisionOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_adjustment_requests_decision_receipt");
+
+                    b.HasIndex("RequestOperationId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_adjustment_requests_request_receipt");
+
+                    b.HasIndex("RequestedBy");
+
+                    b.HasIndex("RequestedAt", "Id")
+                        .HasDatabaseName("ix_adjustment_requests_date");
+
+                    b.HasIndex("Status", "RequestedAt", "Id")
+                        .HasDatabaseName("ix_adjustment_requests_queue");
+
+                    b.ToTable("adjustment_requests", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_adjustment_requests_decision", "(status = 'pending' AND version = 0 AND decided_by IS NULL AND decided_at IS NULL\n    AND decision_reason IS NULL AND decision_operation_id IS NULL)\nOR (status IN ('posted', 'rejected') AND version = 1 AND decided_by IS NOT NULL AND decided_by <> requested_by\n    AND decided_at IS NOT NULL AND decision_reason IS NOT NULL AND decision_reason !~ '^[[:space:][:punct:]]*$'\n    AND decision_operation_id IS NOT NULL)");
+
+                            t.HasCheckConstraint("ck_adjustment_requests_quantity", "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND quantity_delta <> 0 AND scale(quantity_delta) <= 6");
+
+                            t.HasCheckConstraint("ck_adjustment_requests_reason", "reason !~ '^[[:space:][:punct:]]*$'");
+                        });
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Stock.StockCount", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<Guid>("BaseUnitId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("base_unit_id");
+
+                    b.Property<DateTimeOffset>("CountedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("counted_at");
+
+                    b.Property<Guid>("CountedBy")
+                        .HasColumnType("uuid")
+                        .HasColumnName("counted_by");
+
+                    b.Property<decimal>("ExpectedOnHand")
+                        .HasColumnType("numeric")
+                        .HasColumnName("expected_on_hand");
+
+                    b.Property<Guid>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("Notes")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("notes");
+
+                    b.Property<decimal>("ObservedQuantity")
+                        .HasColumnType("numeric")
+                        .HasColumnName("observed_quantity");
+
+                    b.Property<Guid>("OperationReceiptId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("operation_receipt_id");
+
+                    b.Property<long>("PhysicalVersionAtCount")
+                        .HasColumnType("bigint")
+                        .HasColumnName("physical_version_at_count");
+
+                    b.Property<short>("QuantityPrecision")
+                        .HasColumnType("smallint")
+                        .HasColumnName("quantity_precision");
+
+                    b.Property<DateTimeOffset>("RecordedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("recorded_at");
+
+                    b.HasKey("Id")
+                        .HasName("pk_stock_counts");
+
+                    b.HasIndex("BaseUnitId");
+
+                    b.HasIndex("CountedBy");
+
+                    b.HasIndex("OperationReceiptId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stock_counts_receipt");
+
+                    b.HasIndex("RecordedAt", "Id")
+                        .HasDatabaseName("ix_stock_counts_date");
+
+                    b.HasIndex("MaterialId", "RecordedAt", "Id")
+                        .HasDatabaseName("ix_stock_counts_material_date");
+
+                    b.ToTable("stock_counts", "ims", t =>
+                        {
+                            t.HasCheckConstraint("ck_stock_counts_quantity", "quantity_precision BETWEEN 0 AND 6 AND physical_version_at_count >= 0\nAND observed_quantity BETWEEN 0 AND 999999999999.999999\nAND expected_on_hand BETWEEN 0 AND 999999999999.999999\nAND scale(observed_quantity) <= quantity_precision AND scale(expected_on_hand) <= quantity_precision");
+
+                            t.HasCheckConstraint("ck_stock_counts_time", "counted_at = recorded_at");
+                        });
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Identity.AdminBootstrapRecord", b =>
                 {
                     b.Property<short>("Id")
@@ -2066,13 +2238,13 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.ToTable("job_closures", "ims", t =>
                         {
-                            t.HasCheckConstraint("ck_job_closures_confirmation", "(outcome = 'completed' AND installation_confirmed AND customer_handover_confirmed\n    AND material_reconciliation_confirmed AND supervisor_confirmation IS NOT NULL\n    AND supervisor_confirmation !~ '^[[:space:][:punct:]]*$'\n    AND (external_handover_reference IS NULL OR btrim(external_handover_reference) <> ''))\nOR (outcome = 'cancelled' AND NOT installation_confirmed AND NOT customer_handover_confirmed\n    AND NOT material_reconciliation_confirmed AND supervisor_confirmation IS NULL AND external_handover_reference IS NULL)");
+                            t.HasCheckConstraint("ck_job_closures_confirmation", "(outcome = 'completed' AND installation_confirmed AND customer_handover_confirmed\r\n    AND material_reconciliation_confirmed AND supervisor_confirmation IS NOT NULL\r\n    AND supervisor_confirmation !~ '^[[:space:][:punct:]]*$'\r\n    AND (external_handover_reference IS NULL OR btrim(external_handover_reference) <> ''))\r\nOR (outcome = 'cancelled' AND NOT installation_confirmed AND NOT customer_handover_confirmed\r\n    AND NOT material_reconciliation_confirmed AND supervisor_confirmation IS NULL AND external_handover_reference IS NULL)");
 
                             t.HasCheckConstraint("ck_job_closures_effective_date", "effective_date = (recorded_at AT TIME ZONE 'Asia/Colombo')::date");
 
-                            t.HasCheckConstraint("ck_job_closures_review", "reason !~ '^[[:space:][:punct:]]*$' AND reviewed_state_token ~ '^[0-9a-f]{64}$'\nAND jsonb_typeof(reviewed_materials) = 'array'");
+                            t.HasCheckConstraint("ck_job_closures_review", "reason !~ '^[[:space:][:punct:]]*$' AND reviewed_state_token ~ '^[0-9a-f]{64}$'\r\nAND jsonb_typeof(reviewed_materials) = 'array'");
 
-                            t.HasCheckConstraint("ck_job_closures_transition", "((previous_status = 'draft' AND outcome = 'cancelled' AND approved_revision IS NULL)\n OR (previous_status = 'active' AND outcome IN ('completed', 'cancelled') AND approved_revision IS NOT NULL))\nAND previous_job_version >= 0 AND resulting_job_version = previous_job_version + 1");
+                            t.HasCheckConstraint("ck_job_closures_transition", "((previous_status = 'draft' AND outcome = 'cancelled' AND approved_revision IS NULL)\r\n OR (previous_status = 'active' AND outcome IN ('completed', 'cancelled') AND approved_revision IS NOT NULL))\r\nAND previous_job_version >= 0 AND resulting_job_version = previous_job_version + 1");
                         });
                 });
 
@@ -2268,7 +2440,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             t.HasCheckConstraint("ck_stock_movements_opening", "(kind = 'opening') = (opening_line_id IS NOT NULL)");
 
-                            t.HasCheckConstraint("ck_stock_movements_quantity", "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND ((kind IN ('receipt', 'opening', 'reusable_return') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0))");
+                            t.HasCheckConstraint("ck_stock_movements_quantity", "quantity_delta BETWEEN -999999999999.999999 AND 999999999999.999999 AND scale(quantity_delta) <= 6 AND ((kind IN ('receipt', 'opening', 'reusable_return') AND quantity_delta > 0) OR (kind IN ('issue', 'in_stock_waste') AND quantity_delta < 0) OR (kind = 'adjustment' AND quantity_delta <> 0))");
 
                             t.HasCheckConstraint("ck_stock_movements_revisions", "line_no > 0 AND position_physical_version > 0");
 
@@ -2285,6 +2457,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("ActorId")
                         .HasColumnType("uuid")
                         .HasColumnName("actor_id");
+
+                    b.Property<Guid?>("AdjustmentRequestId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("adjustment_request_id");
 
                     b.Property<string>("DeliveryReference")
                         .HasMaxLength(128)
@@ -2332,6 +2508,10 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("ActorId");
 
+                    b.HasIndex("AdjustmentRequestId")
+                        .IsUnique()
+                        .HasDatabaseName("ux_stock_postings_adjustment_request");
+
                     b.HasIndex("OpeningBatchId")
                         .IsUnique();
 
@@ -2350,11 +2530,13 @@ namespace Inventory.Infrastructure.Persistence.Migrations
 
                     b.ToTable("stock_postings", "ims", t =>
                         {
+                            t.HasCheckConstraint("ck_stock_postings_adjustment", "(kind = 'adjustment') = (adjustment_request_id IS NOT NULL)");
+
                             t.HasCheckConstraint("ck_stock_postings_effective_date", "effective_date BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'");
 
                             t.HasCheckConstraint("ck_stock_postings_issue_reference", "issue_reference IS NULL OR (kind = 'issue' AND btrim(issue_reference) <> '')");
 
-                            t.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening', 'reusable_return')");
+                            t.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening', 'reusable_return', 'adjustment')");
 
                             t.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
 
@@ -3015,6 +3197,73 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_opening_lines_material");
                 });
 
+            modelBuilder.Entity("Inventory.Domain.Stock.AdjustmentRequest", b =>
+                {
+                    b.HasOne("Inventory.Domain.Stock.StockCount", null)
+                        .WithMany()
+                        .HasForeignKey("CountId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_adjustment_requests_count");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("DecidedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_adjustment_requests_reviewer");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Domain.Stock.AdjustmentRequest", "DecisionOperationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_adjustment_requests_decision_receipt");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Domain.Stock.AdjustmentRequest", "RequestOperationId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_adjustment_requests_request_receipt");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("RequestedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_adjustment_requests_requester");
+                });
+
+            modelBuilder.Entity("Inventory.Domain.Stock.StockCount", b =>
+                {
+                    b.HasOne("Inventory.Domain.Catalogue.UnitOfMeasure", null)
+                        .WithMany()
+                        .HasForeignKey("BaseUnitId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_counts_unit");
+
+                    b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
+                        .WithMany()
+                        .HasForeignKey("CountedBy")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_counts_actor");
+
+                    b.HasOne("Inventory.Domain.Catalogue.Material", null)
+                        .WithMany()
+                        .HasForeignKey("MaterialId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_counts_material");
+
+                    b.HasOne("Inventory.Infrastructure.Transactions.OperationReceipt", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Domain.Stock.StockCount", "OperationReceiptId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_stock_counts_receipt");
+                });
+
             modelBuilder.Entity("Inventory.Infrastructure.Identity.AdminBootstrapRecord", b =>
                 {
                     b.HasOne("Inventory.Infrastructure.Identity.InventoryUser", null)
@@ -3182,6 +3431,12 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         .OnDelete(DeleteBehavior.Restrict)
                         .IsRequired()
                         .HasConstraintName("fk_stock_postings_actor");
+
+                    b.HasOne("Inventory.Domain.Stock.AdjustmentRequest", null)
+                        .WithOne()
+                        .HasForeignKey("Inventory.Infrastructure.Stock.StockPosting", "AdjustmentRequestId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .HasConstraintName("fk_stock_postings_adjustment_request");
 
                     b.HasOne("Inventory.Domain.Opening.OpeningBatch", null)
                         .WithOne()

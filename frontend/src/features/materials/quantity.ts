@@ -18,6 +18,11 @@ export function isZeroQuantity(value: string) {
   return /^0(?:\.0+)?$/.test(value)
 }
 
+export function quantityMillionths(value: string) {
+  const [whole, fraction = ""] = value.split(".")
+  return BigInt(whole + fraction.padEnd(6, "0"))
+}
+
 export function requiredQuantity(text: string, precision: number, allowZero: boolean) {
   const parsed = thresholdValue(text, precision)
   if (parsed.error) return parsed

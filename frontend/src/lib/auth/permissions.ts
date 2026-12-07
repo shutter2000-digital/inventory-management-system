@@ -18,18 +18,22 @@ export const permissions = {
   stockBalanceRead: "stock.balance.read",
   stockMovementsRead: "stock.movements.read",
   stockReceiptPost: "stock.receipt.post",
+  stockIssuePost: "stock.issue.post",
+  stockReturnPost: "stock.return.post",
   jobsRead: "jobs.read",
   jobsCreate: "jobs.create",
   jobsUpdate: "jobs.update",
   jobsActivate: "jobs.activate",
   jobsReserve: "jobs.reserve",
   jobsRelease: "jobs.release",
+  jobsClose: "jobs.close",
   countsRead: "counts.read",
   adjustmentsRead: "adjustments.read",
   openingPrepare: "opening.prepare",
   openingApprove: "opening.approve",
   businessAuditRead: "audit.business.read",
   usersRead: "users.read",
+  usersRolesAssign: "users.roles.assign",
   securityAuditRead: "audit.security.read",
 } as const satisfies Record<string, Permission>
 
@@ -81,6 +85,9 @@ function hasStandardInventoryRole(account: SessionDto) {
 export const stockBalanceAccess = { all: [permissions.stockBalanceRead, permissions.materialsRead] } as const
 export const stockHistoryAccess = { all: [permissions.stockMovementsRead] } as const
 export const receiptAccess = { all: [permissions.stockReceiptPost, ...stockBalanceAccess.all, permissions.stockMovementsRead] } as const
+export const issueAccess = { all: [permissions.stockIssuePost, ...stockBalanceAccess.all, permissions.stockMovementsRead] } as const
+export const jobIssueAccess = { all: [...issueAccess.all, permissions.jobsRead] } as const
+export const returnAccess = { all: [permissions.stockReturnPost, ...stockBalanceAccess.all, permissions.stockMovementsRead] } as const
 export const openingAccess = { any: [permissions.openingPrepare, permissions.openingApprove] } as const
 export const jobAccess = {
   read: { all: [permissions.jobsRead] },
@@ -91,6 +98,7 @@ export const jobAccess = {
   reserve: { all: [permissions.jobsRead, permissions.jobsReserve] },
   release: { all: [permissions.jobsRead, permissions.jobsRelease] },
   reallocate: { all: [permissions.jobsRead, permissions.jobsRelease, permissions.jobsReserve] },
+  close: { all: [permissions.jobsRead, permissions.jobsClose] },
 } as const satisfies Record<string, PermissionRequirement>
 
 export function canPreviewJobAllocation(account: SessionDto) {
@@ -114,4 +122,17 @@ export function canPostReceipt(account: SessionDto) {
   return meetsRequirement(account, receiptAccess) && hasStandardInventoryRole(account)
 }
 
+export function canPostIssue(account: SessionDto) {
+  return meetsRequirement(account, issueAccess) && hasStandardInventoryRole(account)
+}
+
+export function canPostReturn(account: SessionDto) {
+  return meetsRequirement(account, returnAccess) && hasStandardInventoryRole(account)
+}
+
 export const supplierDetails = [permissions.suppliersRead, permissions.suppliersUpdate] as const
+
+export const userAccess = {
+  read: { all: [permissions.usersRead] },
+  roles: { any: [permissions.usersRead, permissions.usersRolesAssign] },
+} as const satisfies Record<string, PermissionRequirement>
