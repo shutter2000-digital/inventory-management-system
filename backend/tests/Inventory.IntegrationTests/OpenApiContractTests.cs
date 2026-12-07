@@ -203,6 +203,10 @@ public sealed class OpenApiContractTests
                 .Single(option => option.TryGetProperty("$ref", out _)));
             Assert.Equal(actorFields, actor.GetProperty("properties").EnumerateObject().Select(property => property.Name)
                 .Order(StringComparer.Ordinal));
+            // Trace-derived correlation IDs are not RFC 4122 UUIDs, so clients must not validate them as uuid.
+            var correlation = fields.GetProperty("correlationId");
+            Assert.False(correlation.TryGetProperty("format", out _));
+            Assert.Equal("^[0-9a-f]{32}$", correlation.GetProperty("pattern").GetString());
             var redaction = Resolve(root, fields.GetProperty("redactions").GetProperty("items"));
             Assert.Equal(new[] { "sensitive", "unreadable", "unrecognized" }, redaction.GetProperty("properties")
                 .GetProperty("reason").GetProperty("enum").EnumerateArray().Select(value => value.GetString()).Order(StringComparer.Ordinal));
