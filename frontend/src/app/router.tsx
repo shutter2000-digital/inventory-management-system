@@ -4,7 +4,7 @@ import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, Protect
 import {
   canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
-  userAccess,
+  reconciliationAccess, userAccess,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -127,6 +127,24 @@ export const routes: RouteObject[] = [
                 { path: "new", handle: "New opening batch", lazy: openingEditor },
                 { path: ":batchId/edit", handle: "Edit opening draft", lazy: openingEditor },
               ] },
+            ] },
+            { path: "reconciliation/counts", element: <PermissionRoute requirement={reconciliationAccess.counts} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/lists")).CountsPage }) },
+              { path: "new", element: <PermissionRoute requirement={reconciliationAccess.record} scope={canReadStockDetail} />, children: [
+                { index: true, handle: "Record physical count",
+                  lazy: async () => ({ Component: (await import("@/features/reconciliation/count-observation")).CountObservationPage }) },
+              ] },
+              { path: ":countId", handle: "Count evidence",
+                lazy: async () => ({ Component: (await import("@/features/reconciliation/count-detail")).CountDetailPage }) },
+              { path: ":countId/request-adjustment", element: <PermissionRoute requirement={reconciliationAccess.request} />, children: [
+                { index: true, handle: "Request adjustment",
+                  lazy: async () => ({ Component: (await import("@/features/reconciliation/request-adjustment")).RequestAdjustmentPage }) },
+              ] },
+            ] },
+            { path: "reconciliation/adjustments", element: <PermissionRoute requirement={reconciliationAccess.adjustments} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/lists")).AdjustmentsPage }) },
+              { path: ":adjustmentId", handle: "Adjustment evidence",
+                lazy: async () => ({ Component: (await import("@/features/reconciliation/adjustment-detail")).AdjustmentDetailPage }) },
             ] },
             // Each audit scope has its own permission; neither grants the other.
             { path: "audit/business", element: <PermissionRoute requirement={{ all: [p.businessAuditRead] }} />, children: [

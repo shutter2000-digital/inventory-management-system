@@ -12,6 +12,8 @@ The fulfillment spec exercises mixed-mode issue, reusable return, closure, compe
 
 IMS-026 extends that suite with the tagged two-decimal and verified-zero piece journeys. The read-only Gate 2 query runs in the UI database before teardown. The `ims-026-supported-workflow-evidence` artifact includes its JSON, browser results and the tested synthetic operation keys. The `ims-026-visual-review` artifact includes the additional staff views and recovery. These checks cover the supported workflow. Full gate acceptance also requires the outstanding waste and company decisions. [Gate 2 runbook and traceability](../../docs/testing/gate-2.md)
 
+IMS-031 increment A adds the count and adjustment browser scenarios under the same disposable staff fixture. The separately tagged, read-only PostgreSQL query reconciles the counts, decisions, movement and reservation ledgers, audit and operation recovery. CI retains `ims-031-reconciliation-evidence` and `ims-031-visual-review`. Run `pnpm --dir tests/e2e test:auth-ui reconciliation.spec.ts` for the focused browser suite. [Reconciliation runbook](../../docs/testing/ims-031-reconciliation.md)
+
 ## Reproduce browser checks locally
 
 ```sh
@@ -26,7 +28,7 @@ The smoke command can start its own loopback API and Vite. Set `IMS_E2E_BASE_URL
 - Run `pnpm --dir tests/e2e test:auth-contract` against the first stack.
 - For the UI suite, set the fresh disposable database name to `ims_e2e_ui` and bootstrap again. Pipe `tests/e2e/fixtures/staff-roles.sql` into `docker compose … exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui` using that same disposable Compose project. Run `pnpm --dir tests/e2e test:auth-ui`.
 
-For the tagged SQL walkthroughs, define the browser runbook helper with the existing disposable project name and synthetic Compose environment file. Run both queries before stopping the stack. [Gate 2 commands](../../docs/testing/gate-2.md#reproduce-and-retain-evidence)
+For the tagged SQL walkthroughs, define the browser runbook helper with the existing disposable project name and synthetic Compose environment file. Collect each query’s evidence before stopping the stack. [Gate 2 commands](../../docs/testing/gate-2.md#reproduce-and-retain-evidence) · [IMS-031 commands](../../docs/testing/ims-031-reconciliation.md#reproduce-the-focused-evidence)
 
 ```sh
 ims_compose() {

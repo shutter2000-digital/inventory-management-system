@@ -86,13 +86,28 @@ Opening forms select active materials awaiting opening and use their base units 
 
 Stock and opening writes share the same session-bound operation store as the catalogue. The operation ID, actor ID and action persist as a tab reminder scoped to the original actor across account switches. The exact payload stays in memory for the current authenticated scope. For an uncertain outcome, check status and use the original key and payload if an identical retry is available. A 404 stays unresolved. A successful status check supplies authorized references to current records. The original committed snapshot comes from the original response or its authorized replay. Company validation of supplier-less evidence and restricted availability remains under IMS-001. [Operation recovery](../docs/architecture/api-design.md#41-idempotency-contract) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
 
-Movement history recognizes the signed `adjustment` kind from IMS-027. The generated client and schemas expose the count and adjustment operations for the IMS-031 UI. [Count and adjustment API](../docs/architecture/api-design.md#8-counts-adjustment-and-correction-uc-05-uc-13)
+Movement history recognizes the signed `adjustment` kind from IMS-027. [Count and adjustment API](../docs/architecture/api-design.md#8-counts-adjustment-and-correction-uc-05-uc-13)
 
 ### IMS-018 verification handoff
 
 Use the disposable same-origin stack and synthetic role fixture in the browser verification guide. Run `pnpm --dir tests/e2e test:auth-ui` for the existing staff and catalogue suite and the opening-to-receipt scenarios. Review the desktop, tablet and mobile evidence under `tests/e2e/test-results/ims-017-visual/` or the CI artifact with the same name. [Browser setup](../.github/workflows/README.md)
 
 The [Gate 1 runbook](../docs/testing/gate-1.md) follows the same synthetic materials from catalogue creation through independent opening, verified receipt, restricted lookup and PostgreSQL evidence. The browser suite also exercises a stale draft, rejection, an all-zero batch and recovery after a committed response is interrupted.
+
+## Counts and adjustments (IMS-031, increment A)
+
+| Route | Access and behavior |
+| --- | --- |
+| `/app/reconciliation/counts` and `/app/reconciliation/counts/:countId` | `counts.read`. Review immutable counts, exact discrepancies, observer evidence and notes. The history supports material and inclusive Colombo date filters. |
+| `/app/reconciliation/counts/new` | `counts.record`, `counts.read` and standard stock-balance scope. Choose an active material with approved opening, coordinate stockroom activity, begin the physical observation, then record the exact quantity and optional notes. |
+| `/app/reconciliation/counts/:countId/request-adjustment` | `counts.read` for the original evidence and `adjustments.request` plus `adjustments.read` for the request. Review the recorded difference and enter a reason. The server derives the signed quantity. |
+| `/app/reconciliation/adjustments` and `/app/reconciliation/adjustments/:adjustmentId` | `adjustments.read`. The queue opens at awaiting approval. Use the status filter for posted and rejected history. Decisions require `adjustments.approve` and a verified actor distinct from the recorded requester. |
+
+Beginning the count captures its physical version. A reservation-only refresh preserves that observation. Changed physical evidence requires a fresh count and a new quantity, including after offsetting movements. Zero and below-reserved observations are valid. Recording a count and requesting a discrepancy leave stock unchanged.
+
+Review the recorded count and request separately from current stock. The reviewer confirms the unchanged request version and records a reason. Approval posts one signed adjustment. Resolve a reservation conflict through the authorized job workflow and refresh the review. Rejecting an outdated request keeps its decision in history and leaves stock unchanged. Catalogue, original-count and posting links use their own read scopes. Where labels or contextual details are unavailable, the record still exposes its permitted evidence.
+
+The application uses the shared durable operation store for all four mutations. Check uncertain outcomes with the original key. A successful status check links to the current authorized record. An original response or same-key replay supplies the original result. Current balances come from a separate live read. Copy operation reference is available for support. [Verification and demo](../docs/testing/ims-031-reconciliation.md)
 
 ## Job workflows
 

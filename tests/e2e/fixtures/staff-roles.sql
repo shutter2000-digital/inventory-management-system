@@ -29,6 +29,9 @@ CROSS JOIN (VALUES
     ('ims-e2e-reviewer', 'Synthetic Management Approver'),
     ('ims-e2e-non-job', 'Synthetic Internal Stock Operator'),
     ('ims-e2e-dual', 'Synthetic Preparer and Approver'),
+    ('ims-e2e-recon-operator', 'Synthetic Reconciliation Operator'),
+    ('ims-e2e-recon-reviewer', 'Synthetic Reconciliation Reviewer'),
+    ('ims-e2e-recon-dual', 'Synthetic Reconciliation Preparer and Approver'),
     ('ims-e2e-inventory-admin', 'Synthetic Inventory Access Administrator')
 ) AS fixture(user_name, display_name)
 WHERE bootstrap.user_name = 'ims-e2e-admin';
@@ -45,6 +48,10 @@ FROM (VALUES
     ('ims-e2e-non-job', 'MANAGEMENT_APPROVER'),
     ('ims-e2e-dual', 'FACTORY_MANAGER'),
     ('ims-e2e-dual', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-recon-operator', 'FACTORY_MANAGER'),
+    ('ims-e2e-recon-reviewer', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-recon-dual', 'FACTORY_MANAGER'),
+    ('ims-e2e-recon-dual', 'MANAGEMENT_APPROVER'),
     ('ims-e2e-inventory-admin', 'SYSTEM_ADMIN')
 ) AS fixture(user_name, role_code)
 JOIN identity.users AS staff ON staff.user_name = fixture.user_name
