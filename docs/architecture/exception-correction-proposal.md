@@ -4,7 +4,7 @@
 
 ## Live extension points
 
-| Baseline at `982cb63` | Extension required by the proposed design |
+| Baseline at `d2123f9` | Extension required by the proposed design |
 | --- | --- |
 | `ims.stock_positions` maintains H, R and separate physical and position versions. IMS-027 adds the `adjustment` posting and movement and typed count/request links. Existing ledger checks bind receipts, issues, returns, opening and adjustment to their allowed commands. A history filter, permission name or stock kind by itself registers no writer. | Register explicitly typed write-off and compensation posting effects after approval. Preserve one physical version advance per affected material per physical posting. Preserve count version semantics and source-linked history. |
 | `ims.issue_dispositions` currently accepts `reusable_return` with a required linked positive return movement. `ims.effective_net_issued` uses committed issues and reusable returns. | Add an explicitly discriminated nonphysical waste disposition and typed correction effects when approved. Evolve the shared effective quantities and eligibility checks across issue, reserve, return, closure, reporting and old-result replay. |

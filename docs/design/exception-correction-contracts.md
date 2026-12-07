@@ -4,7 +4,7 @@
 
 ## Source baseline and traceability
 
-This package uses `dev` at `982cb632496d77b239857038ccab9e28fb06755b`. It contains IMS-026 in PR #74 and the teammate’s IMS-027 implementation in PR #75. Both post-merge workflows passed. IMS-026 verified 164 SQL assertions, 31 checkpoints and 60 audit and receipt checks for supported workflows. Mandatory separate waste and write-off acceptance still depends on the approved controls. [Gate 2 evidence](../testing/gate-2.md) · [IMS-026 post-merge CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47767189604) · [Refreshed dev CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47804348829)
+This package uses `dev` at `d2123f9605c47258822dbbca1b20fb1b0bea405c`. It contains IMS-026 in PR #74, the merged IMS-027 count and adjustment implementation in PR #75, and the mobile navigation test synchronization in PR #78. IMS-026 verified 164 SQL assertions, 31 checkpoints and 60 audit and receipt checks for supported workflows. Mandatory separate waste and write-off acceptance still depends on approval and implementation of the proposed controls. [Gate 2 evidence](../testing/gate-2.md) · [IMS-026 post-merge CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47767189604) · [IMS-027 post-merge CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47804348829) · [Refreshed dev CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47809473563)
 
 | Issue reference | Design boundary |
 | --- | --- |
