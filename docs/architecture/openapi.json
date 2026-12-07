@@ -1276,6 +1276,51 @@
         ],
         "type": "object"
       },
+      "CurrentBalanceReport": {
+        "properties": {
+          "asOf": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReportBalanceRow"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "unitTotals": {
+            "items": {
+              "$ref": "#/components/schemas/ReportUnitTotal"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "asOf",
+          "items",
+          "page",
+          "pageSize",
+          "totalCount",
+          "unitTotals"
+        ],
+        "type": "object"
+      },
       "DecideAdjustmentRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2426,6 +2471,82 @@
         ],
         "type": "object"
       },
+      "JobUsageDto": {
+        "properties": {
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "currentApproved": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "grossIssued": {
+            "type": "string"
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "jobStatus": {
+            "type": "string"
+          },
+          "materialCode": {
+            "type": "string"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "netIssued": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "originalApproved": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "reserved": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reusableReturned": {
+            "type": "string"
+          },
+          "shortage": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "jobId",
+          "jobStatus",
+          "materialId",
+          "materialCode",
+          "baseUnitId",
+          "unit",
+          "originalApproved",
+          "currentApproved",
+          "grossIssued",
+          "reusableReturned",
+          "netIssued",
+          "reserved",
+          "shortage"
+        ],
+        "type": "object"
+      },
       "JsonNode": {},
       "LoginRequest": {
         "additionalProperties": false,
@@ -3544,6 +3665,35 @@
         ],
         "type": "object"
       },
+      "PageResponseOfJobUsageDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/JobUsageDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
       "PageResponseOfMaterialCategoryDto": {
         "properties": {
           "items": {
@@ -4128,6 +4278,175 @@
           "expectedJobVersion",
           "reason",
           "lines"
+        ],
+        "type": "object"
+      },
+      "ReportBalanceRow": {
+        "properties": {
+          "active": {
+            "type": "boolean"
+          },
+          "available": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "categoryName": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "lowStockStatus": {
+            "type": "string"
+          },
+          "lowStockThreshold": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "onHand": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "openingEstablished": {
+            "type": "boolean"
+          },
+          "reserved": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/DecimalString"
+              }
+            ]
+          },
+          "unit": {
+            "$ref": "#/components/schemas/StockBalanceUnitDto"
+          }
+        },
+        "required": [
+          "materialId",
+          "code",
+          "name",
+          "categoryName",
+          "baseUnitId",
+          "unit",
+          "active",
+          "openingEstablished",
+          "onHand",
+          "reserved",
+          "available",
+          "lowStockThreshold",
+          "lowStockStatus"
+        ],
+        "type": "object"
+      },
+      "ReportUnitTotal": {
+        "properties": {
+          "available": {
+            "type": "string"
+          },
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "onHand": {
+            "type": "string"
+          },
+          "reserved": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "baseUnitId",
+          "unit",
+          "onHand",
+          "reserved",
+          "available"
+        ],
+        "type": "object"
+      },
+      "ReportingDashboard": {
+        "properties": {
+          "activeCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "basis": {
+            "type": "string"
+          },
+          "initializedActiveCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "lowStock": {
+            "items": {
+              "$ref": "#/components/schemas/ReportBalanceRow"
+            },
+            "type": "array"
+          },
+          "lowStockCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "recentMovements": {
+            "items": {
+              "$ref": "#/components/schemas/StockMovementDto"
+            },
+            "type": "array"
+          },
+          "shortageCount": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "shortages": {
+            "items": {
+              "$ref": "#/components/schemas/JobUsageDto"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "basis",
+          "activeCount",
+          "initializedActiveCount",
+          "lowStockCount",
+          "lowStock",
+          "recentMovements",
+          "shortages",
+          "shortageCount"
         ],
         "type": "object"
       },
@@ -7409,6 +7728,88 @@
             {
               "keys": [
                 "catalogue.configure"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/dashboard": {
+      "get": {
+        "operationId": "GetReportingDashboard",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReportingDashboard"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "stock.balance.read",
+                "materials.read",
+                "stock.movements.read",
+                "jobs.read"
               ],
               "mode": "all"
             }
@@ -12103,6 +12504,815 @@
           "cookieRequired": true,
           "csrfRequired": false,
           "permissionGroups": []
+        }
+      }
+    },
+    "/api/v1/reports/discrepancies": {
+      "get": {
+        "description": "Count-linked adjustment requests and decisions for Management and Factory Manager.",
+        "operationId": "ReportStockDiscrepancies",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "materialId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "requestedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "status",
+            "schema": {
+              "enum": [
+                "pending",
+                "posted",
+                "rejected"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfAdjustmentDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "adjustments.read",
+                "counts.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/discrepancies/counts": {
+      "get": {
+        "operationId": "ReportStockCounts",
+        "parameters": [
+          {
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "in": "query",
+            "name": "materialId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "recordedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfStockCountDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "counts.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/job-usage": {
+      "get": {
+        "description": "Current approved job commitments and committed usage. Shortages are actionable only on active jobs.",
+        "operationId": "ReportJobUsage",
+        "parameters": [
+          {
+            "description": "Page number.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Exact job.",
+            "in": "query",
+            "name": "jobId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact material.",
+            "in": "query",
+            "name": "materialId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only positive shortages on active jobs.",
+            "in": "query",
+            "name": "shortagesOnly",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfJobUsageDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/movements": {
+      "get": {
+        "description": "Committed movement lines filtered by inclusive Colombo effective dates. This is a date-range view of events.",
+        "operationId": "ReportStockMovements",
+        "parameters": [
+          {
+            "description": "Positive page with an offset of at most 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size from 1 to 100.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Literal case-insensitive delivery reference search. Requires suppliers.read.",
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Orders by effective date, then recorded timestamp, posting UUID and line number.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "effectiveDate"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to descending. Line order within a posting is always ascending.",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by material, including archived materials.",
+            "in": "query",
+            "name": "materialId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by supplier, including archived suppliers. Requires suppliers.read.",
+            "in": "query",
+            "name": "supplierId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by job UUID for job-linked issues and returns. Requires jobs.read.",
+            "in": "query",
+            "name": "jobId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by physical movement kind.",
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "enum": [
+                "opening",
+                "receipt",
+                "issue",
+                "in_stock_waste",
+                "reusable_return",
+                "adjustment"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive lower effective-date bound.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive upper effective-date bound.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfStockMovementDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "stock.movements.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/stock-balances": {
+      "get": {
+        "description": "Current balances for Management and Factory Manager. Historical cutoffs are unavailable.",
+        "operationId": "ReportStockBalances",
+        "parameters": [
+          {
+            "description": "Positive page with an offset of at most 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size from 1 to 100.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Literal case-insensitive material name or code search.",
+            "in": "query",
+            "name": "search",
+            "schema": {
+              "maxLength": 128,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to name.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "name",
+                "code",
+                "available"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to ascending, with UUID as the tie-breaker.",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by material category.",
+            "in": "query",
+            "name": "categoryId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter active or archived materials.",
+            "in": "query",
+            "name": "active",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "description": "Filter by durable opening establishment.",
+            "in": "query",
+            "name": "openingStatus",
+            "schema": {
+              "enum": [
+                "pending",
+                "established"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Filter by low-stock status.",
+            "in": "query",
+            "name": "lowStock",
+            "schema": {
+              "enum": [
+                "low",
+                "normal",
+                "unconfigured",
+                "uninitialized"
+              ],
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrentBalanceReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "stock.balance.read",
+                "materials.read"
+              ],
+              "mode": "all"
+            }
+          ]
         }
       }
     },
@@ -16867,6 +18077,9 @@
     },
     {
       "name": "Operations"
+    },
+    {
+      "name": "Reporting"
     },
     {
       "name": "Audit"

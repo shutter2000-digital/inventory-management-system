@@ -148,7 +148,7 @@ internal static class StockEndpoints
             ? Results.Ok(StockAvailabilityDto.From(item)) : ApiProblems.ForStatus(404);
     }
 
-    private static async Task<IResult> ListMovementsAsync(HttpContext http, StaffAuthorization authorization,
+    internal static async Task<IResult> ListMovementsAsync(HttpContext http, StaffAuthorization authorization,
         IStockReader reader, CancellationToken ct)
     {
         if (!InventoryReadVisibility.StockHistory(authorization.Actor)) return ApiProblems.ForStatus(403);

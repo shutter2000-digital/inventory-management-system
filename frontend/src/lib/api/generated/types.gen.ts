@@ -290,6 +290,16 @@ export type CsrfResponse = {
     requestToken: string;
 };
 
+export type CurrentBalanceReport = {
+    asOf: string;
+    basis: string;
+    items: Array<ReportBalanceRow>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+    unitTotals: Array<ReportUnitTotal>;
+};
+
 export type DecideAdjustmentRequest = {
     expectedVersion: RevisionString;
     reason: string;
@@ -533,6 +543,22 @@ export type JobSummaryDto = {
     updatedAt: string;
     updatedBy: string;
     version: RevisionString;
+};
+
+export type JobUsageDto = {
+    baseUnitId: string;
+    currentApproved: null | DecimalString;
+    grossIssued: string;
+    jobId: string;
+    jobStatus: string;
+    materialCode: string;
+    materialId: string;
+    netIssued: DecimalString;
+    originalApproved: null | DecimalString;
+    reserved: DecimalString;
+    reusableReturned: string;
+    shortage: DecimalString;
+    unit: string;
 };
 
 export type JsonNode = unknown;
@@ -780,6 +806,13 @@ export type PageResponseOfJobSummaryDto = {
     totalCount: number;
 };
 
+export type PageResponseOfJobUsageDto = {
+    items: Array<JobUsageDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfMaterialCategoryDto = {
     items: Array<MaterialCategoryDto>;
     page: number;
@@ -919,6 +952,41 @@ export type ReleaseJobReservationRequest = {
     expectedJobVersion: RevisionString;
     lines: Array<ReleaseJobReservationLineRequest>;
     reason: string;
+};
+
+export type ReportBalanceRow = {
+    active: boolean;
+    available: null | DecimalString;
+    baseUnitId: string;
+    categoryName: string;
+    code: string;
+    lowStockStatus: string;
+    lowStockThreshold: null | DecimalString;
+    materialId: string;
+    name: string;
+    onHand: null | DecimalString;
+    openingEstablished: boolean;
+    reserved: null | DecimalString;
+    unit: StockBalanceUnitDto;
+};
+
+export type ReportUnitTotal = {
+    available: string;
+    baseUnitId: string;
+    onHand: string;
+    reserved: string;
+    unit: string;
+};
+
+export type ReportingDashboard = {
+    activeCount: number;
+    basis: string;
+    initializedActiveCount: number;
+    lowStock: Array<ReportBalanceRow>;
+    lowStockCount: number;
+    recentMovements: Array<StockMovementDto>;
+    shortageCount: number;
+    shortages: Array<JobUsageDto>;
 };
 
 export type ReservationEventDto = {
@@ -1947,6 +2015,43 @@ export type ArchiveMaterialCategoryResponses = {
 };
 
 export type ArchiveMaterialCategoryResponse = ArchiveMaterialCategoryResponses[keyof ArchiveMaterialCategoryResponses];
+
+export type GetReportingDashboardData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/dashboard';
+};
+
+export type GetReportingDashboardErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetReportingDashboardError = GetReportingDashboardErrors[keyof GetReportingDashboardErrors];
+
+export type GetReportingDashboardResponses = {
+    /**
+     * OK
+     */
+    200: ReportingDashboard;
+};
+
+export type GetReportingDashboardResponse = GetReportingDashboardResponses[keyof GetReportingDashboardResponses];
 
 export type ListJobsData = {
     body?: never;
@@ -3786,6 +3891,311 @@ export type GetOperationStatusResponses = {
 };
 
 export type GetOperationStatusResponse = GetOperationStatusResponses[keyof GetOperationStatusResponses];
+
+export type ReportStockDiscrepanciesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'requestedAt';
+        direction?: 'asc' | 'desc';
+        status?: 'pending' | 'posted' | 'rejected';
+    };
+    url: '/api/v1/reports/discrepancies';
+};
+
+export type ReportStockDiscrepanciesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockDiscrepanciesError = ReportStockDiscrepanciesErrors[keyof ReportStockDiscrepanciesErrors];
+
+export type ReportStockDiscrepanciesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfAdjustmentDto;
+};
+
+export type ReportStockDiscrepanciesResponse = ReportStockDiscrepanciesResponses[keyof ReportStockDiscrepanciesResponses];
+
+export type ReportStockCountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'recordedAt';
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/reports/discrepancies/counts';
+};
+
+export type ReportStockCountsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockCountsError = ReportStockCountsErrors[keyof ReportStockCountsErrors];
+
+export type ReportStockCountsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockCountDto;
+};
+
+export type ReportStockCountsResponse = ReportStockCountsResponses[keyof ReportStockCountsResponses];
+
+export type ReportJobUsageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        pageSize?: number;
+        /**
+         * Exact job.
+         */
+        jobId?: string;
+        /**
+         * Exact material.
+         */
+        materialId?: string;
+        /**
+         * Only positive shortages on active jobs.
+         */
+        shortagesOnly?: boolean;
+    };
+    url: '/api/v1/reports/job-usage';
+};
+
+export type ReportJobUsageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportJobUsageError = ReportJobUsageErrors[keyof ReportJobUsageErrors];
+
+export type ReportJobUsageResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfJobUsageDto;
+};
+
+export type ReportJobUsageResponse = ReportJobUsageResponses[keyof ReportJobUsageResponses];
+
+export type ReportStockMovementsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive delivery reference search. Requires suppliers.read.
+         */
+        search?: string;
+        /**
+         * Orders by effective date, then recorded timestamp, posting UUID and line number.
+         */
+        sort?: 'effectiveDate';
+        /**
+         * Defaults to descending. Line order within a posting is always ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Filter by material, including archived materials.
+         */
+        materialId?: string;
+        /**
+         * Filter by supplier, including archived suppliers. Requires suppliers.read.
+         */
+        supplierId?: string;
+        /**
+         * Filter by job UUID for job-linked issues and returns. Requires jobs.read.
+         */
+        jobId?: string;
+        /**
+         * Filter by physical movement kind.
+         */
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
+        /**
+         * Inclusive lower effective-date bound.
+         */
+        from?: string;
+        /**
+         * Inclusive upper effective-date bound.
+         */
+        to?: string;
+    };
+    url: '/api/v1/reports/movements';
+};
+
+export type ReportStockMovementsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockMovementsError = ReportStockMovementsErrors[keyof ReportStockMovementsErrors];
+
+export type ReportStockMovementsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockMovementDto;
+};
+
+export type ReportStockMovementsResponse = ReportStockMovementsResponses[keyof ReportStockMovementsResponses];
+
+export type ReportStockBalancesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive material name or code search.
+         */
+        search?: string;
+        /**
+         * Defaults to name.
+         */
+        sort?: 'name' | 'code' | 'available';
+        /**
+         * Defaults to ascending, with UUID as the tie-breaker.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Filter by material category.
+         */
+        categoryId?: string;
+        /**
+         * Filter active or archived materials.
+         */
+        active?: boolean;
+        /**
+         * Filter by durable opening establishment.
+         */
+        openingStatus?: 'pending' | 'established';
+        /**
+         * Filter by low-stock status.
+         */
+        lowStock?: 'low' | 'normal' | 'unconfigured' | 'uninitialized';
+    };
+    url: '/api/v1/reports/stock-balances';
+};
+
+export type ReportStockBalancesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockBalancesError = ReportStockBalancesErrors[keyof ReportStockBalancesErrors];
+
+export type ReportStockBalancesResponses = {
+    /**
+     * OK
+     */
+    200: CurrentBalanceReport;
+};
+
+export type ReportStockBalancesResponse = ReportStockBalancesResponses[keyof ReportStockBalancesResponses];
 
 export type ListStaffRolesData = {
     body?: never;

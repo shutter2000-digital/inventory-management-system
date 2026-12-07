@@ -1,0 +1,37 @@
+using System.Data;
+using Inventory.Application.Stock;
+using Inventory.Infrastructure.Persistence;
+using Microsoft.EntityFrameworkCore;
+
+namespace Inventory.Infrastructure.Stock;
+
+internal sealed class JobUsageReportReader(InventoryDbContext db) : IJobUsageReportReader
+{
+    public async Task<StockPage<JobUsageRow>> ReadAsync(JobUsageQuery query, CancellationToken ct)
+    {
+        var rows = db.Database.SqlQuery<JobUsageRow>($"""
+            SELECT job.id AS "JobId", job.status AS "JobStatus", material.id AS "MaterialId",
+                material.code AS "MaterialCode", unit.id AS "BaseUnitId", unit.symbol AS "Unit",
+                basis.original_approved_quantity AS "OriginalApproved", basis.approved_quantity AS "CurrentApproved",
+                basis.gross_issued AS "GrossIssued", basis.gross_issued - basis.effective_net_issued AS "ReusableReturned",
+                basis.effective_net_issued AS "NetIssued", basis.outstanding_reserved AS "Reserved",
+                CASE WHEN job.status = 'active' THEN greatest(0, coalesce(basis.approved_quantity, 0)
+                    - basis.effective_net_issued - basis.outstanding_reserved) ELSE 0 END AS "Shortage"
+            FROM ims.jobs job
+            CROSS JOIN LATERAL ims.job_material_commitments(job.id, job.original_approved_revision,
+                job.current_approved_revision) basis
+            JOIN ims.materials material ON material.id = basis.material_id
+            JOIN ims.units_of_measure unit ON unit.id = basis.base_unit_id
+            WHERE job.current_approved_revision IS NOT NULL
+            """);
+        if (query.JobId is Guid job) rows = rows.Where(row => row.JobId == job);
+        if (query.MaterialId is Guid material) rows = rows.Where(row => row.MaterialId == material);
+        if (query.ShortagesOnly) rows = rows.Where(row => row.Shortage > 0m);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var count = await rows.CountAsync(ct);
+        var page = await rows.OrderBy(row => row.JobId).ThenBy(row => row.MaterialId)
+            .Skip(query.Offset).Take(query.Limit).ToArrayAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new(page, count);
+    }
+}

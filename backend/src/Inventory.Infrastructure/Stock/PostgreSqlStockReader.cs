@@ -17,6 +17,32 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
 
     public async Task<StockPage<StockBalanceView>> BalancesAsync(StockBalanceQuery query, CancellationToken ct)
     {
+        var page = await PageAsync(OrderBalances(FilterBalances(query), query), query.Offset, query.Limit, ct);
+        return ProjectBalances(page.Items, page.TotalCount, clock.GetUtcNow());
+    }
+
+    public async Task<CurrentStockReport> ReportBalancesAsync(StockBalanceQuery query, CancellationToken ct)
+    {
+        var rows = FilterBalances(query);
+        await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
+        var asOf = clock.GetUtcNow();
+        var count = await rows.CountAsync(ct);
+        var page = await OrderBalances(rows, query).Skip(query.Offset).Take(query.Limit).ToArrayAsync(ct);
+        var totals = await rows.Where(row => row.Established)
+            .GroupBy(row => new { row.BaseUnitId, row.Unit })
+            .Select(group => new
+            {
+                group.Key.BaseUnitId, group.Key.Unit,
+                OnHand = group.Sum(row => row.OnHand), Reserved = group.Sum(row => row.Reserved)
+            })
+            .OrderBy(total => total.BaseUnitId).ToArrayAsync(ct);
+        await transaction.CommitAsync(ct);
+        return new CurrentStockReport(ProjectBalances(page, count, asOf),
+            totals.Select(total => new StockUnitTotal(total.BaseUnitId, total.Unit, total.OnHand, total.Reserved)).ToArray(), asOf);
+    }
+
+    private IQueryable<BalanceRow> FilterBalances(StockBalanceQuery query)
+    {
         var rows = BalanceRows;
         if (query.CategoryId is Guid category) rows = rows.Where(row => row.CategoryId == category);
         if (query.Active is bool active) rows = rows.Where(row => row.Active == active);
@@ -27,7 +53,7 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             rows = rows.Where(row => EF.Functions.ILike(row.Code, pattern, "\\") ||
                 EF.Functions.ILike(row.Name, pattern, "\\"));
         }
-        rows = query.LowStock switch
+        return query.LowStock switch
         {
             LowStockStatus.Uninitialized => rows.Where(row => !row.Established),
             LowStockStatus.Unconfigured => rows.Where(row => row.Established && row.Threshold == null),
@@ -38,6 +64,10 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             _ => rows
         };
 
+    }
+
+    private static IOrderedQueryable<BalanceRow> OrderBalances(IQueryable<BalanceRow> rows, StockBalanceQuery query)
+    {
         var sort = query.Sort switch
         {
             "available" => query.Descending ? rows.OrderByDescending(row => row.OnHand - row.Reserved)
@@ -47,10 +77,11 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
                 : rows.OrderBy(row => EF.Functions.Collate(row.Name, "C"))
         };
 
-        var page = await PageAsync(sort.ThenBy(row => row.MaterialId), query.Offset, query.Limit, ct);
-        var asOf = clock.GetUtcNow();
-        return new StockPage<StockBalanceView>(page.Items.Select(row => BalanceView(row, asOf)).ToArray(), page.TotalCount);
+        return sort.ThenBy(row => row.MaterialId);
     }
+
+    private static StockPage<StockBalanceView> ProjectBalances(IReadOnlyList<BalanceRow> rows, int count, DateTimeOffset asOf) =>
+        new(rows.Select(row => BalanceView(row, asOf)).ToArray(), count);
 
     public async Task<StockBalanceView?> BalanceAsync(Guid materialId, CancellationToken ct)
     {
@@ -172,6 +203,7 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             Name = material.Name,
             CategoryId = category.Id,
             CategoryName = category.Name,
+            BaseUnitId = unit.Id,
             Unit = unit.Symbol,
             Precision = material.AllowedDecimalPlaces,
             Active = material.IsActive,
@@ -185,7 +217,8 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
 
     private static StockBalanceView BalanceView(BalanceRow row, DateTimeOffset asOf) =>
         new(
-            new StockBalanceLabels(row.MaterialId, row.Code, row.Name, row.CategoryName, row.Unit, row.Precision, row.Active, row.Threshold),
+            new StockBalanceLabels(row.MaterialId, row.Code, row.Name, row.CategoryName, row.Unit, row.Precision, row.Active, row.Threshold,
+                row.BaseUnitId),
             new StockState(row.OnHand, row.Reserved, row.PhysicalVersion, row.Version, row.Established), asOf);
 
     public async Task<IReadOnlyDictionary<Guid, OriginalIssueView>> OriginalIssuesAsync(Guid[] ids, bool jobScope, CancellationToken ct) =>
@@ -353,6 +386,7 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
         public required string CodeKey { get; init; }
         public required string Name { get; init; }
         public Guid CategoryId { get; init; }
+        public Guid BaseUnitId { get; init; }
         public required string CategoryName { get; init; }
         public required string Unit { get; init; }
         public short Precision { get; init; }

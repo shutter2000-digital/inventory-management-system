@@ -143,16 +143,16 @@ internal static class StockOpenApi
         ]
     };
 
-    private static OpenApiSchema Uuid() => new() { Type = JsonSchemaType.String, Format = "uuid" };
+    internal static OpenApiSchema Uuid() => new() { Type = JsonSchemaType.String, Format = "uuid" };
     private static OpenApiSchema Date() => new() { Type = JsonSchemaType.String, Format = "date" };
 
-    private static OpenApiSchema BoundedInteger(int fallback, int maximum) => new()
+    internal static OpenApiSchema BoundedInteger(int fallback, int maximum) => new()
     {
         Type = JsonSchemaType.Integer, Default = JsonValue.Create(fallback), Minimum = "1",
         Maximum = maximum.ToString(CultureInfo.InvariantCulture)
     };
 
-    private static void AddQuery(OpenApiOperation operation, string name, OpenApiSchema schema, string description, bool required = false)
+    internal static void AddQuery(OpenApiOperation operation, string name, OpenApiSchema schema, string description, bool required = false)
     {
         operation.Parameters ??= [];
         operation.Parameters.Add(new OpenApiParameter
