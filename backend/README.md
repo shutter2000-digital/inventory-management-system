@@ -272,7 +272,9 @@ Controlled waste and write-off remain in the Q-06 and IMS-028 scope.
 
 ### Job readiness and normal closure (IMS-023)
 
-`GetJobReadiness` reads approved and original quantities, issues, returns, remaining commitments and closure evidence under one database snapshot. `CompleteJob` records authenticated handover and material reconciliation. `CancelJob` supports Draft or Active jobs with all issued material reconciled. Pass the reviewed job version, approved revision where applicable, and readiness token. Both actions commit the immutable decision, release events, stock projection, audit and receipt together. [Closure ADR](../docs/adr/024-job-readiness-and-normal-closure.md)
+`GetJobReadiness` reads approved and original quantities, issues, returns, remaining commitments and closure evidence under one database snapshot. `CompleteJob` records authenticated handover and material reconciliation. `CancelJob` supports Draft or Active jobs with all issued material reconciled. Pass the reviewed job version, approved revision where applicable, and readiness token. Both actions commit the immutable decision, any reservation release, audit and receipt together. A return that changes the reviewed net issued quantity requires a new readiness review before cancellation. [Closure ADR](../docs/adr/024-job-readiness-and-normal-closure.md)
+
+The PostgreSQL tests cover rollback during completion and cancellation, retrying after rollback with the original operation key, and both lock orderings when a final reusable return races with cancellation.
 
 ```sh
 dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~JobClosure|FullyQualifiedName~JobReservation|FullyQualifiedName~JobActivation|FullyQualifiedName~StockIssue|FullyQualifiedName~StockReturn|FullyQualifiedName~PostgreSqlMigrationTests'

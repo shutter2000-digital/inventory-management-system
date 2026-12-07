@@ -9,6 +9,7 @@ using static Inventory.IntegrationTests.JobClosureTestSupport;
 using static Inventory.IntegrationTests.JobDraftTestSupport;
 using static Inventory.IntegrationTests.JobReservationTestSupport;
 using static Inventory.IntegrationTests.OpeningTestSupport;
+using static Inventory.IntegrationTests.StockIssueTests;
 using static Inventory.IntegrationTests.StockReceiptTestSupport;
 using static Inventory.IntegrationTests.StockReturnTestSupport;
 
@@ -66,6 +67,62 @@ public sealed class JobClosurePersistenceTests(AuthenticationDatabaseFixture dat
         var committed = await CloseOkAsync(manager, job, "cancel", body, key);
         Assert.Single(committed.GetProperty("releasedReservations").EnumerateArray());
         await AssertReconciledAsync(database, item.Material, 10m, 0m, 1, 4);
+    }
+
+    [Theory]
+    [InlineData("control.operation_receipts", "action <> 'CompleteJob' OR committed_at IS NOT NULL")]
+    [InlineData("ims.job_closures", "outcome <> 'completed'")]
+    [InlineData("ims.jobs", "status <> 'completed'")]
+    [InlineData("control.audit_events", "action <> 'CompleteJob'")]
+    [InlineData("control.operation_receipts", "action <> 'CompleteJob' OR committed_at IS NULL")]
+    public async Task CompletionRollsBackEveryPersistenceStageAndCanRetryTheSameKey(string table, string condition)
+    {
+        await using var host = database.CreateHost();
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var item = await EstablishWithReceiptAsync(manager, approver, 2, "0.00");
+        var (job, requirement) = await ActivateWithoutAllocationsAsync(manager, item, "6.00");
+        await PostResultAsync(manager, Delivery(item, "10.00"));
+        var reservation = ReservationId(await ReserveOkAsync(manager, job,
+            new ReserveBody("1", "2", [new ReserveLine(requirement, item.Material, "6.00")])));
+        await PostIssueOkAsync(manager, new IssueBody(
+            [ReservedLine(job, requirement, item.Material, "6.00", new IssueAlloc(reservation, "6.00", "0"))]));
+        var before = await ReadinessAsync(manager, job);
+        Assert.True(before.GetProperty("canComplete").GetBoolean());
+        var body = CompleteFrom(before) with { ExternalHandoverReference = "SYNTHETIC-HANDOVER" };
+        var originalEvents = (await ReadEventsAsync(manager, job, reservation)).GetRawText();
+        var key = Guid.NewGuid();
+
+        await database.ExecuteAsMigratorAsync($"ALTER TABLE {table} ADD CONSTRAINT inject_closure_failure CHECK ({condition}) NOT VALID");
+        try
+        {
+            using var response = await CloseAsync(manager, job, "complete", body, key);
+            await AssertProblemAsync(response, HttpStatusCode.InternalServerError, "server.unexpected");
+            await AssertNoReceiptAsync(database, key);
+            var state = await ReadinessAsync(manager, job);
+            Assert.Equal("active", state.GetProperty("status").GetString());
+            Assert.Equal(before.GetProperty("jobVersion").GetString(), state.GetProperty("jobVersion").GetString());
+            Assert.Equal(body.ReviewToken, state.GetProperty("reviewToken").GetString());
+            Assert.Equal(0L, await database.ReadScalarAsMigratorAsync<long>(
+                "SELECT count(*) FROM ims.job_closures WHERE job_id = $1", job));
+            Assert.Equal(0L, await database.ReadScalarAsMigratorAsync<long>(
+                "SELECT count(*) FROM control.audit_events WHERE action = 'CompleteJob' AND target_id = $1::text", job));
+            Assert.Equal(originalEvents, (await ReadEventsAsync(manager, job, reservation)).GetRawText());
+            await AssertReconciledAsync(database, item.Material, 4m, 0m, 2, 4);
+        }
+        finally
+        {
+            await database.ExecuteAsMigratorAsync($"ALTER TABLE {table} DROP CONSTRAINT inject_closure_failure");
+        }
+
+        var committed = await CloseOkAsync(manager, job, "complete", body, key);
+        var evidence = committed.GetProperty("closure");
+        Assert.Equal("completed", evidence.GetProperty("status").GetString());
+        Assert.Equal(body.ExternalHandoverReference,
+            evidence.GetProperty("confirmation").GetProperty("externalHandoverReference").GetString());
+        Assert.Empty(committed.GetProperty("releasedReservations").EnumerateArray());
+        Assert.Equal(originalEvents, (await ReadEventsAsync(manager, job, reservation)).GetRawText());
+        await AssertReconciledAsync(database, item.Material, 4m, 0m, 2, 4);
     }
 
     [Theory]

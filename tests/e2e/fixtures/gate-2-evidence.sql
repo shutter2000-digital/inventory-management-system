@@ -189,9 +189,10 @@ return_expectations(scenario, stage, source_stage, source_line, capacity) AS (VA
     ('pieces', 5, 4, 1, 2), ('recovery', 3, 2, 1, 1), ('recovery', 4, 2, 1, 0), ('stale', 4, 3, 1, 0)
 ),
 returns AS (
+    -- A disposition line number starts at one for each operation.
     SELECT d.*, p.stage, original.stage AS source_stage, original.line_no AS source_line,
         -d.issued_delta - sum(d.quantity_delta) OVER (
-            PARTITION BY d.issue_movement_id ORDER BY d.event_no ROWS UNBOUNDED PRECEDING) AS capacity
+            PARTITION BY d.issue_movement_id ORDER BY p.stage, d.event_no ROWS UNBOUNDED PRECEDING) AS capacity
     FROM dispositions d
     JOIN checkpoints p USING (scenario, operation_receipt_id)
     JOIN issues original ON original.id = d.issue_movement_id
