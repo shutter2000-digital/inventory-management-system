@@ -127,6 +127,11 @@ export const routes: RouteObject[] = [
                 { path: ":batchId/edit", handle: "Edit opening draft", lazy: openingEditor },
               ] },
             ] },
+            { path: "admin/users", element: <PermissionRoute requirement={userAccess.read} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/users/users-page")).UsersPage }) },
+              { path: ":id", handle: "Account details",
+                lazy: async () => ({ Component: (await import("@/features/users/user-detail")).UserDetailPage }) },
+            ] },
             ...(import.meta.env.DEV ? [
               { path: "system-status", lazy: async () => ({ Component: (await import("./system-status-page")).SystemStatusPage }) },
               { path: "design-system", lazy: async () => ({ Component: (await import("./design-system-page")).DesignSystemPage }) },

@@ -144,6 +144,19 @@ Staff screens use material codes, job card references, recorded units and the na
 
 IMS-026 follows with integrated Gate 2 verification. Q-03 role projections, Q-06/IMS-028/030 waste, write-off and exception policy, and Q-09c printable output priorities remain under review. [Company decisions](../docs/requirements/company-validation.md)
 
+## User administration (IMS-033, read-only slice)
+
+The screens use only the IMS-032 read endpoints: `ListStaffAccounts`, `GetStaffAccount` and `ListStaffRoles`. [Account read API](../backend/README.md#read-staff-administration-metadata-ims-032-first-slice)
+
+| Route under `/app/admin/users` | Workflow | Required access |
+| --- | --- | --- |
+| `/` | Search by username or display name, filter active or inactive accounts, sort by username or display name, and page through results. The Roles tab (`?view=roles`) lists each role bundle and its permissions. | `users.read` |
+| `/:id` | Read one account’s status, roles, pending password change and timestamps. The signed-in administrator’s own account is labelled. | `users.read` |
+
+Responses are parsed with the generated schemas, so fields outside the reviewed account projection never reach the query cache. Account queries use the protected, identity-scoped cache and clear on sign-out, revocation or account switching. A `users.roles.assign`-only account can call the role catalogue but cannot open these pages, because the account list requires `users.read`.
+
+The page offers no account changes. Account creation, role assignment and removal, activation and deactivation, password reset initiation and recovery completion, reason capture and stale-version handling wait for the remaining IMS-032 endpoints and their contracts. Do not add these controls before reviewed endpoints, optimistic versions, operation receipts and the recovery and business-role grant decisions exist.
+
 ## Verification
 
 ```sh
