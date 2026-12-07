@@ -87,7 +87,8 @@ public partial class ControlledStockDispositions
         BEGIN
             SELECT * INTO request FROM ims.post_issue_waste_requests WHERE id = NEW.waste_request_id;
             IF NOT FOUND THEN
-                RAISE EXCEPTION 'Post-issue waste requires a bound request' USING ERRCODE = '23514';
+                RAISE EXCEPTION 'Post-issue waste requires a bound request'
+                    USING ERRCODE = '23514', CONSTRAINT = 'post_issue_waste_claim';
             END IF;
 
             -- Share the job-then-position gates with returns, approval, and ordinary closure.
