@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import type { AllocationPlanDto, JobDetailDto, MaterialDto } from "../../../frontend/src/lib/api/generated/types.gen";
 import {
-  zGetJobReadinessResponse, zGetJobReservationsResponse, zGetStockBalanceResponse, zPreviewJobAllocationPlanResponse,
+  zGetJobReadinessResponse, zGetJobReservationsResponse, zGetJobResponse, zGetStockBalanceResponse, zPreviewJobAllocationPlanResponse,
 } from "../../../frontend/src/lib/api/generated/zod.gen";
 
 const jobs = "/api/v1/jobs";
@@ -24,12 +24,16 @@ export async function switchUser(page: Page, user: string) {
   await signIn(page, user);
 }
 
-export async function write<T>(page: Page, path: string, data: object, status: 200 | 201 = 201) {
+export async function postCommand(page: Page, path: string, data: object, key: string = randomUUID()) {
   const csrf = await page.request.get("/api/v1/auth/csrf");
   expect(csrf.status()).toBe(200);
-  const response = await page.request.post(path, { data, headers: {
-    "X-CSRF-Token": (await csrf.json()).requestToken, "Idempotency-Key": randomUUID(),
+  return page.request.post(path, { data, headers: {
+    "X-CSRF-Token": (await csrf.json()).requestToken, "Idempotency-Key": key,
   } });
+}
+
+export async function write<T>(page: Page, path: string, data: object, status: 200 | 201 = 201) {
+  const response = await postCommand(page, path, data);
   expect(response.status(), path).toBe(status);
   return await response.json() as T;
 }
@@ -49,6 +53,37 @@ export async function expectStock(page: Page, item: MaterialDto, onHand: string,
   const value = zGetStockBalanceResponse.parse(await read(page, "/api/v1/stock/balances/" + item.id));
   expect(value).toMatchObject({ onHand, reserved, available });
   return value;
+}
+
+export async function pickMaterial(page: Page, label: string, material: MaterialDto) {
+  await page.getByRole("button", { name: label, exact: true }).click();
+  const picker = page.getByRole("dialog", { name: "Choose " + label.toLowerCase() });
+  await picker.getByRole("searchbox", { name: "Search materials" }).fill(material.code);
+  await picker.getByRole("button", { name: new RegExp(material.code) }).click();
+}
+
+export async function draft(page: Page, reference: string, title: string, lines: { material: MaterialDto; quantity: string }[] = []) {
+  await page.goto("/app/jobs");
+  await page.getByRole("link", { name: "New job draft" }).click();
+  await page.getByLabel("Job reference").fill(reference);
+  await page.getByLabel("Job title").fill(title);
+  for (const [index, line] of lines.entries()) {
+    await page.getByRole("button", { name: "Add material" }).click();
+    await pickMaterial(page, "Material " + (index + 1), line.material);
+    await page.getByLabel(/Required quantity/).nth(index).fill(line.quantity);
+  }
+  return async () => {
+    await page.getByRole("button", { name: "Save draft" }).click();
+    await expect(page).toHaveURL(/\/app\/jobs\/[a-f0-9-]{36}$/);
+    await expect(page.getByRole("heading", { name: title, exact: true })).toBeFocused();
+    return zGetJobResponse.parse(await read(page, new URL(page.url()).pathname.replace("/app", "/api/v1")));
+  };
+}
+
+export async function openActivation(page: Page, id: string, reason: string) {
+  await page.goto("/app/jobs/" + id);
+  await page.getByRole("link", { name: "Preview allocation" }).click();
+  await page.getByLabel("Activation reason").fill(reason);
 }
 
 export async function materialSet(page: Page, reference: string, names: { name: string; quantity?: string; precision: 0 | 2 | 3 }[]) {

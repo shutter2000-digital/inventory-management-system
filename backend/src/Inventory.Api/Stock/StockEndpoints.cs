@@ -16,6 +16,7 @@ internal static class StockEndpoints
     internal static void MapStock(this RouteGroupBuilder api)
     {
         var stock = api.MapGroup("/stock").WithTags("Stock");
+        stock.MapStockReconciliation();
         stock.MapPost("/receipts", PostReceiptAsync).WithName(ReceiptCommands.Post)
             .RequirePermissions(PermissionKeys.StockReceiptPost, PermissionKeys.StockBalanceRead,
                 PermissionKeys.MaterialsRead, PermissionKeys.StockMovementsRead)

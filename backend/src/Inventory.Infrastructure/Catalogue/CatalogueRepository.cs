@@ -5,6 +5,7 @@ using Inventory.Application.Catalogue;
 using Inventory.Domain.Catalogue;
 using Inventory.Domain.Jobs;
 using Inventory.Domain.Opening;
+using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Persistence;
 using Inventory.Infrastructure.Stock;
 using Microsoft.EntityFrameworkCore;
@@ -212,11 +213,15 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
          where line.MaterialId == id && (batch.Status == OpeningStatus.Draft || batch.Status == OpeningStatus.Pending)
          select line.Id).AnyAsync(ct);
 
+    public Task<bool> HasPendingAdjustmentAsync(Guid id, CancellationToken ct) =>
+        (from request in db.AdjustmentRequests
+         join count in db.StockCounts on request.CountId equals count.Id
+         where count.MaterialId == id && request.Status == AdjustmentRequest.Pending
+         select request.Id).AnyAsync(ct);
+
     public Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct) =>
         db.Database.SqlQueryRaw<bool>("""
-            SELECT (to_regclass('ims.stock_counts') IS NOT NULL
-                OR to_regclass('ims.adjustment_requests') IS NOT NULL
-                OR to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
+            SELECT (to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
             """).SingleAsync(ct);
 
     private sealed class MaterialRow

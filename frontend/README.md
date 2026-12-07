@@ -86,6 +86,8 @@ Opening forms select active materials awaiting opening and use their base units 
 
 Stock and opening writes share the same session-bound operation store as the catalogue. The operation ID, actor ID and action persist as a tab reminder scoped to the original actor across account switches. The exact payload stays in memory for the current authenticated scope. For an uncertain outcome, check status and use the original key and payload if an identical retry is available. A 404 stays unresolved. A successful status check supplies authorized references to current records. The original committed snapshot comes from the original response or its authorized replay. Company validation of supplier-less evidence and restricted availability remains under IMS-001. [Operation recovery](../docs/architecture/api-design.md#41-idempotency-contract) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
 
+Movement history recognizes the signed `adjustment` kind from IMS-027. The generated client and schemas expose the count and adjustment operations for the IMS-031 UI. [Count and adjustment API](../docs/architecture/api-design.md#8-counts-adjustment-and-correction-uc-05-uc-13)
+
 ### IMS-018 verification handoff
 
 Use the disposable same-origin stack and synthetic role fixture in the browser verification guide. Run `pnpm --dir tests/e2e test:auth-ui` for the existing staff and catalogue suite and the opening-to-receipt scenarios. Review the desktop, tablet and mobile evidence under `tests/e2e/test-results/ims-017-visual/` or the CI artifact with the same name. [Browser setup](../.github/workflows/README.md)
@@ -118,7 +120,7 @@ Check operation status when a response is uncertain. A 404 keeps the result unre
 
 ### Job and fulfillment verification
 
-Use the normal disposable Compose stack for `pnpm --dir tests/e2e test:auth-ui`. The job and fulfillment specs retain desktop, tablet and mobile evidence in the `ims-024-visual-review` and `ims-025-visual-review` CI artifacts. [Browser setup](../.github/workflows/README.md) · [IMS-025 verification](../docs/testing/ims-025.md)
+Use the normal disposable Compose stack for `pnpm --dir tests/e2e test:auth-ui`. The job and fulfillment evidence spans desktop, tablet and mobile views in the `ims-024-visual-review`, `ims-025-visual-review` and `ims-026-visual-review` CI artifacts. IMS-026 independently reconciles the tagged staff transactions in PostgreSQL. [Browser setup](../.github/workflows/README.md) · [IMS-025 verification](../docs/testing/ims-025.md) · [Gate 2 verification](../docs/testing/gate-2.md)
 
 ## Issue, return and closure workflows
 
