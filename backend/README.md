@@ -287,3 +287,5 @@ dotnet test backend/tests/Inventory.IntegrationTests --no-build
 ```
 
 Integration tests use ASP.NET Core's in-process host and Testcontainers. Check that Docker is running in Linux container mode if PostgreSQL tests fail to initialize. For a local readiness failure, check the Compose health status, database name, port, runtime password and migration command outcome. See the [infrastructure guide](../infra/README.md) for changes to an existing local volume.
+
+The same-origin CI suite reconciles tagged job fulfillment and operation evidence in a read-only PostgreSQL transaction before the disposable UI database is removed. It complements the backend concurrency, rollback and migration suites. [Gate 2 verification](../docs/testing/gate-2.md)

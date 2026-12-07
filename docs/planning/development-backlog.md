@@ -251,6 +251,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: WF-01–03/06/09; AT-01–04/07.
 - Acceptance. Exercise receipt → signed-off activation with full and partial availability → phased issues → return and supported waste → handover/cancellation. Reconcile ledger, amounts, BOM provenance and projection. Verify rollback, wrong-role, concurrent reservations/issues and decimal materials. Record actual results and unresolved mandatory write-off/waste or role paths.
+- Engineering evidence. The supported routine scenarios reconcile in the staff UI and the PostgreSQL ledger, including the original receipt, reserve, issue and return sequence. WF-03 and AT-04 remain blocked by Q-06 and IMS-028. IMS-027 can proceed with the accepted IMS-014 and IMS-015 dependencies and supplies the count and adjustment design for IMS-028. [Gate 2 evidence](../testing/gate-2.md)
 
 **IMS-027 — Counts and independent adjustments**
 

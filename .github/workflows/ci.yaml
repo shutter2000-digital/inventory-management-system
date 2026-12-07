@@ -167,12 +167,33 @@ jobs:
             api dotnet Inventory.Api.dll --bootstrap-admin
           ims_compose exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui < tests/e2e/fixtures/staff-roles.sql
           IMS_E2E_GATE1_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
-          mkdir -p "$RUNNER_TEMP/ims-gate-1"
+          IMS_E2E_GATE2_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
+          gate2="$RUNNER_TEMP/ims-gate-2"
+          mkdir -p "$RUNNER_TEMP/ims-gate-1" "$gate2"
+          browser_status=0
           PLAYWRIGHT_JUNIT_OUTPUT_FILE="$RUNNER_TEMP/ims-gate-1/browser-ui.xml" IMS_E2E_GATE1_TAG="$IMS_E2E_GATE1_TAG" \
+            IMS_E2E_GATE2_TAG="$IMS_E2E_GATE2_TAG" IMS_E2E_GATE2_EVIDENCE_DIR="$gate2" \
           IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
-            pnpm --dir tests/e2e test:auth-ui --reporter=list,junit
+            pnpm --dir tests/e2e test:auth-ui --reporter=list,junit || browser_status=$?
+          if [ -f "$RUNNER_TEMP/ims-gate-1/browser-ui.xml" ]; then
+            cp "$RUNNER_TEMP/ims-gate-1/browser-ui.xml" "$gate2/"
+          fi
+          if [ "$browser_status" -ne 0 ]; then
+            exit "$browser_status"
+          fi
           ims_compose exec -T postgres psql -X -U ims_admin -d ims_e2e_ui -v gate1_tag="$IMS_E2E_GATE1_TAG" \
             < tests/e2e/fixtures/gate-1-evidence.sql | tee "$RUNNER_TEMP/ims-gate-1/postgresql.txt"
+          if ! ims_compose exec -T postgres psql -qXAt -U ims_admin -d ims_e2e_ui \
+            -v gate2_tag="$IMS_E2E_GATE2_TAG" \
+            -v rejected_issue_key="$(jq -er .rejected "$gate2/mixed-issue-keys.json")" \
+            -v rejected_return_key="$(jq -er .rejected "$gate2/return-keys.json")" \
+            -v rejected_closure_key="$(jq -er .rejected "$gate2/closure-keys.json")" \
+            -v replayed_return_key="$(jq -er .replayed "$gate2/return-keys.json")" \
+            < tests/e2e/fixtures/gate-2-evidence.sql > "$gate2/postgresql.json"; then
+            if [ -s "$gate2/postgresql.json" ]; then jq '.failures' "$gate2/postgresql.json"; fi
+            exit 1
+          fi
+          jq -c '{scope,status,runTag,migrations,checkCounts}' "$gate2/postgresql.json"
       - name: Retain Gate 1 evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -225,6 +246,22 @@ jobs:
         with:
           name: ims-025-visual-review
           path: tests/e2e/test-results/ims-025-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Retain IMS-026 supported workflow evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-026-supported-workflow-evidence
+          path: ${{ runner.temp }}/ims-gate-2/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload IMS-026 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-026-visual-review
+          path: tests/e2e/test-results/ims-026-visual/
           if-no-files-found: ignore
           retention-days: 14
       - name: Remove disposable services

@@ -118,7 +118,7 @@ Check operation status when a response is uncertain. A 404 keeps the result unre
 
 ### Job and fulfillment verification
 
-Use the normal disposable Compose stack for `pnpm --dir tests/e2e test:auth-ui`. The job and fulfillment specs retain desktop, tablet and mobile evidence in the `ims-024-visual-review` and `ims-025-visual-review` CI artifacts. [Browser setup](../.github/workflows/README.md) · [IMS-025 verification](../docs/testing/ims-025.md)
+Use the normal disposable Compose stack for `pnpm --dir tests/e2e test:auth-ui`. The job and fulfillment evidence spans desktop, tablet and mobile views in the `ims-024-visual-review`, `ims-025-visual-review` and `ims-026-visual-review` CI artifacts. IMS-026 independently reconciles the tagged staff transactions in PostgreSQL. [Browser setup](../.github/workflows/README.md) · [IMS-025 verification](../docs/testing/ims-025.md) · [Gate 2 verification](../docs/testing/gate-2.md)
 
 ## Issue, return and closure workflows
 

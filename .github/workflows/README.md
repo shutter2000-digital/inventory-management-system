@@ -10,6 +10,8 @@ The job spec exercises draft editing, activation, later reservation, release, at
 
 The fulfillment spec exercises mixed-mode issue, reusable return, closure, competing reviews and recovery. The guarded UI database fixture grants synthetic stock-only posting authority to test non-job sources without job visibility. CI uploads `ims-025-visual-review`. Run `pnpm --dir tests/e2e test:auth-ui issue-return-closure.spec.ts` for a focused run.
 
+IMS-026 extends that suite with the tagged two-decimal and verified-zero piece journeys. The read-only Gate 2 query runs in the UI database before teardown. The `ims-026-supported-workflow-evidence` artifact includes its JSON, browser results and the tested synthetic operation keys. The `ims-026-visual-review` artifact includes the additional staff views and recovery. These checks cover the supported workflow. Full gate acceptance also requires the outstanding waste and company decisions. [Gate 2 runbook and traceability](../../docs/testing/gate-2.md)
+
 ## Reproduce browser checks locally
 
 ```sh
@@ -23,5 +25,13 @@ The smoke command can start its own loopback API and Vite. Set `IMS_E2E_BASE_URL
 
 - Run `pnpm --dir tests/e2e test:auth-contract` against the first stack.
 - For the UI suite, set the fresh disposable database name to `ims_e2e_ui` and bootstrap again. Pipe `tests/e2e/fixtures/staff-roles.sql` into `docker compose … exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui` using that same disposable Compose project. Run `pnpm --dir tests/e2e test:auth-ui`.
+
+For the tagged SQL walkthroughs, define the browser runbook helper with the existing disposable project name and synthetic Compose environment file. Run both queries before stopping the stack. [Gate 2 commands](../../docs/testing/gate-2.md#reproduce-and-retain-evidence)
+
+```sh
+ims_compose() {
+  docker compose --project-name "$IMS_E2E_PROJECT" --env-file "$IMS_E2E_ENV_FILE" -f infra/compose.yaml --profile app "$@"
+}
+```
 
 Open the `ims-010-visual`, `ims-013-visual` and `ims-017-visual` folders under `tests/e2e/test-results/` after the UI suite. Inspect desktop, tablet and mobile layouts, including the inventory line editor at 200% text size and keyboard focus on record pickers. Remove the disposable services and their volumes through the same Compose project. [CI provisioning and cleanup commands](ci.yaml)

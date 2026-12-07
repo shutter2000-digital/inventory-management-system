@@ -6,19 +6,13 @@ import type { MaterialDto } from "../../frontend/src/lib/api/generated/types.gen
 import {
   zGetJobResponse, zListJobReservationEventsResponse, zPostStockIssueResponse,
 } from "../../frontend/src/lib/api/generated/zod.gen";
-import { activateFixture, expectStock, materialSet, read, readiness, reservations, signIn, switchUser, write } from "./fixtures/job-stock-workflows";
+import {
+  activateFixture, draft, expectStock, materialSet, openActivation, pickMaterial, read, readiness, reservations, signIn, switchUser, write,
+} from "./fixtures/job-stock-workflows";
 
 const jobs = "/api/v1/jobs";
 const tag = () => randomBytes(3).toString("hex").toUpperCase();
 const jobPage = (id: string) => "/app/jobs/" + id;
-
-
-async function pickMaterial(page: Page, label: string, material: MaterialDto) {
-  await page.getByRole("button", { name: label, exact: true }).click();
-  const picker = page.getByRole("dialog", { name: "Choose " + label.toLowerCase() });
-  await picker.getByRole("searchbox", { name: "Search materials" }).fill(material.code);
-  await picker.getByRole("button", { name: new RegExp(material.code) }).click();
-}
 
 async function capture(page: Page, name: string, width: number, height: number, fullPage = true) {
   await page.setViewportSize({ width, height });
@@ -32,30 +26,6 @@ async function capture(page: Page, name: string, width: number, height: number, 
   const folder = join(test.info().config.rootDir, "test-results", "ims-024-visual");
   await mkdir(folder, { recursive: true });
   await page.screenshot({ path: join(folder, name + ".png"), fullPage, animations: "disabled" });
-}
-
-async function draft(page: Page, reference: string, title: string, lines: { material: MaterialDto; quantity: string }[] = []) {
-  await page.goto("/app/jobs");
-  await page.getByRole("link", { name: "New job draft" }).click();
-  await page.getByLabel("Job reference").fill(reference);
-  await page.getByLabel("Job title").fill(title);
-  for (const [index, line] of lines.entries()) {
-    await page.getByRole("button", { name: "Add material" }).click();
-    await pickMaterial(page, "Material " + (index + 1), line.material);
-    await page.getByLabel(/Required quantity/).nth(index).fill(line.quantity);
-  }
-  return async () => {
-    await page.getByRole("button", { name: "Save draft" }).click();
-    await expect(page).toHaveURL(/\/app\/jobs\/[a-f0-9-]{36}$/);
-    await expect(page.getByRole("heading", { name: title, exact: true })).toBeFocused();
-    return zGetJobResponse.parse(await read(page, new URL(page.url()).pathname.replace("/app", "/api/v1")));
-  };
-}
-
-async function openActivation(page: Page, id: string, reason: string) {
-  await page.goto(jobPage(id));
-  await page.getByRole("link", { name: "Preview allocation" }).click();
-  await page.getByLabel("Activation reason").fill(reason);
 }
 
 const activationTable = (page: Page) => page.getByRole("table", { name: "Allocation by material" });
