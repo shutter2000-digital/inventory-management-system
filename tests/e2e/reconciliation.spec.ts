@@ -48,6 +48,15 @@ async function expectAdjustmentMovement(page: Page, postingId: string | null, am
   expect(canonical(posting.movements[0].quantityDelta)).toBe(amount);
 }
 
+async function expectDialogFits(page: Page) {
+  const dialog = page.getByRole("alertdialog");
+  await expect.poll(() => dialog.evaluate((box) => box.scrollWidth <= box.clientWidth && box.clientHeight <= window.innerHeight)).toBe(true);
+}
+
+function maximumLengthEvidence(prefix: string) {
+  return (prefix + "\n" + "evidence".repeat(125)).slice(0, 1000);
+}
+
 async function capture(page: Page, name: string, width: number, height: number) {
   await page.setViewportSize({ width, height });
   await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
@@ -71,14 +80,14 @@ function afterPost(page: Page, path: string) {
   return page.waitForResponse((response) => new URL(response.url()).pathname === path && response.request().method() === "POST");
 }
 
-async function record(page: Page, item: MaterialDto, quantity: string, visual = false) {
+async function record(page: Page, item: MaterialDto, quantity: string, options: { visual?: boolean; notes?: string } = {}) {
   await page.goto(countsScreen);
   await page.getByRole("link", { name: "New count" }).click();
   await pickMaterial(page, "Material", item);
   await page.getByRole("button", { name: "Begin physical count" }).click();
   await page.getByRole("textbox", { name: "Counted stock" }).fill(quantity);
-  await page.getByRole("textbox", { name: "Observation notes" }).fill("Verified synthetic physical stock.");
-  if (visual) await capture(page, "01-count-observation", 1280, 900);
+  await page.getByRole("textbox", { name: "Observation notes" }).fill(options.notes ?? "Verified synthetic physical stock.");
+  if (options.visual) await capture(page, "01-count-observation", 1280, 900);
   await page.getByRole("button", { name: "Review count", exact: true }).click();
   const reply = afterPost(page, counts);
   await page.getByRole("alertdialog").getByRole("button", { name: "Record count", exact: true }).click();
@@ -91,10 +100,11 @@ async function record(page: Page, item: MaterialDto, quantity: string, visual = 
   return count;
 }
 
-async function request(page: Page) {
+async function request(page: Page, reason = "Synthetic discrepancy reviewed against the physical count.") {
   await page.getByRole("link", { name: "Request adjustment", exact: true }).click();
-  await page.getByRole("textbox", { name: "Request reason" }).fill("Synthetic discrepancy reviewed against the physical count.");
+  await page.getByRole("textbox", { name: "Request reason" }).fill(reason);
   await page.getByRole("button", { name: "Review request", exact: true }).click();
+  await expectDialogFits(page);
   const reply = afterPost(page, adjustments);
   await page.getByRole("alertdialog").getByRole("button", { name: "Submit request", exact: true }).click();
   const response = await reply;
@@ -111,6 +121,7 @@ async function review(page: Page, decision: "Approve" | "Reject", reason: string
   await page.getByRole("button", { name: decision + " adjustment", exact: true }).click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  await expectDialogFits(page);
   return dialog.getByRole("button", { name: decision + " adjustment", exact: true });
 }
 
@@ -126,7 +137,7 @@ test("records a physical discrepancy and posts one positive adjustment through a
   await signIn(page, "ims-e2e-dual");
   const item = await fixture(page, "A", "10");
   await expectBalance(page, item, "10", "0", "10");
-  const count = await record(page, item, "12", true);
+  const count = await record(page, item, "12", { visual: true });
   expect(count).toMatchObject({ observedQuantity: "12", expectedOnHand: "10", difference: "2" });
   await expect(page.getByRole("definition").filter({ hasText: /^\+2(?:\s|$)/ })).toBeVisible();
   await capture(page, "02-recorded-discrepancy", 820, 1080);
@@ -259,8 +270,14 @@ test("records both matching stock and a genuine zero observation as evidence onl
   const matched = await record(page, item, "4");
   expect(matched).toMatchObject({ observedQuantity: "4", expectedOnHand: "4", difference: "0" });
   await expect(page.getByRole("link", { name: "Request adjustment" })).toHaveCount(0);
-  const zero = await record(page, item, "0");
-  expect(zero).toMatchObject({ observedQuantity: "0", expectedOnHand: "4", difference: "-4" });
+  await page.setViewportSize({ width: 390, height: 844 });
+  const notes = maximumLengthEvidence("Verified synthetic zero observation.");
+  const zero = await record(page, item, "0", { notes });
+  expect(zero).toMatchObject({ observedQuantity: "0", expectedOnHand: "4", difference: "-4", notes });
+  const evidence = page.getByRole("definition").filter({ hasText: "Verified synthetic zero observation." });
+  await expect(evidence).toBeVisible();
+  expect(await evidence.textContent()).toBe(notes);
+  expect(await evidence.evaluate((box) => box.scrollWidth <= box.clientWidth)).toBe(true);
   await expectBalance(page, item, "4", "0", "4");
   await expectMovements(page, item, 1);
 });
@@ -273,8 +290,10 @@ test("replays an exact decimal approval after a lost committed response without 
   const initial = await reservations(page, jobId);
   await expectBalance(page, item, "10.5", "2", "8.5");
   const count = await record(page, item, "9.75");
-  const requestRow = await request(page);
-  expect(requestRow.quantityDelta).toBe("-0.75");
+  await page.setViewportSize({ width: 390, height: 844 });
+  const requestReason = maximumLengthEvidence("Synthetic length discrepancy reviewed.");
+  const requestRow = await request(page, requestReason);
+  expect(requestRow).toMatchObject({ quantityDelta: "-0.75", reason: requestReason });
   await switchUser(page, director);
   await page.goto(adjustmentsScreen + "/" + requestRow.id);
   const path = adjustments + "/" + requestRow.id + "/approve";
@@ -290,7 +309,8 @@ test("replays an exact decimal approval after a lost committed response without 
       await route.fulfill({ response: reply });
     }
   });
-  await (await review(page, "Approve", "Verified the measured decimal count.")).click();
+  const decisionReason = maximumLengthEvidence("Verified the measured decimal count.");
+  await (await review(page, "Approve", decisionReason)).click();
   await expect(page.getByText("Outcome unknown", { exact: true })).toBeVisible();
   const key = attempts[0].key;
   const operation = await read(page, "/api/v1/operations/" + key);
@@ -307,7 +327,9 @@ test("replays an exact decimal approval after a lost committed response without 
   await keys("decimal", { replay: key });
   await expectBalance(page, item, "9.75", "2", "7.75");
   await expectMovements(page, item, 2);
-  await expectAdjustmentMovement(page, (await adjustmentRecord(page, requestRow.id)).postingId, "-0.75");
+  const posted = await adjustmentRecord(page, requestRow.id);
+  expect(posted.decisionReason).toBe(decisionReason);
+  await expectAdjustmentMovement(page, posted.postingId, "-0.75");
   expect(await countRecord(page, count.id)).toEqual(count);
   await switchUser(page, manager);
   expect((await reservations(page, jobId)).reservations).toEqual(initial.reservations);

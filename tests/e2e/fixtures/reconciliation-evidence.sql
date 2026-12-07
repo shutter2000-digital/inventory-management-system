@@ -45,7 +45,9 @@ count_checks AS (
         count(c.id) = 1 AND bool_and(c.expected_on_hand = m.initial_h AND c.quantity_precision = m.precision
             AND c.base_unit_id = m.base_unit_id AND c.observer = m.requester
             AND c.physical_version_at_count = 1 AND c.recorded_at = c.counted_at
-            AND c.notes = 'Verified synthetic physical stock.') AS passed
+            AND c.notes = CASE WHEN e.scenario = 'D' AND e.observed = 0
+                THEN left('Verified synthetic zero observation.' || chr(10) || repeat('evidence', 125), 1000)
+                ELSE 'Verified synthetic physical stock.' END) AS passed
     FROM observation_expectations e
     JOIN scenario_materials m USING (scenario)
     LEFT JOIN counts c ON c.scenario = e.scenario AND c.observed_quantity = e.observed
@@ -63,8 +65,14 @@ decision_checks AS (
         AND r.quantity_delta = c.observed_quantity - c.expected_on_hand
         AND r.request_actor = m.requester AND r.decision_actor = 'ims-e2e-reviewer'
         AND r.decided_by <> r.requested_by AND r.decided_at >= r.requested_at
-        AND r.reason = 'Synthetic discrepancy reviewed against the physical count.'
-        AND length(trim(r.decision_reason)) > 0 AS passed
+        AND r.reason = CASE WHEN m.scenario = 'E'
+            THEN left('Synthetic length discrepancy reviewed.' || chr(10) || repeat('evidence', 125), 1000)
+            ELSE 'Synthetic discrepancy reviewed against the physical count.' END
+        AND r.decision_reason = CASE m.scenario
+            WHEN 'A' THEN 'Reviewed both physical stock and evidence.'
+            WHEN 'B' THEN 'Verified the authorized release and physical count.'
+            WHEN 'C' THEN 'Physical stock changed after the observation.'
+            WHEN 'E' THEN left('Verified the measured decimal count.' || chr(10) || repeat('evidence', 125), 1000) END AS passed
     FROM scenario_materials m
     LEFT JOIN requests r ON r.scenario = m.scenario
     LEFT JOIN counts c ON c.id = r.count_id

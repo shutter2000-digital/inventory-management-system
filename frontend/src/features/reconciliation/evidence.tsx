@@ -113,7 +113,7 @@ export function Confirmation({ open, title, description, action, trigger, blocke
   blocked?: boolean; onClose: () => void; onConfirm: () => void; children?: ReactNode
 }) {
   return <AlertDialog open={open} onOpenChange={(next) => { if (!next) onClose() }}>
-    {open && <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] overflow-y-auto sm:max-w-lg"
+    {open && <AlertDialogContent className="max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-cols-1 overflow-y-auto sm:max-w-lg"
       onCloseAutoFocus={(event) => {
         event.preventDefault()
         const button = trigger.current
@@ -121,7 +121,7 @@ export function Confirmation({ open, title, description, action, trigger, blocke
       }}>
       <AlertDialogHeader>
         <AlertDialogTitle>{title}</AlertDialogTitle>
-        <AlertDialogDescription>{description}</AlertDialogDescription>
+        <AlertDialogDescription className="wrap-anywhere">{description}</AlertDialogDescription>
       </AlertDialogHeader>
       {children}
       <AlertDialogFooter>
