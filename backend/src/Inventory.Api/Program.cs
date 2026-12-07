@@ -1,4 +1,5 @@
 using Inventory.Api;
+using Inventory.Api.Audit;
 using Inventory.Api.Auth;
 using Inventory.Api.Catalogue;
 using Inventory.Api.Contracts;
@@ -57,6 +58,7 @@ app.UseStaffAuthentication();
 var api = app.MapGroup("/api/v1");
 api.MapStaffAuthentication();
 api.MapStaffAccountReads();
+api.MapAuditReads();
 api.MapCatalogue();
 api.MapSuppliers();
 api.MapOperationRecovery();

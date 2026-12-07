@@ -63,5 +63,7 @@ internal sealed class StaffAuthenticationModelConfiguration :
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_control_audit_events_receipt");
         builder.HasIndex(entry => entry.OperationReceiptId).HasDatabaseName("ix_control_audit_events_receipt");
         builder.HasIndex(entry => entry.RecordedAt).HasDatabaseName("ix_control_audit_events_recorded");
+        // Supports the scope-filtered audit views' newest-first paging.
+        builder.HasIndex(entry => new { entry.Scope, entry.RecordedAt, entry.Id }).HasDatabaseName("ix_control_audit_events_scope_recorded");
     }
 }

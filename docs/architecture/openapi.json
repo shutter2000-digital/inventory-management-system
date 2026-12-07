@@ -1,6 +1,24 @@
 {
   "components": {
     "schemas": {
+      "AccountAuthorizationDto": {
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          },
+          "roleCodes": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "required": [
+          "isActive",
+          "roleCodes"
+        ],
+        "type": "object"
+      },
       "ActivateJobAllocationRequest": {
         "additionalProperties": false,
         "properties": {
@@ -497,6 +515,152 @@
           "status",
           "code",
           "traceId"
+        ],
+        "type": "object"
+      },
+      "AuditRedactionDto": {
+        "properties": {
+          "path": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "sensitive",
+              "unrecognized",
+              "unreadable"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "path",
+          "reason"
+        ],
+        "type": "object"
+      },
+      "AuditReferenceDto": {
+        "properties": {
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id"
+        ],
+        "type": "object"
+      },
+      "BusinessAuditActorDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "BusinessAuditEventDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BusinessAuditActorDto"
+              }
+            ]
+          },
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JsonNode"
+              }
+            ]
+          },
+          "correlationId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "redactions": {
+            "items": {
+              "$ref": "#/components/schemas/AuditRedactionDto"
+            },
+            "type": "array"
+          },
+          "relatedReferences": {
+            "items": {
+              "$ref": "#/components/schemas/AuditReferenceDto"
+            },
+            "type": "array"
+          },
+          "targetId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "recordedAt",
+          "action",
+          "targetType",
+          "targetId",
+          "actor",
+          "reason",
+          "correlationId",
+          "before",
+          "after",
+          "relatedReferences",
+          "redactions"
         ],
         "type": "object"
       },
@@ -2262,6 +2426,7 @@
         ],
         "type": "object"
       },
+      "JsonNode": {},
       "LoginRequest": {
         "additionalProperties": false,
         "properties": {
@@ -3263,6 +3428,35 @@
         ],
         "type": "object"
       },
+      "PageResponseOfBusinessAuditEventDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessAuditEventDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
       "PageResponseOfIssueDispositionDto": {
         "properties": {
           "items": {
@@ -3442,6 +3636,35 @@
           "items": {
             "items": {
               "$ref": "#/components/schemas/ReservationEventDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "PageResponseOfSecurityAuditEventDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/SecurityAuditEventDto"
             },
             "type": "array"
           },
@@ -4065,6 +4288,120 @@
           "code",
           "displayName",
           "permissions"
+        ],
+        "type": "object"
+      },
+      "SecurityAuditActorDto": {
+        "properties": {
+          "displayName": {
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "username": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "username",
+          "displayName"
+        ],
+        "type": "object"
+      },
+      "SecurityAuditEventDto": {
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "actor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SecurityAuditActorDto"
+              }
+            ]
+          },
+          "after": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountAuthorizationDto"
+              }
+            ]
+          },
+          "approvalReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "before": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AccountAuthorizationDto"
+              }
+            ]
+          },
+          "correlationId": {
+            "pattern": "^[0-9a-f]{32}$",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "reason": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "redactions": {
+            "items": {
+              "$ref": "#/components/schemas/AuditRedactionDto"
+            },
+            "type": "array"
+          },
+          "targetId": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "targetType": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "recordedAt",
+          "action",
+          "targetType",
+          "targetId",
+          "actor",
+          "reason",
+          "correlationId",
+          "before",
+          "after",
+          "approvalReference",
+          "redactions"
         ],
         "type": "object"
       },
@@ -5497,6 +5834,372 @@
   },
   "openapi": "3.1.1",
   "paths": {
+    "/api/v1/audit/business": {
+      "get": {
+        "description": "Read-only business audit history. Values that may hold credentials, recovery secrets, contact details or unrecognized content are withheld and listed in redactions.",
+        "operationId": "ListBusinessAuditEvents",
+        "parameters": [
+          {
+            "description": "Positive page number; maximum offset 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of events per page.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Events sort by recording instant; ties use the event UUID.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "recordedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to descending (newest first).",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact acting staff account.",
+            "in": "query",
+            "name": "actorId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact action code.",
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]\u002B)*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact target type.",
+            "in": "query",
+            "name": "targetType",
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact target identifier.",
+            "in": "query",
+            "name": "targetId",
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive UTC instant, such as 2026-01-31T00:00:00Z.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive UTC instant; must be later than from.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfBusinessAuditEventDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Audit"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "audit.business.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/audit/security": {
+      "get": {
+        "description": "Read-only security audit history. Values that may hold credentials, recovery secrets, contact details or unrecognized content are withheld and listed in redactions.",
+        "operationId": "ListSecurityAuditEvents",
+        "parameters": [
+          {
+            "description": "Positive page number; maximum offset 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Number of events per page.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Events sort by recording instant; ties use the event UUID.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "recordedAt"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to descending (newest first).",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact acting staff account.",
+            "in": "query",
+            "name": "actorId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact action code.",
+            "in": "query",
+            "name": "action",
+            "schema": {
+              "maxLength": 128,
+              "pattern": "^[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z0-9_]\u002B)*$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact target type.",
+            "in": "query",
+            "name": "targetType",
+            "schema": {
+              "maxLength": 64,
+              "pattern": "^[a-z][a-z0-9_]{0,63}$",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact target identifier.",
+            "in": "query",
+            "name": "targetId",
+            "schema": {
+              "maxLength": 128,
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive UTC instant, such as 2026-01-31T00:00:00Z.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exclusive UTC instant; must be later than from.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date-time",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PageResponseOfSecurityAuditEventDto"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Audit"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "audit.security.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
     "/api/v1/auth/change-password": {
       "post": {
         "operationId": "ChangeStaffPassword",
@@ -16164,6 +16867,9 @@
     },
     {
       "name": "Operations"
+    },
+    {
+      "name": "Audit"
     },
     {
       "name": "Materials"

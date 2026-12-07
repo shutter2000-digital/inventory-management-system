@@ -108,7 +108,7 @@ test("staff signs in, changes the temporary password and signs out of a protecte
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(nav.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "My account" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Users and roles" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Users and roles" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Design system" })).toHaveCount(0);
   await capture(page, "05-workspace-1024");
 
@@ -118,6 +118,9 @@ test("staff signs in, changes the temporary password and signs out of a protecte
   await capture(page, "06-sidebar-icon-rail-1024");
   await toggle.click();
   await checkReflow(page, 390, 844);
+  // The sidebar switches to its mobile sheet on a media-query change; activating the toggle before that
+  // re-render would collapse the desktop sidebar instead of opening the navigation dialog.
+  await expect(toggle).toHaveAttribute("aria-haspopup", "dialog");
   await toggle.focus();
   await page.keyboard.press("Enter");
   const mobileNav = page.getByRole("dialog", { name: "Navigation" });

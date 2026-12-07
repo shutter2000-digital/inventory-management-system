@@ -4,6 +4,7 @@ import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, Protect
 import {
   canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
+  userAccess,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -126,6 +127,18 @@ export const routes: RouteObject[] = [
                 { path: "new", handle: "New opening batch", lazy: openingEditor },
                 { path: ":batchId/edit", handle: "Edit opening draft", lazy: openingEditor },
               ] },
+            ] },
+            // Each audit scope has its own permission; neither grants the other.
+            { path: "audit/business", element: <PermissionRoute requirement={{ all: [p.businessAuditRead] }} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/audit/audit-page")).BusinessAuditPage }) },
+            ] },
+            { path: "audit/security", element: <PermissionRoute requirement={{ all: [p.securityAuditRead] }} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/audit/audit-page")).SecurityAuditPage }) },
+            ] },
+            { path: "admin/users", element: <PermissionRoute requirement={userAccess.read} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/users/users-page")).UsersPage }) },
+              { path: ":id", handle: "Account details",
+                lazy: async () => ({ Component: (await import("@/features/users/user-detail")).UserDetailPage }) },
             ] },
             ...(import.meta.env.DEV ? [
               { path: "system-status", lazy: async () => ({ Component: (await import("./system-status-page")).SystemStatusPage }) },

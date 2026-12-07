@@ -4,6 +4,11 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AccountAuthorizationDto = {
+    isActive: boolean;
+    roleCodes: Array<string>;
+};
+
 export type ActivateJobAllocationRequest = {
     expectedStockVersion: RevisionString;
     materialId: string;
@@ -113,6 +118,36 @@ export type ApiProblemDetails = {
     title: string;
     traceId: string;
     type: string;
+};
+
+export type AuditRedactionDto = {
+    path: string;
+    reason: 'sensitive' | 'unrecognized' | 'unreadable';
+};
+
+export type AuditReferenceDto = {
+    id: string;
+    type: string;
+};
+
+export type BusinessAuditActorDto = {
+    displayName: string;
+    id: string;
+};
+
+export type BusinessAuditEventDto = {
+    action: string;
+    actor: null | BusinessAuditActorDto;
+    after: null | JsonNode;
+    before: null | JsonNode;
+    correlationId: null | string;
+    id: string;
+    reason: null | string;
+    recordedAt: string;
+    redactions: Array<AuditRedactionDto>;
+    relatedReferences: Array<AuditReferenceDto>;
+    targetId: null | string;
+    targetType: string;
 };
 
 export type CancelJobRequest = {
@@ -500,6 +535,8 @@ export type JobSummaryDto = {
     version: RevisionString;
 };
 
+export type JsonNode = unknown;
+
 export type LoginRequest = {
     password: string;
     username: string;
@@ -715,6 +752,13 @@ export type PageResponseOfAdjustmentDto = {
     totalCount: number;
 };
 
+export type PageResponseOfBusinessAuditEventDto = {
+    items: Array<BusinessAuditEventDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfIssueDispositionDto = {
     items: Array<IssueDispositionDto>;
     page: number;
@@ -759,6 +803,13 @@ export type PageResponseOfOpeningBatchSummaryDto = {
 
 export type PageResponseOfReservationEventDto = {
     items: Array<ReservationEventDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfSecurityAuditEventDto = {
+    items: Array<SecurityAuditEventDto>;
     page: number;
     pageSize: number;
     totalCount: number;
@@ -911,6 +962,27 @@ export type RoleDto = {
     code: string;
     displayName: string;
     permissions: Array<string>;
+};
+
+export type SecurityAuditActorDto = {
+    displayName: string;
+    id: string;
+    username: string;
+};
+
+export type SecurityAuditEventDto = {
+    action: string;
+    actor: null | SecurityAuditActorDto;
+    after: null | AccountAuthorizationDto;
+    approvalReference: null | string;
+    before: null | AccountAuthorizationDto;
+    correlationId: null | string;
+    id: string;
+    reason: null | string;
+    recordedAt: string;
+    redactions: Array<AuditRedactionDto>;
+    targetId: null | string;
+    targetType: string;
 };
 
 export type SessionDto = {
@@ -1202,6 +1274,162 @@ export type UserDto = {
     username: string;
     version: RevisionString;
 };
+
+export type ListBusinessAuditEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number; maximum offset 100,000.
+         */
+        page?: number;
+        /**
+         * Number of events per page.
+         */
+        pageSize?: number;
+        /**
+         * Events sort by recording instant; ties use the event UUID.
+         */
+        sort?: 'recordedAt';
+        /**
+         * Defaults to descending (newest first).
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Exact acting staff account.
+         */
+        actorId?: string;
+        /**
+         * Exact action code.
+         */
+        action?: string;
+        /**
+         * Exact target type.
+         */
+        targetType?: string;
+        /**
+         * Exact target identifier.
+         */
+        targetId?: string;
+        /**
+         * Inclusive UTC instant, such as 2026-01-31T00:00:00Z.
+         */
+        from?: string;
+        /**
+         * Exclusive UTC instant; must be later than from.
+         */
+        to?: string;
+    };
+    url: '/api/v1/audit/business';
+};
+
+export type ListBusinessAuditEventsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListBusinessAuditEventsError = ListBusinessAuditEventsErrors[keyof ListBusinessAuditEventsErrors];
+
+export type ListBusinessAuditEventsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfBusinessAuditEventDto;
+};
+
+export type ListBusinessAuditEventsResponse = ListBusinessAuditEventsResponses[keyof ListBusinessAuditEventsResponses];
+
+export type ListSecurityAuditEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number; maximum offset 100,000.
+         */
+        page?: number;
+        /**
+         * Number of events per page.
+         */
+        pageSize?: number;
+        /**
+         * Events sort by recording instant; ties use the event UUID.
+         */
+        sort?: 'recordedAt';
+        /**
+         * Defaults to descending (newest first).
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Exact acting staff account.
+         */
+        actorId?: string;
+        /**
+         * Exact action code.
+         */
+        action?: string;
+        /**
+         * Exact target type.
+         */
+        targetType?: string;
+        /**
+         * Exact target identifier.
+         */
+        targetId?: string;
+        /**
+         * Inclusive UTC instant, such as 2026-01-31T00:00:00Z.
+         */
+        from?: string;
+        /**
+         * Exclusive UTC instant; must be later than from.
+         */
+        to?: string;
+    };
+    url: '/api/v1/audit/security';
+};
+
+export type ListSecurityAuditEventsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListSecurityAuditEventsError = ListSecurityAuditEventsErrors[keyof ListSecurityAuditEventsErrors];
+
+export type ListSecurityAuditEventsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfSecurityAuditEventDto;
+};
+
+export type ListSecurityAuditEventsResponse = ListSecurityAuditEventsResponses[keyof ListSecurityAuditEventsResponses];
 
 export type ChangeStaffPasswordData = {
     body: ChangePasswordRequest;

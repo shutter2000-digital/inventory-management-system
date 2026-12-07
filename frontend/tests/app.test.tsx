@@ -216,7 +216,7 @@ describe("staff authentication and protected navigation", () => {
     expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible()
     const nav = screen.getByRole("navigation", { name: "Primary navigation" })
     expect(within(nav).queryByText("Operations")).not.toBeInTheDocument()
-    expect(within(nav).queryByRole("link", { name: "Users and roles" })).not.toBeInTheDocument()
+    expect(within(nav).getByRole("link", { name: "Users and roles" })).toBeVisible()
     expect(within(nav).getByRole("link", { name: "My account" })).toBeVisible()
   })
 
