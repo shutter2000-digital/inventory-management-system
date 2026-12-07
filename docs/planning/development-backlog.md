@@ -257,6 +257,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: FR-REC-01–04; BR-03/10; API-T13–15.
 - Acceptance. Support quarterly full and monthly high-value counts. Capture physical version; observation/request do not change ledger. Distinct Director decision rechecks versions including offsetting moves, approved evidence and capacity. Deny self-approval and below-reserved effects without allocation resolution. Commit and replay once.
+- Runtime handoff. Record one material per call using its current physical version and the approved stockroom counting procedure. Use the count and adjustment history to review recurring observations. The API, signed movement and audit evidence are available for IMS-026 verification and IMS-031 UI work. Q-07b confirms the count cadence and Q-03 governs live reviewer provisioning. [Stock reconciliation ADR](../adr/026-stock-counts-and-independent-adjustments.md)
 
 **IMS-028 — Resolve exception and correction contracts**
 
