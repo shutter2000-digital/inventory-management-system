@@ -268,13 +268,10 @@ Separate release followed by a separate reserve returns released stock to genera
 
 `JobRequirementRevisionDto` on `GET /jobs/{id}` and `GET /jobs/{id}/requirement-revisions/{revision}` includes optional nullable `signOffReference` (`null` for drafts and for approved snapshots committed without an external reference). Key conflict/validation codes: `job.invalidState`, `job.draftRequired`, `job.emptyBom`, `job.staleAllocationPlan`, `job.duplicateRequirement`, `stock.duplicateReservation`, `job.requirementConflict`, `stock.reservationConflict`, `stock.insufficientAvailable`, `stock.openingRequired`, `job.materialInactive`, `resource.staleVersion`, `quantity.invalid`, `quantity.precision`. See [ADR-020](../adr/020-stock-reservations-and-activation-gate.md) and [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md).
 
-### Planned fulfillment and approved revisions
+### Job readiness and ordinary closure
 
-The following workflows require their respective implementation and policy review.
-
-| Method and path | Permission / business scope | Request and result intent |
+| Method and path | Required permissions | Behavior |
 |---|---|---|
-| Approved requirement revision decision | Reviewed role and commitment checks | Append an attributable approved snapshot under job, position and dependent locks. Preserve original approval and separate replacement or overrun authority. |
 | GET `/jobs/{id}/readiness` | `jobs.read` | One authorized snapshot of approved quantities, gross issues, reusable returns, net issues, current commitments, closure eligibility, and stored closure evidence. Standard stock scope adds live free stock and stock revisions. |
 | POST `/jobs/{id}/complete` | `jobs.close` and `jobs.read` | Complete an Active job with current reviewed state, reconciled materials and required digital confirmation. Return 200 with the committed closure evidence and release references. |
 | POST `/jobs/{id}/cancel` | `jobs.close` and `jobs.read` | Cancel a Draft or an Active job with zero effective net issued. Supply a current review and cancellation reason. Release all outstanding reservations atomically. |
@@ -292,7 +289,11 @@ Closure uses named staff authentication, CSRF and a UUID `Idempotency-Key`. The 
 
 `409 job.staleClosureReview` requires a new review after job, approval, issue, return or reservation changes. Unrelated stock changes preserve a reviewed token. `job.invalidClosureState` covers disallowed transitions. `job.closureReconciliation` covers outstanding issued material for cancellation and unfulfilled or inconsistent approved demand for completion. For the latter, the supported ordinary case has net issued equal to approved quantity, with reconciled handover and zero remaining reservations. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
-The IMS-028 design proposes `/jobs/{jobId}/exception-requests` for each typed reduction, scope change, closure, replacement or overrun. Approval executes only the exact authorized effect with conflict guards and audit. Exception authority and reviewer scope await company and technical review. [Bound operation DTOs](exception-correction-proposal.md#common-request-and-decisions)
+### Planned approved revisions and exceptions
+
+Active BOM changes require an attributable approved revision that preserves the original approval. IMS-030 applies the IMS-028 contract to job decisions.
+
+IMS-028 proposes `/jobs/{jobId}/exception-requests` for each typed reduction, scope change, closure, replacement or overrun. Each proposal binds the job, material, revision, quantity and reason to one decision. Approval executes the exact reviewed effect with conflict guards and audit. Exception authority and reviewer scope, including the Director-approved write-off and post-issue waste rules, await company and technical review under Q-06d. [Bound operation DTOs](exception-correction-proposal.md#common-request-and-decisions)
 
 ## 8. Counts, adjustment and correction (UC-05, UC-13)
 

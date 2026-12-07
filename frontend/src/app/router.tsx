@@ -4,6 +4,7 @@ import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, Protect
 import {
   canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
+  userAccess,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -133,6 +134,7 @@ export const routes: RouteObject[] = [
             ] },
             { path: "audit/security", element: <PermissionRoute requirement={{ all: [p.securityAuditRead] }} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/audit/audit-page")).SecurityAuditPage }) },
+            ] },
             { path: "admin/users", element: <PermissionRoute requirement={userAccess.read} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/users/users-page")).UsersPage }) },
               { path: ":id", handle: "Account details",

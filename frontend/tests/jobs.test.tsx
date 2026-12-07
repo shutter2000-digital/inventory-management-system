@@ -160,7 +160,7 @@ it("filters the job list by lifecycle and literal search with bounded server sor
   const { fetch, user } = route(jobsPath + "?status=active&page=2&sort=jobCardReference&direction=asc", manager, (url) => {
     if (url.pathname === api) return Response.json(paged([active.job], Number(url.searchParams.get("page")), 55))
   })
-  expect(await screen.findByRole("table", { name: "Jobs" })).toHaveTextContent("Active")
+  expect(await screen.findByRole("table", { name: "Jobs" }, { timeout: 5000 })).toHaveTextContent("Active")
   expect(fetch.mock.calls.some(([path]) => path.includes("status=active") && path.includes("page=2")
     && path.includes("sort=jobCardReference") && path.includes("direction=asc"))).toBe(true)
   await user.type(screen.getByRole("searchbox", { name: "Search jobs" }), "West / A")

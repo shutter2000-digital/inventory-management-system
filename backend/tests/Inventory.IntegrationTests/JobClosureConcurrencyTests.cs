@@ -1,4 +1,5 @@
 using System.Net;
+using System.Text.Json;
 using Inventory.Api.Contracts;
 using Inventory.Application.Authorization;
 using Npgsql;
@@ -158,6 +159,61 @@ public sealed class JobClosureConcurrencyTests(AuthenticationDatabaseFixture dat
         Assert.Equal(closureFirst ? "completed" : "active", state.GetProperty("status").GetString());
         Assert.Equal("4", Assert.Single(state.GetProperty("requirements").EnumerateArray()).GetProperty("effectiveNetIssued").GetString());
         await AssertReconciledAsync(database, item.Material, 6m, 0m, 3, 4);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task CancellationAndFinalReturnRequireAFreshReview(bool cancellationFirst)
+    {
+        await using var host = database.CreateHost();
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var other = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var item = await EstablishWithReceiptAsync(manager, other, 0, "0");
+        var (job, requirement) = await ActivateWithoutAllocationsAsync(manager, item, "5");
+        await PostResultAsync(manager, Delivery(item, "10"));
+        var reservation = ReservationId(await ReserveOkAsync(manager, job,
+            new ReserveBody("1", "2", [new ReserveLine(requirement, item.Material, "2")])));
+        var issue = IssueId(await PostIssueOkAsync(manager,
+            new IssueBody([UnreservedJobLine(job, requirement, item.Material, "3")])));
+        var before = await ReadinessAsync(manager, job);
+        Assert.False(before.GetProperty("canCancel").GetBoolean());
+        var cancel = CancelFrom(before);
+        var key = Guid.NewGuid();
+
+        Task<HttpResponseMessage> Cancel() => CloseAsync(manager, job, "cancel", cancel, key);
+        Task<HttpResponseMessage> Return() => PostReturnAsync(other, new ReturnBody([new ReturnLine(issue, "3")]));
+
+        var (first, second) = cancellationFirst
+            ? await RaceAsync(item.Material, Cancel, Return)
+            : await RaceAsync(item.Material, Return, Cancel);
+        using (first)
+        using (second)
+        {
+            await RequireJsonAsync(cancellationFirst ? second : first, HttpStatusCode.Created);
+            await AssertProblemAsync(cancellationFirst ? first : second, HttpStatusCode.Conflict,
+                cancellationFirst ? "job.closureReconciliation" : "job.staleClosureReview");
+        }
+
+        await AssertNoReceiptAsync(database, key);
+        var refreshed = await ReadinessAsync(manager, job);
+        Assert.Equal("active", refreshed.GetProperty("status").GetString());
+        Assert.Equal(JsonValueKind.Null, refreshed.GetProperty("closure").ValueKind);
+        Assert.NotEqual(cancel.ReviewToken, refreshed.GetProperty("reviewToken").GetString());
+        Assert.True(refreshed.GetProperty("canCancel").GetBoolean());
+        var line = Assert.Single(refreshed.GetProperty("requirements").EnumerateArray());
+        Assert.Equal("0", line.GetProperty("effectiveNetIssued").GetString());
+        Assert.Equal("2", line.GetProperty("outstandingReserved").GetString());
+        var history = (await GetAsync(manager, History(issue))).GetRawText();
+        await AssertReconciledAsync(database, item.Material, 10m, 2m, 3, 5);
+
+        var cancelled = await CloseOkAsync(manager, job, "cancel", CancelFrom(refreshed), key);
+        var release = Assert.Single(cancelled.GetProperty("releasedReservations").EnumerateArray());
+        Assert.Equal(reservation, release.GetProperty("reservationId").GetGuid());
+        Assert.Equal("2", release.GetProperty("releasedQuantity").GetString());
+        await AssertOneClosureAsync(job);
+        Assert.Equal(history, (await GetAsync(manager, History(issue))).GetRawText());
+        await AssertReconciledAsync(database, item.Material, 10m, 0m, 3, 6);
     }
 
     [Theory]
