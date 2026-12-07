@@ -29,13 +29,14 @@ public enum PhysicalPostingKind
 {
     Receipt,
     Issue,
-    InStockWaste
+    InStockWaste,
+    Adjustment
 }
 
 public sealed record PhysicalLine(Guid MaterialId, Guid BaseUnitId, decimal QuantityDelta, string? NonJobPurpose = null);
 
 public sealed record PhysicalPostingDraft(PhysicalPostingKind Kind, IReadOnlyList<PhysicalLine> Lines, DateOnly? EffectiveDate = null,
-    string? DeliveryReference = null, string? Reason = null, Guid? SupplierId = null);
+    string? DeliveryReference = null, string? Reason = null, Guid? SupplierId = null, Guid? AdjustmentRequestId = null);
 
 public sealed record PostedPosition(Guid MaterialId, StockState Before, StockState After);
 
