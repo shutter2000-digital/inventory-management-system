@@ -3399,16 +3399,40 @@
         ],
         "type": "object"
       },
-      "PageResponseOfBusinessAuditEventDto": {
-        "properties": {
-          "items": {
-            "items": {
-              "$ref": "#/components/schemas/BusinessAuditEventDto"
       "PageResponseOfAdjustmentDto": {
         "properties": {
           "items": {
             "items": {
               "$ref": "#/components/schemas/AdjustmentDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "pageSize",
+          "totalCount"
+        ],
+        "type": "object"
+      },
+      "PageResponseOfBusinessAuditEventDto": {
+        "properties": {
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/BusinessAuditEventDto"
             },
             "type": "array"
           },

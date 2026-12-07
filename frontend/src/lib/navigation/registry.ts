@@ -8,7 +8,7 @@ import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
   canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   hasPermission, hasStandardMaterialScope, issueAccess, jobAccess, meetsRequirement, openingAccess, permissions as p,
-  receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, type PermissionRequirement,
+  receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, type PermissionRequirement,
 } from "@/lib/auth/permissions"
 import { issuePath, returnsPath } from "./inventory-paths"
 import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
@@ -47,9 +47,9 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
   { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: openingAccess, availability: "implemented" },
   { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, availability: "planned" },
-  { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "planned" },
+  { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "implemented" },
   { id: "users", label: "Users and roles", icon: Users, route: usersPath, group: "Administration", access: userAccess.read, availability: "implemented" },
-  { id: "security-audit", label: "Security audit", icon: LockKeyhole, route: "/app/audit/security", group: "Administration", access: { all: [p.securityAuditRead] }, availability: "planned" },
+  { id: "security-audit", label: "Security audit", icon: LockKeyhole, route: "/app/audit/security", group: "Administration", access: { all: [p.securityAuditRead] }, availability: "implemented" },
   ...(import.meta.env.DEV ? [
     { id: "status", label: "System status", icon: Activity, route: "/app/system-status", group: "Development", access: "staff", availability: "development" },
     { id: "design-system", label: "Design system", icon: LayoutList, route: "/app/design-system", group: "Development", access: "staff", availability: "development" },
