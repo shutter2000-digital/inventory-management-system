@@ -167,7 +167,9 @@ export function ClosurePage() {
 
 function ClosureBasis({ view, completing }: { view: JobReadinessDto; completing: boolean }) {
   const blocker = completing ? view.completionBlocker : view.cancellationBlocker
-  const message = blocker === "job.closureReconciliation"
+  const message = blocker === "job.wasteSettlementRequired"
+    ? "Recorded waste requires an authorized exceptional settlement before this job can close."
+    : blocker === "job.closureReconciliation"
     ? completing ? "Normal completion requires all approved material net issued and zero outstanding reservations."
       : "Cancellation requires zero net issued stock. Record any physically verified reusable returns against their original issues."
     : blocker ? "This job’s current lifecycle does not allow this action."
@@ -181,6 +183,7 @@ function ClosureBasis({ view, completing }: { view: JobReadinessDto; completing:
           <dl className="grid grid-cols-2 gap-2 text-sm sm:grid-cols-3">
             {([
               ["Approved", line.approvedQuantity], ["Net issued", line.effectiveNetIssued],
+              ["Recorded waste", line.effectivePostIssueWaste], ["Net issued excluding waste", line.nonWasteNetIssued],
               [blocker ? "Outstanding reservation" : "Reservation to release", line.outstandingReserved],
             ] as const).map(([label, value]) => <div key={label}><dt className="text-xs text-muted-foreground">{label}</dt>
               <dd><Quantity value={value} unit={line.material.unitSymbol} /></dd></div>)}

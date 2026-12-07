@@ -23,6 +23,7 @@ internal sealed class StockPosting
     public string? Reason { get; init; }
     public Guid? OpeningBatchId { get; init; }
     public Guid? AdjustmentRequestId { get; init; }
+    public Guid? WriteOffRequestId { get; init; }
 }
 
 internal sealed class StockMovement
@@ -50,6 +51,7 @@ internal sealed class PhysicalLedgerConfiguration :
         {
             table.HasCheckConstraint("ck_stock_postings_kind", "kind IN ('receipt', 'issue', 'in_stock_waste', 'opening', 'reusable_return', 'adjustment')");
             table.HasCheckConstraint("ck_stock_postings_adjustment", "(kind = 'adjustment') = (adjustment_request_id IS NOT NULL)");
+            table.HasCheckConstraint("ck_stock_postings_write_off", "write_off_request_id IS NULL OR kind = 'in_stock_waste'");
             table.HasCheckConstraint("ck_stock_postings_opening", "(kind = 'opening') = (opening_batch_id IS NOT NULL)");
             table.HasCheckConstraint("ck_stock_postings_reference", "kind = 'receipt' OR delivery_reference IS NULL");
             table.HasCheckConstraint("ck_stock_postings_issue_reference",
@@ -76,6 +78,10 @@ internal sealed class PhysicalLedgerConfiguration :
         map.Property(row => row.Reason).HasColumnName("reason").HasMaxLength(1000);
         map.Property(row => row.OpeningBatchId).HasColumnName("opening_batch_id");
         map.Property(row => row.AdjustmentRequestId).HasColumnName("adjustment_request_id");
+        map.Property(row => row.WriteOffRequestId).HasColumnName("write_off_request_id");
+        map.HasOne<StockWriteOffRequest>().WithOne().HasForeignKey<StockPosting>(row => row.WriteOffRequestId)
+            .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_postings_write_off_request");
+        map.HasIndex(row => row.WriteOffRequestId).IsUnique().HasDatabaseName("ux_stock_postings_write_off_request");
         map.HasOne<AdjustmentRequest>().WithOne().HasForeignKey<StockPosting>(row => row.AdjustmentRequestId)
             .OnDelete(DeleteBehavior.Restrict).HasConstraintName("fk_stock_postings_adjustment_request");
         map.HasIndex(row => row.AdjustmentRequestId).IsUnique().HasDatabaseName("ux_stock_postings_adjustment_request");

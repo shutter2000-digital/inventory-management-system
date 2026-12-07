@@ -120,6 +120,12 @@ export type ApiProblemDetails = {
     type: string;
 };
 
+export type ApproveStockControlRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
+    reviewToken: string;
+};
+
 export type AuditRedactionDto = {
     path: string;
     reason: 'sensitive' | 'unrecognized' | 'unreadable';
@@ -286,6 +292,28 @@ export type CreateJobRequest = {
     title: string;
 };
 
+export type CreatePostIssueWasteRequest = {
+    evidence: StockControlEvidenceDto;
+    expectedJobVersion: RevisionString;
+    expectedSourceToken: string;
+    issueMovementId: string;
+    quantity: DecimalString;
+    reason: string;
+    supersedesRequestId?: null | string;
+    verificationNote: string;
+};
+
+export type CreateWriteOffRequest = {
+    evidence: StockControlEvidenceDto;
+    expectedPhysicalVersion: RevisionString;
+    expectedStockVersion: RevisionString;
+    inspectionNote: string;
+    materialId: string;
+    quantity: DecimalString;
+    reason: string;
+    supersedesRequestId?: null | string;
+};
+
 export type CsrfResponse = {
     requestToken: string;
 };
@@ -304,16 +332,23 @@ export type HealthResponse = {
     status: string;
 };
 
+export type IssueDispositionCapacityDto = {
+    effectivePostIssueWasteQuantity: DecimalString;
+    effectiveReturnedQuantity: DecimalString;
+    issuedQuantity: DecimalString;
+    remainingDispositionCapacity: DecimalString;
+};
+
 export type IssueDispositionDto = {
     actor: StockHistoryActorDto;
     effectiveDate: string;
     eventNo: number;
     id: string;
-    kind: 'reusable_return';
+    kind: 'reusable_return' | 'post_issue_waste';
     quantity: DecimalString;
-    reason: string;
+    reason: null | string;
     recordedAt: string;
-    returnMovementId: string;
+    returnMovementId: null | string;
 };
 
 export type IssueDispositionsDto = {
@@ -390,9 +425,11 @@ export type JobMaterialReadinessDto = {
     currentAvailable: null | DecimalString;
     currentlyCoverableShortage: null | DecimalString;
     effectiveNetIssued: DecimalString;
+    effectivePostIssueWaste: DecimalString;
     fullyNetIssued: boolean;
     grossIssued: string;
     material: JobMaterialDto;
+    nonWasteNetIssued: DecimalString;
     originalApprovedQuantity: null | DecimalString;
     outstandingReserved: DecimalString;
     remainingIssueDemand: DecimalString;
@@ -822,6 +859,13 @@ export type PageResponseOfStockBalanceDto = {
     totalCount: number;
 };
 
+export type PageResponseOfStockControlSummaryDto = {
+    items: Array<StockControlSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfStockCountDto = {
     items: Array<StockCountDto>;
     page: number;
@@ -859,6 +903,33 @@ export type PageResponseOfUserDto = {
 
 export type PasswordChangeResponse = {
     requiresSignIn: boolean;
+};
+
+export type PostIssueWasteBasisDto = {
+    capacity: IssueDispositionCapacityDto;
+    issueMovementId: string;
+    jobVersion: RevisionString;
+    requirementId: string;
+    verificationNote: string;
+};
+
+export type PostIssueWasteEffectDto = {
+    capacity: IssueDispositionCapacityDto;
+    dispositionId: string;
+    effectiveDate: string;
+    quantity: DecimalString;
+};
+
+export type PostIssueWasteSourceDto = {
+    blocker: null | string;
+    capacity: IssueDispositionCapacityDto;
+    eligible: boolean;
+    issueMovementId: string;
+    job: StockControlJobDto;
+    jobVersion: RevisionString;
+    material: StockControlMaterialDto;
+    requirementId: string;
+    sourceToken: string;
 };
 
 export type ReallocateJobStockLineRequest = {
@@ -905,6 +976,11 @@ export type RecordStockCountRequest = {
     materialId: string;
     notes?: null | string;
     observedQuantity: DecimalString;
+};
+
+export type RejectStockControlRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
 };
 
 export type ReleaseJobReservationLineRequest = {
@@ -988,7 +1064,7 @@ export type SecurityAuditEventDto = {
 export type SessionDto = {
     displayName: string;
     mustChangePassword: boolean;
-    permissions: Array<'users.read' | 'users.create' | 'users.status.manage' | 'users.roles.assign' | 'users.password.reset' | 'audit.security.read' | 'materials.read' | 'materials.create' | 'materials.update' | 'materials.archive' | 'catalogue.configure' | 'suppliers.read' | 'suppliers.create' | 'suppliers.update' | 'suppliers.archive' | 'stock.balance.read' | 'stock.movements.read' | 'stock.receipt.post' | 'stock.issue.post' | 'stock.return.post' | 'stock.waste.post' | 'stock.correction.request' | 'stock.correction.approve' | 'jobs.read' | 'jobs.create' | 'jobs.update' | 'jobs.activate' | 'jobs.reserve' | 'jobs.release' | 'jobs.close' | 'jobs.exception.approve' | 'counts.read' | 'counts.record' | 'adjustments.read' | 'adjustments.request' | 'adjustments.approve' | 'opening.prepare' | 'opening.approve' | 'reports.read' | 'reports.export' | 'audit.business.read'>;
+    permissions: Array<'users.read' | 'users.create' | 'users.status.manage' | 'users.roles.assign' | 'users.password.reset' | 'audit.security.read' | 'materials.read' | 'materials.create' | 'materials.update' | 'materials.archive' | 'catalogue.configure' | 'suppliers.read' | 'suppliers.create' | 'suppliers.update' | 'suppliers.archive' | 'stock.balance.read' | 'stock.movements.read' | 'stock.receipt.post' | 'stock.issue.post' | 'stock.return.post' | 'stock.waste.post' | 'stock.writeoff.request' | 'stock.postissuewaste.request' | 'controls.director.decide' | 'stock.correction.request' | 'stock.correction.approve' | 'jobs.read' | 'jobs.create' | 'jobs.update' | 'jobs.activate' | 'jobs.reserve' | 'jobs.release' | 'jobs.close' | 'jobs.exception.approve' | 'counts.read' | 'counts.record' | 'adjustments.read' | 'adjustments.request' | 'adjustments.approve' | 'opening.prepare' | 'opening.approve' | 'reports.read' | 'reports.export' | 'audit.business.read'>;
     roles: Array<'MANAGEMENT_APPROVER' | 'FACTORY_MANAGER' | 'STAFF_VIEWER' | 'OPERATIONAL_VIEWER' | 'SYSTEM_ADMIN'>;
     userId: string;
     username: string;
@@ -1029,6 +1105,72 @@ export type StockBalanceDto = {
 export type StockBalanceUnitDto = {
     precision: number;
     symbol: string;
+};
+
+export type StockControlDecisionDto = {
+    decidedAt: string;
+    decidedBy: StockHistoryActorDto;
+    operationId: string;
+    outcome: 'posted' | 'rejected';
+    reason: string;
+    resultingVersion: RevisionString;
+};
+
+export type StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto = {
+    approvalBlocker: null | string;
+    decision: null | StockControlDecisionDto;
+    effect: null | PostIssueWasteEffectDto;
+    evidence: StockControlEvidenceDto;
+    reason: string;
+    resultReferences: Array<OperationReference>;
+    reviewToken: null | string;
+    reviewedBasis: null | PostIssueWasteBasisDto;
+    summary: StockControlSummaryDto;
+    supersedesRequestId: null | string;
+};
+
+export type StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto = {
+    approvalBlocker: null | string;
+    decision: null | StockControlDecisionDto;
+    effect: null | WriteOffEffectDto;
+    evidence: StockControlEvidenceDto;
+    reason: string;
+    resultReferences: Array<OperationReference>;
+    reviewToken: null | string;
+    reviewedBasis: null | WriteOffBasisDto;
+    summary: StockControlSummaryDto;
+    supersedesRequestId: null | string;
+};
+
+export type StockControlEvidenceDto = {
+    kind: string;
+    reference: string;
+};
+
+export type StockControlJobDto = {
+    id: string;
+    reference: string;
+};
+
+export type StockControlMaterialDto = {
+    baseUnitId: string;
+    code: string;
+    id: string;
+    name: string;
+    unit: StockBalanceUnitDto;
+};
+
+export type StockControlSummaryDto = {
+    decidedAt: null | string;
+    family: 'writeOff' | 'postIssueWaste';
+    id: string;
+    job: null | StockControlJobDto;
+    material: StockControlMaterialDto;
+    quantity: DecimalString;
+    requestedAt: string;
+    requestedBy: StockHistoryActorDto;
+    status: 'pending' | 'posted' | 'rejected';
+    version: RevisionString;
 };
 
 export type StockCountDto = {
@@ -1273,6 +1415,27 @@ export type UserDto = {
     updatedAt: string;
     username: string;
     version: RevisionString;
+};
+
+export type WriteOffBasisDto = {
+    available: DecimalString;
+    inspectionNote: string;
+    onHand: DecimalString;
+    physicalVersion: RevisionString;
+    reserved: DecimalString;
+    stockVersion: RevisionString;
+};
+
+export type WriteOffEffectDto = {
+    available: DecimalString;
+    effectiveDate: string;
+    movementId: string;
+    onHand: DecimalString;
+    physicalVersion: RevisionString;
+    postingId: string;
+    quantityDelta: DecimalString;
+    reserved: DecimalString;
+    stockVersion: RevisionString;
 };
 
 export type ListBusinessAuditEventsData = {
@@ -4700,6 +4863,354 @@ export type GetStockMovementResponses = {
 
 export type GetStockMovementResponse = GetStockMovementResponses[keyof GetStockMovementResponses];
 
+export type ListPostIssueWasteRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        scope?: 'mine' | 'review';
+        status?: 'pending' | 'posted' | 'rejected';
+        materialId?: string;
+        requestedFrom?: string;
+        requestedTo?: string;
+    };
+    url: '/api/v1/stock/post-issue-waste-requests';
+};
+
+export type ListPostIssueWasteRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListPostIssueWasteRequestsError = ListPostIssueWasteRequestsErrors[keyof ListPostIssueWasteRequestsErrors];
+
+export type ListPostIssueWasteRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockControlSummaryDto;
+};
+
+export type ListPostIssueWasteRequestsResponse = ListPostIssueWasteRequestsResponses[keyof ListPostIssueWasteRequestsResponses];
+
+export type CreatePostIssueWasteRequestData = {
+    body: CreatePostIssueWasteRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests';
+};
+
+export type CreatePostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreatePostIssueWasteRequestError = CreatePostIssueWasteRequestErrors[keyof CreatePostIssueWasteRequestErrors];
+
+export type CreatePostIssueWasteRequestResponses = {
+    /**
+     * Created
+     */
+    201: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type CreatePostIssueWasteRequestResponse = CreatePostIssueWasteRequestResponses[keyof CreatePostIssueWasteRequestResponses];
+
+export type GetPostIssueWasteSourceContextData = {
+    body?: never;
+    path: {
+        issueMovementId: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/contexts/{issueMovementId}';
+};
+
+export type GetPostIssueWasteSourceContextErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetPostIssueWasteSourceContextError = GetPostIssueWasteSourceContextErrors[keyof GetPostIssueWasteSourceContextErrors];
+
+export type GetPostIssueWasteSourceContextResponses = {
+    /**
+     * OK
+     */
+    200: PostIssueWasteSourceDto;
+};
+
+export type GetPostIssueWasteSourceContextResponse = GetPostIssueWasteSourceContextResponses[keyof GetPostIssueWasteSourceContextResponses];
+
+export type GetPostIssueWasteRequestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/{id}';
+};
+
+export type GetPostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetPostIssueWasteRequestError = GetPostIssueWasteRequestErrors[keyof GetPostIssueWasteRequestErrors];
+
+export type GetPostIssueWasteRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type GetPostIssueWasteRequestResponse = GetPostIssueWasteRequestResponses[keyof GetPostIssueWasteRequestResponses];
+
+export type ApprovePostIssueWasteRequestData = {
+    body: ApproveStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/{id}/approve';
+};
+
+export type ApprovePostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApprovePostIssueWasteRequestError = ApprovePostIssueWasteRequestErrors[keyof ApprovePostIssueWasteRequestErrors];
+
+export type ApprovePostIssueWasteRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type ApprovePostIssueWasteRequestResponse = ApprovePostIssueWasteRequestResponses[keyof ApprovePostIssueWasteRequestResponses];
+
+export type RejectPostIssueWasteRequestData = {
+    body: RejectStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/{id}/reject';
+};
+
+export type RejectPostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectPostIssueWasteRequestError = RejectPostIssueWasteRequestErrors[keyof RejectPostIssueWasteRequestErrors];
+
+export type RejectPostIssueWasteRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type RejectPostIssueWasteRequestResponse = RejectPostIssueWasteRequestResponses[keyof RejectPostIssueWasteRequestResponses];
+
 export type GetStockPostingData = {
     body?: never;
     path: {
@@ -4884,6 +5395,311 @@ export type PostStockReturnResponses = {
 };
 
 export type PostStockReturnResponse = PostStockReturnResponses[keyof PostStockReturnResponses];
+
+export type ListInStockWriteOffRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        scope?: 'mine' | 'review';
+        status?: 'pending' | 'posted' | 'rejected';
+        materialId?: string;
+        requestedFrom?: string;
+        requestedTo?: string;
+    };
+    url: '/api/v1/stock/write-off-requests';
+};
+
+export type ListInStockWriteOffRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListInStockWriteOffRequestsError = ListInStockWriteOffRequestsErrors[keyof ListInStockWriteOffRequestsErrors];
+
+export type ListInStockWriteOffRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockControlSummaryDto;
+};
+
+export type ListInStockWriteOffRequestsResponse = ListInStockWriteOffRequestsResponses[keyof ListInStockWriteOffRequestsResponses];
+
+export type CreateInStockWriteOffRequestData = {
+    body: CreateWriteOffRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/write-off-requests';
+};
+
+export type CreateInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateInStockWriteOffRequestError = CreateInStockWriteOffRequestErrors[keyof CreateInStockWriteOffRequestErrors];
+
+export type CreateInStockWriteOffRequestResponses = {
+    /**
+     * Created
+     */
+    201: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type CreateInStockWriteOffRequestResponse = CreateInStockWriteOffRequestResponses[keyof CreateInStockWriteOffRequestResponses];
+
+export type GetInStockWriteOffRequestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/write-off-requests/{id}';
+};
+
+export type GetInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetInStockWriteOffRequestError = GetInStockWriteOffRequestErrors[keyof GetInStockWriteOffRequestErrors];
+
+export type GetInStockWriteOffRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type GetInStockWriteOffRequestResponse = GetInStockWriteOffRequestResponses[keyof GetInStockWriteOffRequestResponses];
+
+export type ApproveInStockWriteOffRequestData = {
+    body: ApproveStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/write-off-requests/{id}/approve';
+};
+
+export type ApproveInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveInStockWriteOffRequestError = ApproveInStockWriteOffRequestErrors[keyof ApproveInStockWriteOffRequestErrors];
+
+export type ApproveInStockWriteOffRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type ApproveInStockWriteOffRequestResponse = ApproveInStockWriteOffRequestResponses[keyof ApproveInStockWriteOffRequestResponses];
+
+export type RejectInStockWriteOffRequestData = {
+    body: RejectStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/write-off-requests/{id}/reject';
+};
+
+export type RejectInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectInStockWriteOffRequestError = RejectInStockWriteOffRequestErrors[keyof RejectInStockWriteOffRequestErrors];
+
+export type RejectInStockWriteOffRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type RejectInStockWriteOffRequestResponse = RejectInStockWriteOffRequestResponses[keyof RejectInStockWriteOffRequestResponses];
 
 export type ListSuppliersData = {
     body?: never;

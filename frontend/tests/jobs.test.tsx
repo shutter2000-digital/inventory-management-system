@@ -68,7 +68,8 @@ const readiness: JobReadinessDto = {
 const materialReadiness: JobReadinessDto["requirements"][number] = {
   requirementId: id(9), requirementVersion: revision, material: guideLine, originalApprovedQuantity: "8.000001",
   approvedQuantity: "8.000001", grossIssued: "10000000000000000000000.125", reusableReturned: "10000000000000000000000.125",
-  effectiveNetIssued: "0", outstandingReserved: "8.000001", unallocatedDemand: "0", remainingIssueDemand: "8.000001",
+  effectiveNetIssued: "0", effectivePostIssueWaste: "0", nonWasteNetIssued: "0",
+  outstandingReserved: "8.000001", unallocatedDemand: "0", remainingIssueDemand: "8.000001",
   coverage: "covered", fullyNetIssued: false, currentAvailable: "33", currentlyCoverableShortage: "0",
   stockVersion: revision, stockPhysicalVersion: revision,
 }

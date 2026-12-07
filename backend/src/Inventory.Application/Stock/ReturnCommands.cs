@@ -85,9 +85,9 @@ public sealed class ReturnCommands(IBusinessOperations operations, IStockWriter 
             return BusinessResult<StockReturnResultView>.ResourcesChanged();
 
         // Original issues and dispositions are immutable. Their parent position locks serialize capacity checks.
-        var returned = await reader.ReturnedQuantitiesAsync(issueIds, ct);
+        var dispositions = await reader.DispositionTotalsAsync(issueIds, ct);
         var capacityBefore = sources.Values.ToDictionary(issue => issue.MovementId, issue =>
-            new IssueDispositionCapacity(issue.IssuedQuantity, returned.GetValueOrDefault(issue.MovementId)));
+            (dispositions.GetValueOrDefault(issue.MovementId) ?? new IssueDispositionTotals()).Against(issue));
         var capacity = new Dictionary<Guid, IssueDispositionCapacity>(capacityBefore);
 
         var lines = new StockReturnLineDraft[input.Lines.Count];

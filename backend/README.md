@@ -268,7 +268,7 @@ IMS-021 adds `POST /api/v1/stock/issues` (`PostStockIssue`, `201 Created`, `Loca
 
 `POST /api/v1/stock/returns` creates positive physical movements and immutable dispositions against original issue IDs. `GET /api/v1/stock/issues/{movementId}/dispositions` provides live source capacity and paged history. `ims.effective_net_issued` supplies job demand calculations and reconciliation. Archived sources are referred to the Factory Manager. Use the isolated tests to verify locks, rollback, exact quantities, authorization and populated migration behavior. [Reusable returns ADR](../docs/adr/023-reusable-returns-and-issue-dispositions.md)
 
-Controlled waste and write-off remain in the Q-06 and IMS-028 scope.
+IMS-022 exposes independent write-off and post-issue waste through `/api/v1/stock/write-off-requests` and `/api/v1/stock/post-issue-waste-requests`. The request and reviewer permissions come from documented appointments with current stock and applicable job scope. Properly reviewed appointments are provisioned separately by the authorized operator. The runtime can read those records and cannot grant them. Provisioning requires the actual named account and authority evidence. [Contracts, verification and operator scope](../docs/testing/ims-022-waste-writeoff.md)
 
 ### Job readiness and normal closure (IMS-023)
 

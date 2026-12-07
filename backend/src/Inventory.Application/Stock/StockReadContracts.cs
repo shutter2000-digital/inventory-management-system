@@ -55,6 +55,6 @@ public interface IStockReader
     Task<StockMovementView?> MovementAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct);
     Task<StockPostingView?> PostingAsync(Guid id, bool supplierScope, bool jobScope, CancellationToken ct);
     Task<IReadOnlyDictionary<Guid, OriginalIssueView>> OriginalIssuesAsync(Guid[] ids, bool jobScope, CancellationToken ct);
-    Task<IReadOnlyDictionary<Guid, decimal>> ReturnedQuantitiesAsync(Guid[] issueIds, CancellationToken ct);
+    Task<IReadOnlyDictionary<Guid, IssueDispositionTotals>> DispositionTotalsAsync(Guid[] issueIds, CancellationToken ct);
     Task<IssueDispositionsView?> DispositionsAsync(Guid issueId, int offset, int limit, bool jobScope, CancellationToken ct);
 }

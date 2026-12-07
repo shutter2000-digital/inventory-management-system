@@ -25,6 +25,8 @@ const closureQuantities = [
 ] as const satisfies readonly (readonly [keyof JobMaterialReadinessDto, string])[]
 const materialQuantities = [
   ...closureQuantities,
+  ["effectivePostIssueWaste", "Recorded waste"],
+  ["nonWasteNetIssued", "Net issued excluding waste"],
   ["unallocatedDemand", "Unallocated demand"],
   ["remainingIssueDemand", "Remaining to issue"],
 ] as const satisfies readonly (readonly [keyof JobMaterialReadinessDto, string])[]
@@ -80,8 +82,10 @@ function ClosureReadiness({ view }: { view: JobReadinessDto }) {
   const { account } = useVerifiedStaff()
   const allowed = view.actorCanClose && !!view.reviewToken && meetsRequirement(account, jobAccess.close)
   const cancelBlocked = view.cancellationBlocker === "job.closureReconciliation"
+  const wasteSettlement = view.completionBlocker === "job.wasteSettlementRequired"
   return <div className="space-y-3 border-t pt-3 text-sm">
-    {view.status === "active" && <p>{view.completionBlocker === "job.closureReconciliation"
+    {wasteSettlement ? <p>Recorded waste requires an authorized settlement before the job can be completed or cancelled.</p>
+      : view.status === "active" && <p>{view.completionBlocker === "job.closureReconciliation"
       ? "Reconcile issued quantities and outstanding reservations before completion."
       : view.completionBlocker ? "The job cannot be completed in its current state."
         : "Material requirements for normal completion are satisfied."}</p>}
@@ -90,7 +94,7 @@ function ClosureReadiness({ view }: { view: JobReadinessDto }) {
       {allowed && view.status === "active" && view.canComplete &&
         <Button asChild><Link to={jobClosurePath(view.jobId, "complete")}>Complete job</Link></Button>}
       {allowed && view.canCancel && <Button asChild variant="outline"><Link to={jobClosurePath(view.jobId, "cancel")}>Cancel job</Link></Button>}
-      {cancelBlocked && canReadStockHistory(account) && <Button asChild variant="outline">
+      {(cancelBlocked || wasteSettlement) && canReadStockHistory(account) && <Button asChild variant="outline">
         <Link to={jobIssuesHistoryPath(view.jobId)}>View original issues</Link>
       </Button>}
     </div>

@@ -201,15 +201,19 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
                 && (jobScope || movement.RequirementId == null)
             select new OriginalIssueView(movement.Id, movement.MaterialId, movement.BaseUnitId, unit.Symbol,
                 material.AllowedDecimalPlaces, requirement == null ? null : requirement.JobId, movement.RequirementId,
-                -movement.QuantityDelta)
+                -movement.QuantityDelta, receipt.Action == IssueCommands.Post)
         ).ToDictionaryAsync(issue => issue.MovementId, ct);
 
-    public async Task<IReadOnlyDictionary<Guid, decimal>> ReturnedQuantitiesAsync(Guid[] issueIds, CancellationToken ct) =>
+    public async Task<IReadOnlyDictionary<Guid, IssueDispositionTotals>> DispositionTotalsAsync(Guid[] issueIds, CancellationToken ct) =>
         await db.IssueDispositions.AsNoTracking()
-            .Where(row => issueIds.Contains(row.IssueMovementId) && row.Kind == IssueDisposition.ReusableReturn)
+            .Where(row => issueIds.Contains(row.IssueMovementId))
             .GroupBy(row => row.IssueMovementId)
-            .Select(group => new { IssueId = group.Key, Quantity = group.Sum(row => row.QuantityDelta) })
-            .ToDictionaryAsync(row => row.IssueId, row => row.Quantity, ct);
+            .Select(group => new { IssueId = group.Key,
+                Returned = group.Sum(row => row.Kind == IssueDisposition.ReusableReturn ? (decimal?)row.QuantityDelta : null) ?? 0m,
+                Waste = group.Sum(row => row.Kind == IssueDisposition.PostIssueWaste ? (decimal?)row.QuantityDelta : null) ?? 0m,
+                Events = group.Count() })
+            .ToDictionaryAsync(row => row.IssueId, row => new IssueDispositionTotals(
+                row.Returned == 0 ? 0m : row.Returned, row.Waste == 0 ? 0m : row.Waste, row.Events), ct);
 
     public async Task<IssueDispositionsView?> DispositionsAsync(Guid issueId, int offset, int limit, bool jobScope, CancellationToken ct)
     {
@@ -218,8 +222,8 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
         var sources = await OriginalIssuesAsync([issueId], jobScope, ct);
         if (!sources.TryGetValue(issueId, out var issue)) return null;
 
-        var returned = await ReturnedQuantitiesAsync([issueId], ct);
-        var capacity = new IssueDispositionCapacity(issue.IssuedQuantity, returned.GetValueOrDefault(issueId));
+        var totals = await DispositionTotalsAsync([issueId], ct);
+        var capacity = (totals.GetValueOrDefault(issueId) ?? new IssueDispositionTotals()).Against(issue);
         var history = db.IssueDispositions.AsNoTracking().Where(row => row.IssueMovementId == issueId);
         var count = await history.CountAsync(ct);
         var items = await (
@@ -227,7 +231,8 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
             join actor in db.Users on row.ActorId equals actor.Id
             orderby row.RecordedAt descending, row.EventNo descending, row.Id descending
             select new IssueDispositionView(row.Id, row.EventNo, row.Kind, row.QuantityDelta, row.ReturnMovementId,
-                row.EffectiveDate, row.RecordedAt, new StockActor(actor.Id, actor.DisplayName), row.Reason)
+                row.EffectiveDate, row.RecordedAt, new StockActor(actor.Id, actor.DisplayName),
+                row.Kind == IssueDisposition.ReusableReturn ? row.Reason : null)
         ).Skip(offset).Take(limit).ToArrayAsync(ct);
         await transaction.CommitAsync(ct);
         return new IssueDispositionsView(issue, capacity, new StockPage<IssueDispositionView>(items, count));

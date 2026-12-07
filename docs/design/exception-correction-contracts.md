@@ -1,6 +1,6 @@
 # IMS-028 exception and correction contracts
 
-**Proposed for design review.** The approved requirements and the unanswered policy choices are recorded separately. Use this document for effects and eligible combinations, the architecture proposal for persistence and HTTP, and the test design for implementation acceptance. [Company decisions and response record](../requirements/ims-028-company-decisions.md) · [Persistence, API and authorization](../architecture/exception-correction-proposal.md) · [Acceptance design](../testing/ims-028-acceptance-design.md) · [Proposed ADR](../adr/027-bound-exception-and-correction-proposal.md)
+**Q06-D1–D7 policy approval reported by the project owner.** IMS-022 implements the D1/D2 subset with a dedicated technical decision. Use this document for intended effects and eligible combinations, the architecture proposal for persistence and HTTP, and the test design for implementation acceptance. D3–D7 retain separate technical review and implementation gates. [Company decision response record](../requirements/ims-028-company-decisions.md#response-record) · [Implemented D1/D2 decision](../adr/029-controlled-write-off-and-post-issue-waste.md) · [Persistence, API and authorization](../architecture/exception-correction-proposal.md) · [Acceptance design](../testing/ims-028-acceptance-design.md)
 
 ## Source baseline and traceability
 

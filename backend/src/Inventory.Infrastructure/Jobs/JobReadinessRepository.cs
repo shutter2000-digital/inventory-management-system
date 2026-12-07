@@ -38,6 +38,7 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
                 (position.opening_established AND opening.material_id IS NOT NULL) AS "OpeningEstablished",
                 basis.original_approved_quantity AS "OriginalApprovedQuantity",
                 basis.approved_quantity AS "ApprovedQuantity", basis.gross_issued AS "GrossIssued",
+                ims.effective_post_issue_waste(basis.requirement_id) AS "EffectivePostIssueWaste",
                 basis.effective_net_issued AS "EffectiveNetIssued", basis.outstanding_reserved AS "OutstandingReserved",
                 basis.reservation_change_count AS "ReservationChangeCount",
                 CASE WHEN {discloseAvailability} AND material.is_active AND position.opening_established
@@ -56,7 +57,7 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
             new JobMaterialView(row.MaterialId, row.Code, row.Name, row.BaseUnitId, row.UnitSymbol, row.QuantityPrecision,
                 row.Active, row.OpeningEstablished), row.OriginalApprovedQuantity, row.ApprovedQuantity, row.GrossIssued,
             row.EffectiveNetIssued, row.OutstandingReserved, row.ReservationChangeCount, row.CurrentAvailable,
-            row.StockVersion, row.StockPhysicalVersion)).ToArray();
+            row.StockVersion, row.StockPhysicalVersion, row.EffectivePostIssueWaste)).ToArray();
     }
 
     public async Task StageClosureEvidenceAsync(JobClosureEvidenceView evidence, BusinessTransaction transaction, CancellationToken ct)
@@ -98,5 +99,5 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
         string Name, Guid BaseUnitId, string UnitSymbol, short QuantityPrecision, bool Active, bool OpeningEstablished,
         decimal? OriginalApprovedQuantity, decimal? ApprovedQuantity, decimal GrossIssued, decimal EffectiveNetIssued,
         decimal OutstandingReserved, decimal ReservationChangeCount, decimal? CurrentAvailable,
-        long? StockVersion, long? StockPhysicalVersion);
+        long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste);
 }

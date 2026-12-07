@@ -84,6 +84,13 @@ export const zHealthResponse = z.object({
     status: z.string()
 });
 
+export const zIssueDispositionCapacityDto = z.object({
+    effectivePostIssueWasteQuantity: zDecimalString,
+    effectiveReturnedQuantity: zDecimalString,
+    issuedQuantity: zDecimalString,
+    remainingDispositionCapacity: zDecimalString
+});
+
 export const zJobHandoverConfirmationDto = z.object({
     customerHandoverConfirmed: z.boolean(),
     externalHandoverReference: z.string().nullable(),
@@ -202,6 +209,13 @@ export const zPageResponseOfBusinessAuditEventDto = z.object({
 
 export const zPasswordChangeResponse = z.object({
     requiresSignIn: z.boolean()
+});
+
+export const zPostIssueWasteEffectDto = z.object({
+    capacity: zIssueDispositionCapacityDto,
+    dispositionId: z.uuid(),
+    effectiveDate: z.iso.date(),
+    quantity: zDecimalString
 });
 
 export const zReceiptLineRequest = z.object({
@@ -323,6 +337,12 @@ export const zAllocationPlanDto = z.object({
     lines: z.array(zAllocationPlanLineDto),
     planEligible: z.boolean(),
     requirementRevision: zRevisionString
+});
+
+export const zApproveStockControlRequest = z.object({
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(1000),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/)
 });
 
 export const zCancelJobRequest = z.object({
@@ -467,9 +487,11 @@ export const zJobMaterialReadinessDto = z.object({
     currentAvailable: zDecimalString.nullable(),
     currentlyCoverableShortage: zDecimalString.nullable(),
     effectiveNetIssued: zDecimalString,
+    effectivePostIssueWaste: zDecimalString,
     fullyNetIssued: z.boolean(),
     grossIssued: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
     material: zJobMaterialDto,
+    nonWasteNetIssued: zDecimalString,
     originalApprovedQuantity: zDecimalString.nullable(),
     outstandingReserved: zDecimalString,
     remainingIssueDemand: zDecimalString,
@@ -805,6 +827,14 @@ export const zPageResponseOfOpeningBatchSummaryDto = z.object({
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
+export const zPostIssueWasteBasisDto = z.object({
+    capacity: zIssueDispositionCapacityDto,
+    issueMovementId: z.uuid(),
+    jobVersion: zRevisionString,
+    requirementId: z.uuid(),
+    verificationNote: z.string()
+});
+
 export const zReallocateJobStockLineRequest = z.object({
     destinationRequirementId: z.uuid(),
     expectedSourceReservationVersion: zRevisionString,
@@ -829,6 +859,11 @@ export const zRecordStockCountRequest = z.object({
     materialId: z.uuid(),
     notes: z.string().min(0).max(1000).nullish(),
     observedQuantity: zDecimalString
+});
+
+export const zRejectStockControlRequest = z.object({
+    expectedVersion: zRevisionString,
+    reason: z.string().min(1).max(1000)
 });
 
 export const zReleaseJobReservationLineRequest = z.object({
@@ -937,6 +972,9 @@ export const zSessionDto = z.object({
         'stock.issue.post',
         'stock.return.post',
         'stock.waste.post',
+        'stock.writeoff.request',
+        'stock.postissuewaste.request',
+        'controls.director.decide',
         'stock.correction.request',
         'stock.correction.approve',
         'jobs.read',
@@ -1030,6 +1068,58 @@ export const zPageResponseOfStockBalanceDto = z.object({
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
+export const zStockControlEvidenceDto = z.object({
+    kind: z.string().regex(/^inspection$/),
+    reference: z.string().min(1).max(128)
+});
+
+export const zCreatePostIssueWasteRequest = z.object({
+    evidence: zStockControlEvidenceDto,
+    expectedJobVersion: zRevisionString,
+    expectedSourceToken: z.string().regex(/^[0-9a-f]{64}$/),
+    issueMovementId: z.uuid(),
+    quantity: zDecimalString,
+    reason: z.string().min(1).max(1000),
+    supersedesRequestId: z.uuid().nullish(),
+    verificationNote: z.string().min(1).max(1000)
+});
+
+export const zCreateWriteOffRequest = z.object({
+    evidence: zStockControlEvidenceDto,
+    expectedPhysicalVersion: zRevisionString,
+    expectedStockVersion: zRevisionString,
+    inspectionNote: z.string().min(1).max(1000),
+    materialId: z.uuid(),
+    quantity: zDecimalString,
+    reason: z.string().min(1).max(1000),
+    supersedesRequestId: z.uuid().nullish()
+});
+
+export const zStockControlJobDto = z.object({
+    id: z.uuid(),
+    reference: z.string()
+});
+
+export const zStockControlMaterialDto = z.object({
+    baseUnitId: z.uuid(),
+    code: z.string(),
+    id: z.uuid(),
+    name: z.string(),
+    unit: zStockBalanceUnitDto
+});
+
+export const zPostIssueWasteSourceDto = z.object({
+    blocker: z.string().nullable(),
+    capacity: zIssueDispositionCapacityDto,
+    eligible: z.boolean(),
+    issueMovementId: z.uuid(),
+    job: zStockControlJobDto,
+    jobVersion: zRevisionString,
+    material: zStockControlMaterialDto,
+    requirementId: z.uuid(),
+    sourceToken: z.string()
+});
+
 export const zStockCountDto = z.object({
     baseUnitId: z.uuid(),
     countedAt: z.iso.datetime({ offset: true }),
@@ -1062,11 +1152,11 @@ export const zIssueDispositionDto = z.object({
     effectiveDate: z.iso.date(),
     eventNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     id: z.uuid(),
-    kind: z.enum(['reusable_return']),
+    kind: z.enum(['reusable_return', 'post_issue_waste']),
     quantity: zDecimalString,
-    reason: z.string(),
+    reason: z.string().nullable(),
     recordedAt: z.iso.datetime({ offset: true }),
-    returnMovementId: z.uuid()
+    returnMovementId: z.uuid().nullable()
 });
 
 export const zPageResponseOfIssueDispositionDto = z.object({
@@ -1088,6 +1178,52 @@ export const zIssueDispositionsDto = z.object({
     remainingDispositionCapacity: zDecimalString,
     requirementId: z.uuid().nullable(),
     unit: zStockBalanceUnitDto
+});
+
+export const zStockControlDecisionDto = z.object({
+    decidedAt: z.iso.datetime({ offset: true }),
+    decidedBy: zStockHistoryActorDto,
+    operationId: z.uuid(),
+    outcome: z.enum(['posted', 'rejected']),
+    reason: z.string(),
+    resultingVersion: zRevisionString
+});
+
+export const zStockControlSummaryDto = z.object({
+    decidedAt: z.iso.datetime({ offset: true }).nullable(),
+    family: z.enum(['writeOff', 'postIssueWaste']),
+    id: z.uuid(),
+    job: zStockControlJobDto.nullable(),
+    material: zStockControlMaterialDto,
+    quantity: zDecimalString,
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: zStockHistoryActorDto,
+    status: z.enum([
+        'pending',
+        'posted',
+        'rejected'
+    ]),
+    version: zRevisionString
+});
+
+export const zPageResponseOfStockControlSummaryDto = z.object({
+    items: z.array(zStockControlSummaryDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zStockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto = z.object({
+    approvalBlocker: z.string().nullable(),
+    decision: zStockControlDecisionDto.nullable(),
+    effect: zPostIssueWasteEffectDto.nullable(),
+    evidence: zStockControlEvidenceDto,
+    reason: z.string(),
+    resultReferences: z.array(zOperationReference),
+    reviewToken: z.string().nullable(),
+    reviewedBasis: zPostIssueWasteBasisDto.nullable(),
+    summary: zStockControlSummaryDto,
+    supersedesRequestId: z.uuid().nullable()
 });
 
 export const zStockIssueAllocationRequest = z.object({
@@ -1377,6 +1513,40 @@ export const zPageResponseOfUserDto = z.object({
     page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
+export const zWriteOffBasisDto = z.object({
+    available: zDecimalString,
+    inspectionNote: z.string(),
+    onHand: zDecimalString,
+    physicalVersion: zRevisionString,
+    reserved: zDecimalString,
+    stockVersion: zRevisionString
+});
+
+export const zWriteOffEffectDto = z.object({
+    available: zDecimalString,
+    effectiveDate: z.iso.date(),
+    movementId: z.uuid(),
+    onHand: zDecimalString,
+    physicalVersion: zRevisionString,
+    postingId: z.uuid(),
+    quantityDelta: zDecimalString,
+    reserved: zDecimalString,
+    stockVersion: zRevisionString
+});
+
+export const zStockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto = z.object({
+    approvalBlocker: z.string().nullable(),
+    decision: zStockControlDecisionDto.nullable(),
+    effect: zWriteOffEffectDto.nullable(),
+    evidence: zStockControlEvidenceDto,
+    reason: z.string(),
+    resultReferences: z.array(zOperationReference),
+    reviewToken: z.string().nullable(),
+    reviewedBasis: zWriteOffBasisDto.nullable(),
+    summary: zStockControlSummaryDto,
+    supersedesRequestId: z.uuid().nullable()
 });
 
 export const zListBusinessAuditEventsQuery = z.object({
@@ -2168,6 +2338,87 @@ export const zGetStockMovementPath = z.object({
  */
 export const zGetStockMovementResponse = zStockMovementDto;
 
+export const zListPostIssueWasteRequestsQuery = z.object({
+    page: z.int().gte(1).optional(),
+    pageSize: z.int().gte(1).lte(100).optional(),
+    scope: z.enum(['mine', 'review']).optional(),
+    status: z.enum([
+        'pending',
+        'posted',
+        'rejected'
+    ]).optional(),
+    materialId: z.uuid().optional(),
+    requestedFrom: z.iso.date().optional(),
+    requestedTo: z.iso.date().optional()
+});
+
+/**
+ * OK
+ */
+export const zListPostIssueWasteRequestsResponse = zPageResponseOfStockControlSummaryDto;
+
+export const zCreatePostIssueWasteRequestBody = zCreatePostIssueWasteRequest;
+
+export const zCreatePostIssueWasteRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreatePostIssueWasteRequestResponse = zStockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+
+export const zGetPostIssueWasteSourceContextPath = z.object({
+    issueMovementId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetPostIssueWasteSourceContextResponse = zPostIssueWasteSourceDto;
+
+export const zGetPostIssueWasteRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetPostIssueWasteRequestResponse = zStockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+
+export const zApprovePostIssueWasteRequestBody = zApproveStockControlRequest;
+
+export const zApprovePostIssueWasteRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApprovePostIssueWasteRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApprovePostIssueWasteRequestResponse = zStockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+
+export const zRejectPostIssueWasteRequestBody = zRejectStockControlRequest;
+
+export const zRejectPostIssueWasteRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectPostIssueWasteRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectPostIssueWasteRequestResponse = zStockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+
 export const zGetStockPostingPath = z.object({
     id: z.uuid()
 });
@@ -2200,6 +2451,78 @@ export const zPostStockReturnHeaders = z.object({
  * Created
  */
 export const zPostStockReturnResponse = zStockReturnResultDto;
+
+export const zListInStockWriteOffRequestsQuery = z.object({
+    page: z.int().gte(1).optional(),
+    pageSize: z.int().gte(1).lte(100).optional(),
+    scope: z.enum(['mine', 'review']).optional(),
+    status: z.enum([
+        'pending',
+        'posted',
+        'rejected'
+    ]).optional(),
+    materialId: z.uuid().optional(),
+    requestedFrom: z.iso.date().optional(),
+    requestedTo: z.iso.date().optional()
+});
+
+/**
+ * OK
+ */
+export const zListInStockWriteOffRequestsResponse = zPageResponseOfStockControlSummaryDto;
+
+export const zCreateInStockWriteOffRequestBody = zCreateWriteOffRequest;
+
+export const zCreateInStockWriteOffRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateInStockWriteOffRequestResponse = zStockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+
+export const zGetInStockWriteOffRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetInStockWriteOffRequestResponse = zStockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+
+export const zApproveInStockWriteOffRequestBody = zApproveStockControlRequest;
+
+export const zApproveInStockWriteOffRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApproveInStockWriteOffRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApproveInStockWriteOffRequestResponse = zStockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+
+export const zRejectInStockWriteOffRequestBody = zRejectStockControlRequest;
+
+export const zRejectInStockWriteOffRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectInStockWriteOffRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectInStockWriteOffRequestResponse = zStockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
 
 export const zListSuppliersQuery = z.object({
     page: z.int().gte(1).lte(100001).optional().default(1),

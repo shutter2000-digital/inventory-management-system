@@ -111,7 +111,9 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             PhysicalPostingKind.Adjustment => PermissionKeys.AdjustmentsApprove,
             _ => string.Empty
         };
-        var decision = StaffAuthorization.Check(transaction.Actor, [permission]);
+        var decision = draft.Kind == PhysicalPostingKind.InStockWaste
+            ? StockControlAccess.WriteOffApprove.Check(transaction.Actor)
+            : StaffAuthorization.Check(transaction.Actor, [permission]);
         if (decision != AccessDecision.Allowed)
         {
             return new StockStageResult(Failure: BusinessFailure.Denied(decision));
@@ -156,7 +158,8 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             SupplierId = draft.SupplierId,
             DeliveryReference = Optional(draft.DeliveryReference),
             Reason = Optional(draft.Reason),
-            AdjustmentRequestId = draft.AdjustmentRequestId
+            AdjustmentRequestId = draft.AdjustmentRequestId,
+            WriteOffRequestId = draft.WriteOffRequestId
         };
 
         var movements = draft.Lines.Select((line, index) => new StockMovement
@@ -578,6 +581,33 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             resources.Plan.MaterialIds.Select(id => new PostedPosition(id, transitions[id].Before, transitions[id].After)).ToArray()));
     }
 
+    public Guid StagePostIssueWaste(BusinessTransaction transaction, PostIssueWasteRequest request)
+    {
+        var requested = new StockLockPlan([request.MaterialId], [request.JobId]);
+        if (locked is not { } resources || resources.TransactionId != TransactionId() || staged
+            || !resources.Plan.Matches(requested) || request.Status != StockControlRequest.Posted
+            || StockControlAccess.WasteApprove.Check(transaction.Actor) != AccessDecision.Allowed)
+            throw new InvalidOperationException("Approved post-issue waste requires the locked job, position and independent decision.");
+
+        var id = Guid.NewGuid();
+        db.IssueDispositions.Add(new IssueDisposition
+        {
+            Id = id,
+            IssueMovementId = request.IssueMovementId,
+            OperationReceiptId = transaction.ReceiptId,
+            EventNo = 1,
+            Kind = IssueDisposition.PostIssueWaste,
+            QuantityDelta = request.Quantity,
+            WasteRequestId = request.Id,
+            RecordedAt = transaction.RecordedAt,
+            EffectiveDate = StockBusinessDate.At(transaction.RecordedAt),
+            ActorId = transaction.Actor.UserId,
+            Reason = "Approved post-issue waste"
+        });
+        staged = true;
+        return id;
+    }
+
     private static BusinessFailure? ValidateDraft(PhysicalPostingDraft draft, DateOnly today, out string? kind)
     {
         kind = draft.Kind switch
@@ -599,6 +629,12 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         }
         var isReceipt = draft.Kind == PhysicalPostingKind.Receipt;
         var isAdjustment = draft.Kind == PhysicalPostingKind.Adjustment;
+        var isWriteOff = draft.Kind == PhysicalPostingKind.InStockWaste;
+        if (isWriteOff != draft.WriteOffRequestId.HasValue ||
+            (isWriteOff && (draft.WriteOffRequestId == Guid.Empty || draft.Lines.Count != 1)))
+        {
+            return BusinessFailure.Invalid("writeOffRequestId", "A write-off needs an approved request and one movement.");
+        }
         if (isAdjustment != draft.AdjustmentRequestId.HasValue ||
             (isAdjustment && (draft.AdjustmentRequestId == Guid.Empty || draft.Lines.Count != 1 || Optional(draft.Reason) is null)))
         {

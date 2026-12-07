@@ -224,6 +224,9 @@ internal sealed class CatalogueRepository(InventoryDbContext db, PostgreSqlStock
             SELECT (to_regclass('ims.correction_requests') IS NOT NULL OR to_regclass('ims.correction_lines') IS NOT NULL) AS "Value"
             """).SingleAsync(ct);
 
+    public Task<bool> HasPendingStockControlAsync(Guid id, CancellationToken ct) =>
+        db.Set<StockControlRequest>().AnyAsync(row => row.MaterialId == id && row.Status == StockControlRequest.Pending, ct);
+
     private sealed class MaterialRow
     {
         public required Material Material { get; init; }

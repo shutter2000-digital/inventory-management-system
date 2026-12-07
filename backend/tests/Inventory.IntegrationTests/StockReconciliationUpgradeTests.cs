@@ -36,7 +36,8 @@ public sealed class StockReconciliationUpgradeTests(AuthenticationDatabaseFixtur
 
         // The fixture starts at the current schema. Roll back the empty reconciliation tables to test the populated predecessor.
         await migrator.MigrateAsync(BeforeReconciliation);
-        Assert.Equal(["20261207063925_StockReconciliation"], await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal(["20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions"],
+            await context.Database.GetPendingMigrationsAsync());
 
         await using (var owner = new NpgsqlConnection(database.Migration))
         {
@@ -64,6 +65,7 @@ public sealed class StockReconciliationUpgradeTests(AuthenticationDatabaseFixtur
         var blocked = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(BeforeReconciliation));
         Assert.Equal(PostgresErrorCodes.CheckViolation, blocked.SqlState);
         Assert.Contains("stock reconciliation history exists", blocked.MessageText);
+        await migrator.MigrateAsync();
         Assert.Equal(count.GetRawText(), (await GetAsync(manager, countPath)).GetRawText());
         await AssertReconciledAsync(database, item.Material, onHand: 10m, reserved: 0m, physicalVersion: 1, version: 2);
         Assert.Equal(postingBefore.GetRawText(), (await GetAsync(manager, postingPath)).GetRawText());
