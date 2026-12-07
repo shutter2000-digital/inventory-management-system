@@ -108,6 +108,7 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             PhysicalPostingKind.Receipt => PermissionKeys.StockReceiptPost,
             PhysicalPostingKind.Issue => PermissionKeys.StockIssuePost,
             PhysicalPostingKind.InStockWaste => PermissionKeys.StockWastePost,
+            PhysicalPostingKind.Adjustment => PermissionKeys.AdjustmentsApprove,
             _ => string.Empty
         };
         var decision = StaffAuthorization.Check(transaction.Actor, [permission]);
@@ -154,7 +155,8 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             RecordedAt = transaction.RecordedAt,
             SupplierId = draft.SupplierId,
             DeliveryReference = Optional(draft.DeliveryReference),
-            Reason = Optional(draft.Reason)
+            Reason = Optional(draft.Reason),
+            AdjustmentRequestId = draft.AdjustmentRequestId
         };
 
         var movements = draft.Lines.Select((line, index) => new StockMovement
@@ -583,6 +585,7 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             PhysicalPostingKind.Receipt => "receipt",
             PhysicalPostingKind.Issue => "issue",
             PhysicalPostingKind.InStockWaste => "in_stock_waste",
+            PhysicalPostingKind.Adjustment => "adjustment",
             _ => null
         };
 
@@ -595,6 +598,12 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             return BusinessFailure.Invalid("effectiveDate", "Use the current Colombo business date.");
         }
         var isReceipt = draft.Kind == PhysicalPostingKind.Receipt;
+        var isAdjustment = draft.Kind == PhysicalPostingKind.Adjustment;
+        if (isAdjustment != draft.AdjustmentRequestId.HasValue ||
+            (isAdjustment && (draft.AdjustmentRequestId == Guid.Empty || draft.Lines.Count != 1 || Optional(draft.Reason) is null)))
+        {
+            return BusinessFailure.Invalid("adjustmentRequestId", "An adjustment needs a request, one movement and a decision reason.");
+        }
         if (!CatalogueText.ValidText(draft.Reason, CatalogueText.NotesLength) ||
             !CatalogueText.ValidText(draft.DeliveryReference, ReceiptCommands.ReferenceLength) ||
             (!isReceipt && (draft.SupplierId is not null || Optional(draft.DeliveryReference) is not null)))
@@ -618,8 +627,9 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         var isIssue = draft.Kind == PhysicalPostingKind.Issue;
         foreach (var line in draft.Lines)
         {
-            if ((isReceipt ? line.QuantityDelta <= 0 : line.QuantityDelta >= 0)
-                || !CatalogueText.ValidText(line.NonJobPurpose, 1000)
+            var invalidSign = isAdjustment ? line.QuantityDelta == 0
+                : isReceipt ? line.QuantityDelta <= 0 : line.QuantityDelta >= 0;
+            if (invalidSign || !CatalogueText.ValidText(line.NonJobPurpose, 1000)
                 || isIssue != (Optional(line.NonJobPurpose) is not null))
             {
                 return BusinessFailure.Invalid("lines", "Supply movement signs and source details for the posting kind.");

@@ -267,6 +267,14 @@ Controlled waste and write-off remain in the Q-06 and IMS-028 scope.
 dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~JobClosure|FullyQualifiedName~JobReservation|FullyQualifiedName~JobActivation|FullyQualifiedName~StockIssue|FullyQualifiedName~StockReturn|FullyQualifiedName~PostgreSqlMigrationTests'
 ```
 
+### Physical counts and independent adjustments (IMS-027)
+
+`POST /api/v1/stock/counts` saves an immutable observation against a reviewed physical version. `POST /api/v1/stock/adjustments` derives the discrepancy from a count. A distinct authorized reviewer approves or rejects the pending request. Approval rechecks the current physical version and reservations and commits one signed `adjustment` movement, its posting, decision, audit and operation receipt in one transaction. List and detail endpoints expose count and decision history. [Stock reconciliation ADR](../docs/adr/026-stock-counts-and-independent-adjustments.md) · [API contract](../docs/architecture/api-design.md#8-counts-adjustment-and-correction-uc-05-uc-13)
+
+```sh
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --filter 'FullyQualifiedName~StockReconciliation|FullyQualifiedName~PostgreSqlMigrationTests|FullyQualifiedName~CatalogueTests'
+```
+
 ## Author migrations
 
 ```sh
