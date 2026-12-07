@@ -6,13 +6,14 @@ import {
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
-  canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
+  canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, canRecordCount,
   hasPermission, hasStandardMaterialScope, issueAccess, jobAccess, meetsRequirement, openingAccess, permissions as p,
-  receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, type PermissionRequirement,
+  receiptAccess, reconciliationAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, type PermissionRequirement,
 } from "@/lib/auth/permissions"
 import { issuePath, returnsPath } from "./inventory-paths"
 import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
 import { usersPath } from "./user-paths"
+import { adjustmentsPath, countsPath, newCountPath } from "./reconciliation-paths"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
 type Group = typeof groups[number]
@@ -42,8 +43,8 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "returns", label: "Return stock", icon: ArchiveRestore, route: returnsPath, group: "Operations", access: returnAccess, scope: canPostReturn, availability: "implemented", contextual: true },
   { id: "movements", label: "Stock movements", icon: ArrowLeftRight, route: "/app/inventory/movements", group: "Operations", access: stockHistoryAccess, scope: canReadStockHistory, availability: "implemented" },
   { id: "jobs", label: "Jobs", icon: Wrench, route: jobsPath, group: "Operations", access: jobAccess.read, availability: "implemented" },
-  { id: "counts", label: "Counts", icon: ClipboardList, route: "/app/reconciliation/counts", group: "Control", access: { all: [p.countsRead] }, availability: "planned" },
-  { id: "adjustments", label: "Adjustments", icon: ClipboardCheck, route: "/app/reconciliation/adjustments", group: "Control", access: { all: [p.adjustmentsRead] }, availability: "planned" },
+  { id: "counts", label: "Counts", icon: ClipboardList, route: countsPath, group: "Control", access: reconciliationAccess.counts, availability: "implemented" },
+  { id: "adjustments", label: "Adjustments", icon: ClipboardCheck, route: adjustmentsPath, group: "Control", access: reconciliationAccess.adjustments, availability: "implemented" },
   { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
   { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: openingAccess, availability: "implemented" },
   { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, availability: "planned" },
@@ -104,9 +105,22 @@ const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
 const jobRecord = new RegExp(`^${jobsPath}/${recordId}(?:/(.*))?$`)
 const jobRequirement = new RegExp(`^requirements/(?:new|${recordId})$`)
 const userDetail = new RegExp(`^${usersPath}/${recordId}$`)
+const countDetail = new RegExp(`^${countsPath}/${recordId}$`)
+const countRequest = new RegExp(`^${countsPath}/${recordId}/request-adjustment$`)
+const adjustmentDetail = new RegExp(`^${adjustmentsPath}/${recordId}$`)
 
 function detailAccess(account: SessionDto, path: string) {
   return jobDetailAccess(account, path) ?? inventoryDetailAccess(account, path) ?? userDetailAccess(account, path)
+    ?? reconciliationDetailAccess(account, path)
+}
+
+function reconciliationDetailAccess(account: SessionDto, path: string) {
+  if (path === newCountPath) return canRecordCount(account)
+  if (countDetail.test(path)) return meetsRequirement(account, reconciliationAccess.counts)
+  if (countRequest.test(path)) {
+    return meetsRequirement(account, reconciliationAccess.counts) && meetsRequirement(account, reconciliationAccess.request)
+  }
+  if (adjustmentDetail.test(path)) return meetsRequirement(account, reconciliationAccess.adjustments)
 }
 
 function userDetailAccess(account: SessionDto, path: string) {

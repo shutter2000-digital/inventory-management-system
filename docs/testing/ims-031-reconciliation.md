@@ -1,0 +1,67 @@
+# IMS-031 count and adjustment verification
+
+Increment A covers physical count, adjustment request, independent review and historical evidence on the merged IMS-027 API. It traces UI-14/15, UX-T11–13 and UC-05 to FR-REC-01–04 and BR-03/10. The remaining correction and job-exception screens depend on reviewed IMS-029/030 contracts and applicable company decisions. [Issue #31](https://github.com/shutter2000-digital/inventory-management-system/issues/31) · [IMS-027 backend](../adr/026-stock-counts-and-independent-adjustments.md) · [Staff routes](../../frontend/README.md#counts-and-adjustments-ims-031-increment-a)
+
+## Browser and PostgreSQL evidence
+
+The Playwright scenarios use the built application, same-origin API, synthetic named staff and the disposable `ims_e2e_ui` database. Quantities below are on hand, reserved and available, in the material’s own unit.
+
+| Scenario | Expected record and balance |
+| --- | --- |
+| A · Positive adjustment | Observe 12 against 10/0/10. The count and request preserve 10/0/10. The requester holding both grants cannot decide. A distinct reviewer posts +2, reaching 12/0/12 with exactly one adjustment movement. |
+| B · Reservation conflict | Observe 4 against 12/5/7. A request for −8 remains pending after an independent approval fails for reserved stock. An authorized release of 2 reaches 12/3/9 and preserves the physical count version. Approval then reaches 4/3/1 with one −8 movement. A separate material and job keep their original 3/1/2 balance and allocation history. |
+| C · Stale observation | Observe 5 against 6/0/6. A verified receipt and a non-job issue offset to 6/0/6 but advance the physical version. Approval fails as stale. A separate rejection records the decision and leaves the count and balance intact. |
+| D · Matching stock and verified zero | At 4/0/4, record 4 as a matching count and 0 as a genuine observation. Both are evidence only. |
+| E and F · Decimal and recovery | Observe 9.75 against 10.50/2.00/8.50. The independent −0.75 approval commits, but its first response is interrupted. Authorized status and replay confirm the original request. The balance is 9.75/2.00/7.75 and the decision, receipt and movement each occur once. A changed payload conflicts and a different actor cannot recover the approval. |
+
+The read-only SQL checks exact stored count and decision fields, per-scenario cardinality, physical and reservation ledgers, posting and movement linkage, decision independence, successful action audit and receipt links, failed attempts, replay, and immutability guards. Its expected quantities are fixed in SQL. Existing IMS-027 integration tests exercise the database write boundaries, contention and rollback. [Browser scenarios](../../tests/e2e/reconciliation.spec.ts) · [Read-only SQL](../../tests/e2e/fixtures/reconciliation-evidence.sql)
+
+## Reproduce the focused evidence
+
+Use the pinned toolchain and disposable same-origin staff stack from the browser guide. Keep the normal IMS-018 and IMS-026 tests and evidence in the full run. [Browser setup](../../.github/workflows/README.md#reproduce-browser-checks-locally)
+
+```sh
+pnpm --dir frontend install --frozen-lockfile
+pnpm --dir tests/e2e install --frozen-lockfile
+export IMS_E2E_RECONCILIATION_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
+export IMS_E2E_RECONCILIATION_EVIDENCE_DIR="$(mktemp -d)"
+reconciliation="$IMS_E2E_RECONCILIATION_EVIDENCE_DIR"
+PLAYWRIGHT_JUNIT_OUTPUT_FILE="$reconciliation/browser-ui.xml" \
+  pnpm --dir tests/e2e test:auth-ui reconciliation.spec.ts --reporter=list,junit
+ims_compose exec -T postgres psql -qXAt -U ims_admin -d ims_e2e_ui \
+  -v reconciliation_tag="$IMS_E2E_RECONCILIATION_TAG" \
+  -v self_key="$(jq -er .self "$reconciliation/positive-keys.json")" \
+  -v reservation_conflict_key="$(jq -er .conflict "$reconciliation/reserved-keys.json")" \
+  -v stale_key="$(jq -er .stale "$reconciliation/stale-keys.json")" \
+  -v replay_key="$(jq -er .replay "$reconciliation/decimal-keys.json")" \
+  < tests/e2e/fixtures/reconciliation-evidence.sql > "$reconciliation/postgresql.json"
+jq '{scope,status,runTag,assertions,balances,failures}' "$reconciliation/postgresql.json"
+```
+
+CI retains the combined staff browser report, applied synthetic operation keys and PostgreSQL JSON in `ims-031-reconciliation-evidence`. The seven synthetic views are captured under `tests/e2e/test-results/ims-031-visual/` and retained in `ims-031-visual-review`. The views cover count entry, recorded discrepancy, pending queue, mobile approval, reservation conflict, posting evidence and stale rejection.
+
+## Executed verification
+
+Local checks used Node 24.23.0, pnpm 11.9.0 and .NET SDK 10.0.404.
+
+| Command or check | Result |
+| --- | --- |
+| `pnpm --dir frontend install --frozen-lockfile` and `pnpm --dir tests/e2e install --frozen-lockfile` | Both installs passed. |
+| `pnpm --dir frontend lint`, `typecheck`, `test` and `build` | Lint, strict TypeScript and the production build passed. All 142 Vitest tests passed, including 13 reconciliation tests. |
+| `dotnet restore backend/Inventory.slnx --locked-mode` and `dotnet build backend/Inventory.slnx --configuration Release --no-restore` | Both passed. |
+| `dotnet test backend/tests/Inventory.UnitTests/Inventory.UnitTests.csproj --configuration Release --no-build` | All 124 unit tests passed. |
+| `node frontend/scripts/generate-api.mjs --check --no-build` | Both contract checks passed. The OpenAPI contract still has 73 operations and the generated TypeScript and Zod match. |
+| `pnpm --dir tests/e2e test:auth-ui reconciliation.spec.ts` and `psql` with `reconciliation-evidence.sql` | All five browser tests and 53 SQL assertions passed. The verification retained the seven synthetic screenshots. |
+
+The local browser check used the production frontend build through a loopback Vite preview proxy, ASP.NET Core and a disposable native PostgreSQL 18.1 database. Windows could not open the `dockerDesktopLinuxEngine` named pipe. The full PostgreSQL integration and Compose suites use the standard GitHub CI jobs. [CI configuration](../../.github/workflows/ci.yaml)
+
+## IS3200 demonstration
+
+1. Open Counts and observe 12 against the synthetic stock balance of 10. Show the saved +2 discrepancy and the unchanged current stock.
+2. Request the exact adjustment with a reason. Show the pending review and the independence requirement for the requester.
+3. Switch to the authorized reviewer. Compare recorded evidence and current stock, approve, and follow the posting to its movement and audit references.
+4. Show the negative scenario with reservations. Approval remains pending until the existing job workflow releases the necessary allocation. Show the stale scenario and its history after independent rejection.
+
+This demonstrates traceable discrepancy recording, independent accountability, protection of reserved materials, and exact stock reconciliation.
+
+Issue #31 remains open for the dependent correction, waste, write-off, replacement, overrun and exceptional job decision screens. The Q-03 company role decision and Q06-D1–D7 exception and correction decisions remain outstanding. [Company decisions](../requirements/company-validation.md) · [Q-06 decision record](../requirements/ims-028-company-decisions.md)

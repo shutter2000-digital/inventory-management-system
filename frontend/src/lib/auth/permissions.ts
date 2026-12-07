@@ -28,7 +28,10 @@ export const permissions = {
   jobsRelease: "jobs.release",
   jobsClose: "jobs.close",
   countsRead: "counts.read",
+  countsRecord: "counts.record",
   adjustmentsRead: "adjustments.read",
+  adjustmentsRequest: "adjustments.request",
+  adjustmentsApprove: "adjustments.approve",
   openingPrepare: "opening.prepare",
   openingApprove: "opening.approve",
   businessAuditRead: "audit.business.read",
@@ -112,6 +115,18 @@ export function canReadStock(account: SessionDto) {
 
 export function canReadStockDetail(account: SessionDto) {
   return meetsRequirement(account, stockBalanceAccess) && hasStandardInventoryRole(account)
+}
+
+export const reconciliationAccess = {
+  counts: { all: [permissions.countsRead] },
+  record: { all: [permissions.countsRead, permissions.countsRecord] },
+  adjustments: { all: [permissions.adjustmentsRead] },
+  request: { all: [permissions.adjustmentsRead, permissions.adjustmentsRequest] },
+  decide: { all: [permissions.adjustmentsRead, permissions.adjustmentsApprove] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canRecordCount(account: SessionDto) {
+  return meetsRequirement(account, reconciliationAccess.record) && canReadStockDetail(account)
 }
 
 export function canReadStockHistory(account: SessionDto) {

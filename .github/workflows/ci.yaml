@@ -168,15 +168,19 @@ jobs:
           ims_compose exec -T postgres psql -qX -U ims_admin -d ims_e2e_ui < tests/e2e/fixtures/staff-roles.sql
           IMS_E2E_GATE1_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
           IMS_E2E_GATE2_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
+          IMS_E2E_RECONCILIATION_TAG="$(openssl rand -hex 3 | tr '[:lower:]' '[:upper:]')"
           gate2="$RUNNER_TEMP/ims-gate-2"
-          mkdir -p "$RUNNER_TEMP/ims-gate-1" "$gate2"
+          reconciliation="$RUNNER_TEMP/ims-reconciliation"
+          mkdir -p "$RUNNER_TEMP/ims-gate-1" "$gate2" "$reconciliation"
           browser_status=0
           PLAYWRIGHT_JUNIT_OUTPUT_FILE="$RUNNER_TEMP/ims-gate-1/browser-ui.xml" IMS_E2E_GATE1_TAG="$IMS_E2E_GATE1_TAG" \
             IMS_E2E_GATE2_TAG="$IMS_E2E_GATE2_TAG" IMS_E2E_GATE2_EVIDENCE_DIR="$gate2" \
+            IMS_E2E_RECONCILIATION_TAG="$IMS_E2E_RECONCILIATION_TAG" IMS_E2E_RECONCILIATION_EVIDENCE_DIR="$reconciliation" \
           IMS_E2E_AUTH_USERNAME="$Identity__Bootstrap__Username" IMS_E2E_AUTH_PASSWORD="$Identity__Bootstrap__Password" \
             pnpm --dir tests/e2e test:auth-ui --reporter=list,junit || browser_status=$?
           if [ -f "$RUNNER_TEMP/ims-gate-1/browser-ui.xml" ]; then
             cp "$RUNNER_TEMP/ims-gate-1/browser-ui.xml" "$gate2/"
+            cp "$RUNNER_TEMP/ims-gate-1/browser-ui.xml" "$reconciliation/"
           fi
           if [ "$browser_status" -ne 0 ]; then
             exit "$browser_status"
@@ -194,6 +198,17 @@ jobs:
             exit 1
           fi
           jq -c '{scope,status,runTag,migrations,checkCounts}' "$gate2/postgresql.json"
+          if ! ims_compose exec -T postgres psql -qXAt -U ims_admin -d ims_e2e_ui \
+            -v reconciliation_tag="$IMS_E2E_RECONCILIATION_TAG" \
+            -v self_key="$(jq -er .self "$reconciliation/positive-keys.json")" \
+            -v reservation_conflict_key="$(jq -er .conflict "$reconciliation/reserved-keys.json")" \
+            -v stale_key="$(jq -er .stale "$reconciliation/stale-keys.json")" \
+            -v replay_key="$(jq -er .replay "$reconciliation/decimal-keys.json")" \
+            < tests/e2e/fixtures/reconciliation-evidence.sql > "$reconciliation/postgresql.json"; then
+            if [ -s "$reconciliation/postgresql.json" ]; then jq '.failures' "$reconciliation/postgresql.json"; fi
+            exit 1
+          fi
+          jq -c '{scope,status,runTag,assertions,balances}' "$reconciliation/postgresql.json"
       - name: Retain Gate 1 evidence
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         with:
@@ -262,6 +277,22 @@ jobs:
         with:
           name: ims-026-visual-review
           path: tests/e2e/test-results/ims-026-visual/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Retain IMS-031 reconciliation evidence
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-031-reconciliation-evidence
+          path: ${{ runner.temp }}/ims-reconciliation/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Upload IMS-031 visual review
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: ims-031-visual-review
+          path: tests/e2e/test-results/ims-031-visual/
           if-no-files-found: ignore
           retention-days: 14
       - name: Remove disposable services
