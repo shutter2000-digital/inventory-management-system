@@ -745,10 +745,15 @@ export type OperationalMaterialLookup = {
     unit: string;
 };
 
-export type PageResponseOfBusinessAuditEventDto = {
-    items: Array<BusinessAuditEventDto>;
 export type PageResponseOfAdjustmentDto = {
     items: Array<AdjustmentDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfBusinessAuditEventDto = {
+    items: Array<BusinessAuditEventDto>;
     page: number;
     pageSize: number;
     totalCount: number;
