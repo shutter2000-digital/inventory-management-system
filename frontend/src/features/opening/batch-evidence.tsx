@@ -4,6 +4,7 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Timestamp } from "@/components/inventory/read-feedback"
 import { RecordLink } from "@/components/inventory/record-links"
+import { StaffReference } from "@/components/inventory/staff-reference"
 import { catalogueDetail } from "@/features/catalogue/api"
 import { isZeroQuantity } from "@/features/materials/quantity"
 import type { MaterialDto, OpeningBatchDto, OpeningBatchSummaryDto, OpeningLineDto } from "@/lib/api/generated/types.gen"
@@ -20,11 +21,6 @@ export function BatchStatus({ status }: { status: OpeningBatchSummaryDto["status
     ? "border-warning/35 bg-warning/10 text-warning" : status === "posted" ? "border-success/35 bg-success/10 text-success" : undefined}>
     {openingStatusLabels[status]}
   </Badge>
-}
-
-export function StaffReference({ id }: { id: string }) {
-  const { account } = useVerifiedStaff()
-  return id === account.userId ? <span>{account.displayName} (you)</span> : <span className="font-mono text-xs wrap-break-word">{id}</span>
 }
 
 export function useOpeningMaterials(lines: OpeningLineDto[]) {
@@ -44,7 +40,6 @@ export function BatchEvidence({ batch }: { batch: OpeningBatchDto }) {
       <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-3 [&_dd]:wrap-break-word [&_dt]:text-muted-foreground">
         <div><dt>Observation date</dt><dd><time dateTime={batch.baselineDate}>{batch.baselineDate}</time></dd></div>
         <div><dt>Source reference</dt><dd className="whitespace-pre-wrap">{batch.sourceReference}</dd></div>
-        <div><dt>Revision</dt><dd className="font-mono">{batch.version}</dd></div>
         <div><dt>Prepared by</dt><dd><StaffReference id={batch.preparedBy} /></dd></div>
         <div><dt>Prepared</dt><dd><Timestamp value={batch.preparedAt} /></dd></div>
         {batch.submittedAt && <div><dt>Submitted</dt><dd><Timestamp value={batch.submittedAt} /></dd></div>}
@@ -81,9 +76,9 @@ export function OpeningLines({ batch, label = "Opening material lines" }: { batc
             <TableCell className="min-w-28 whitespace-normal wrap-break-word">
               {material ? <><span className="block font-medium">{material.name}</span>
                 <span className="text-xs text-muted-foreground">{material.code}</span></>
-                : <span className="font-mono text-xs">{line.materialId}</span>}
+                : <span className="text-muted-foreground">Material details unavailable</span>}
             </TableCell>
-            <TableCell className="max-w-44 whitespace-normal wrap-break-word">{unit ?? <span className="font-mono text-xs">{line.baseUnitId}</span>}</TableCell>
+            <TableCell className="max-w-44 whitespace-normal wrap-break-word">{unit ?? "Unit unavailable"}</TableCell>
             <TableCell className="text-right tabular-nums">{line.quantity}</TableCell>
             <TableCell className="max-w-48 whitespace-normal wrap-break-word">{line.sourceRowReference ?? "—"}</TableCell>
             <TableCell className="pr-4">

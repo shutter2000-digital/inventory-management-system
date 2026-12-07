@@ -10,6 +10,8 @@ export const jobRequirementPath = (jobId: string, materialId?: string) =>
   `${jobPath(jobId)}/requirements/${materialId ? pathSegment(materialId) : "new"}`
 export const jobAllocationPath = (jobId: string) => `${jobPath(jobId)}/allocation`
 export const jobReservationsPath = (jobId: string) => `${jobPath(jobId)}/reservations`
+export const jobIssuePath = (jobId: string) => `${jobPath(jobId)}/issue`
+export const jobClosurePath = (jobId: string, action: "complete" | "cancel") => `${jobPath(jobId)}/${action}`
 
 export function isJobRevision(value: string) {
   return zRevisionString.safeParse(value).success && value !== "0"

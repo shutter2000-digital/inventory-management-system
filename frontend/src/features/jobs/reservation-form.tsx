@@ -1,14 +1,11 @@
-import { useEffect, useId, useRef, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
-import { ChevronsUpDown } from "lucide-react"
 import { useForm } from "react-hook-form"
-import { FieldControl, NotesField, TextField } from "@/components/inventory/field-control"
+import { NotesField, TextField } from "@/components/inventory/field-control"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
-import { useDebouncedSearch } from "@/components/inventory/use-list-filters"
 import { LoadingState } from "@/components/shared/states"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
-import { isZeroQuantity, requiredQuantity } from "@/features/materials/quantity"
+import { isZeroQuantity, quantityMillionths, requiredQuantity } from "@/features/materials/quantity"
 import { isBusinessLocked, type BusinessCommand } from "@/lib/api/business-operations"
 import type {
   GetJobReservationsData, JobReallocationOperationDto, JobReservationDto, JobReservationOperationDto, JobReservationsResponseDto, JobSummaryDto,
@@ -16,7 +13,8 @@ import type {
 import { useBusinessOperation } from "@/lib/api/use-business-operation"
 import { canReadStockDetail, jobAccess, meetsRequirement } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
-import { jobReadiness, jobReservations, jobsList, reallocateStock, releaseReservation, reserveStock } from "./api"
+import { jobReadiness, jobReservations, reallocateStock, releaseReservation, reserveStock } from "./api"
+import { JobPicker } from "./job-picker"
 import { JobConfirmation, JobFormProblem, jobWriteError, mapJobErrors, needsJobRefresh, reasonableEvidence, validJobPayload } from "./job-forms"
 import { JobCard, MaterialName, Quantity } from "./job-values"
 
@@ -40,13 +38,8 @@ const labels = {
 } as const
 
 function exceeds(quantity: string, limit: string) {
-  function millionths(value: string) {
-    const [whole, fraction = ""] = value.split(".")
-    return BigInt(whole + fraction.padEnd(6, "0"))
-  }
-  return millionths(quantity) > millionths(limit)
+  return quantityMillionths(quantity) > quantityMillionths(limit)
 }
-
 export function ReservationForm({ initial, parameters, selection, onClose }: {
   initial: JobReservationsResponseDto; parameters: NonNullable<GetJobReservationsData["query"]>
   selection: ReservationSelection; onClose: () => void
@@ -209,7 +202,8 @@ export function ReservationForm({ initial, parameters, selection, onClose }: {
           </dl>}
           <fieldset disabled={locked || refreshing || !usable} className="min-w-0 space-y-4">
             {kind === "reallocate" && <div className="max-w-lg space-y-3">
-              <DestinationPicker sourceId={jobId} target={target} disabled={locked || refreshing || !usable} onSelect={setTarget} />
+              <JobPicker label="Destination job" activeOnly excludeId={jobId} value={target?.id} selectedLabel={target && `${target.jobCardReference} · ${target.title}`}
+                disabled={locked || refreshing || !usable} onSelect={(job) => setTarget(job ?? undefined)} />
               {target && (destination.isPending ? <LoadingState label="Loading destination requirements…" /> : destination.isError
                 ? <ReadFailure error={destination.error} retry={() => void destination.refetch()} /> : destinationLine
                   ? <p className="text-sm">Destination unallocated demand · <Quantity value={destinationLine.unallocatedDemand} unit={unit} /></p>
@@ -247,53 +241,4 @@ export function ReservationForm({ initial, parameters, selection, onClose }: {
       </dl>}
     </JobConfirmation>
   </div>
-}
-
-function DestinationPicker({ sourceId, target, disabled, onSelect }: {
-  sourceId: string; target?: JobSummaryDto; disabled: boolean; onSelect: (target: JobSummaryDto) => void
-}) {
-  const { scope } = useVerifiedStaff()
-  const id = useId()
-  const searchId = useId()
-  const selectionId = useId()
-  const [open, setOpen] = useState(false)
-  const [input, setInput] = useState("")
-  const [page, setPage] = useState(1)
-  const { search, waiting } = useDebouncedSearch(input)
-  const jobs = useQuery({ ...jobsList(scope, { status: "active", page, pageSize: 20, search, sort: "jobCardReference", direction: "asc" }),
-    enabled: open && !disabled && !waiting })
-  const candidates = jobs.data?.items.filter((item) => item.id !== sourceId) ?? []
-  const end = Math.min(5001, Math.max(1, Math.ceil((jobs.data?.totalCount ?? 0) / 20)))
-  return <FieldControl id={id} label="Destination job" required>
-    <Popover open={open && !disabled} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
-        <Button id={id} type="button" variant="outline" disabled={disabled} aria-label="Destination job" aria-describedby={selectionId}
-          className="h-auto min-h-9 w-full min-w-0 justify-between py-2 text-left font-normal whitespace-normal">
-          <span id={selectionId} className="min-w-0 wrap-break-word">{target ? `${target.jobCardReference} · ${target.title}` : "Choose an active job"}</span>
-          <ChevronsUpDown aria-hidden="true" />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent aria-label="Choose destination job" align="start"
-        className="w-[min(23rem,calc(100vw-2rem))] max-h-(--radix-popover-content-available-height) space-y-2 overflow-y-auto">
-        <TextField id={searchId} type="search" label="Search active jobs" value={input} maxLength={128}
-          onChange={(event) => { setInput(event.target.value); setPage(1) }} />
-        {waiting || jobs.isPending ? <LoadingState label="Loading active jobs…" /> : jobs.isError
-          ? <ReadFailure error={jobs.error} retry={() => void jobs.refetch()} /> : <>
-            {candidates.length === 0 && <p className="text-sm text-muted-foreground">No other active jobs on this page.</p>}
-            <ul aria-label="Available destination jobs" className="max-h-52 overflow-y-auto">
-              {candidates.map((job) => <li key={job.id}><Button type="button" variant="ghost"
-                className="h-auto min-h-8 w-full justify-start py-2 text-left whitespace-normal"
-                onClick={() => { onSelect(job); setOpen(false) }}>
-                <span className="min-w-0 wrap-break-word">{job.jobCardReference} · {job.title}</span>
-              </Button></li>)}
-            </ul>
-            {(page > 1 || end > 1) && <div className="flex flex-wrap items-center justify-between gap-2">
-              <Button size="sm" type="button" variant="outline" disabled={page <= 1} onClick={() => setPage(page - 1)}>Previous jobs</Button>
-              <span className="text-xs">Page {page} of {end}</span>
-              <Button size="sm" type="button" variant="outline" disabled={page >= end} onClick={() => setPage(page + 1)}>Next jobs</Button>
-            </div>}
-          </>}
-      </PopoverContent>
-    </Popover>
-  </FieldControl>
 }

@@ -6,6 +6,12 @@ import { afterEach, beforeEach, vi } from "vitest"
 HTMLElement.prototype.scrollIntoView ??= vi.fn()
 
 beforeEach(() => {
+  // Checkbox uses ResizeObserver to size its form input. Browser tests cover real layout.
+  vi.stubGlobal("ResizeObserver", class {
+    observe = vi.fn()
+    unobserve = vi.fn()
+    disconnect = vi.fn()
+  })
   vi.stubGlobal(
     "matchMedia",
     vi.fn((query: string) => ({

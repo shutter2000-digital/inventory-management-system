@@ -198,7 +198,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
             HttpStatusCode.Conflict, "catalogue.archiveBlocked");
 
         await database.SetSyntheticPositionAsync(id, onHand: 0, reserved: 0, revision: 1);
-        await database.ExecuteAsMigratorAsync("CREATE TABLE ims.adjustment_requests (id uuid PRIMARY KEY)");
+        await database.ExecuteAsMigratorAsync("CREATE TABLE ims.correction_requests (id uuid PRIMARY KEY)");
         try
         {
             await AssertWriteProblemAsync(manager, HttpMethod.Post, $"{Materials}/{id}/archive", ArchiveRequest("1"),
@@ -206,7 +206,7 @@ public sealed class CatalogueTests(AuthenticationDatabaseFixture database) : ICl
         }
         finally
         {
-            await database.ExecuteAsMigratorAsync("DROP TABLE ims.adjustment_requests");
+            await database.ExecuteAsMigratorAsync("DROP TABLE ims.correction_requests");
         }
         var archived = await ArchiveAsync(manager, Materials, id, "1");
         Assert.False(archived.GetProperty("active").GetBoolean());

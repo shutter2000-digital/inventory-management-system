@@ -251,11 +251,13 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: WF-01–03/06/09; AT-01–04/07.
 - Acceptance. Exercise receipt → signed-off activation with full and partial availability → phased issues → return and supported waste → handover/cancellation. Reconcile ledger, amounts, BOM provenance and projection. Verify rollback, wrong-role, concurrent reservations/issues and decimal materials. Record actual results and unresolved mandatory write-off/waste or role paths.
+- Engineering evidence. The supported routine scenarios reconcile in the staff UI and the PostgreSQL ledger, including the original receipt, reserve, issue and return sequence. WF-03 and AT-04 remain blocked by Q-06 and IMS-028. IMS-027 can proceed with the accepted IMS-014 and IMS-015 dependencies and supplies the count and adjustment design for IMS-028. [Gate 2 evidence](../testing/gate-2.md)
 
 **IMS-027 — Counts and independent adjustments**
 
 - Traceability: FR-REC-01–04; BR-03/10; API-T13–15.
 - Acceptance. Support quarterly full and monthly high-value counts. Capture physical version; observation/request do not change ledger. Distinct Director decision rechecks versions including offsetting moves, approved evidence and capacity. Deny self-approval and below-reserved effects without allocation resolution. Commit and replay once.
+- Runtime handoff. Record one material per call using its current physical version and the approved stockroom counting procedure. Use the count and adjustment history to review recurring observations. The API, signed movement and audit evidence are available for IMS-026 verification and IMS-031 UI work. Q-07b confirms the count cadence and Q-03 governs live reviewer provisioning. [Stock reconciliation ADR](../adr/026-stock-counts-and-independent-adjustments.md)
 
 **IMS-028 — Resolve exception and correction contracts**
 
@@ -434,7 +436,7 @@ Reviewed [IMS-001](https://github.com/shutter2000-digital/inventory-management-s
 
 ### Recommended next sequence
 
-Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. IMS-024 provides staff job and reservation screens. IMS-025 adds issue, disposition and closure screens, followed by IMS-026 integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
+Gate 2 now has durable jobs, activation and reservations, source-aware issues, verified reusable returns, readiness, and ordinary closure. IMS-024 provides staff job and reservation screens. IMS-025 provides source-aware issue, reusable return and ordinary closure screens with [workflow evidence](../testing/ims-025.md). IMS-026 follows with integrated verification. IMS-028/030 review Q-06 exceptions. Storekeeper and Supervisor roles, Q-08 duplicate references and Q-12 late posting each need a separate review. [Gate 2 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ## 10. Suggested issue template
 

@@ -105,6 +105,7 @@ public sealed class PostgreSqlMigrationTests
             Assert.Equal(3, reader.GetInt64(1));
             Assert.Equal(16, reader.GetInt64(2));
             Assert.Equal(20, reader.GetInt64(3));
+            Assert.Equal(22, reader.GetInt64(3));
             Assert.Equal(11, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
