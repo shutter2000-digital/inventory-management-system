@@ -15,7 +15,7 @@ namespace Inventory.IntegrationTests;
 
 public sealed class StockReconciliationUpgradeTests(AuthenticationDatabaseFixture database) : IClassFixture<AuthenticationDatabaseFixture>
 {
-    private const string BeforeReconciliation = "20261206155040_JobClosure";
+    private const string BeforeReconciliation = "20261206191202_AuditReadViews";
 
     [Fact]
     public async Task UpgradePreservesExistingReceiptAndCannotDiscardCountEvidence()
