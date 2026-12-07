@@ -263,6 +263,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: API-D06/D09; DM-D05; RP-D02; UX-D05; API-T25.
 - Acceptance. Resolve exact compensations and dependencies, Director write-off and post-issue waste approval, review thresholds, bounded replacements/overruns, independence and exceptional job reductions/closure. Design single-decision request persistence, current revisions, typed read scope, and audit in sync across domain/DB/API/RBAC/UI/ADRs. Review all enabled variants before IMS-022 waste, IMS-029/030 and related controls.
+- Design review. Use the IMS-028 package for exact variants, the company decision questions, merged IMS-027 reconciliation, and the implementation order for IMS-022/029/030/031. API-D09 now refers to category, unit and administration edit versions. API-D06 governs these controls. [Contract proposal](../design/exception-correction-contracts.md) · [Company decision review](../requirements/ims-028-company-decisions.md)
 
 ### Wave 3
 

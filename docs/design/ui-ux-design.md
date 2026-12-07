@@ -79,7 +79,7 @@ flowchart TD
 | Suppliers | `/app/suppliers` | `suppliers.read` |
 | Counts | `/app/reconciliation/counts` | `counts.read` |
 | Adjustments | `/app/reconciliation/adjustments` | `adjustments.read` |
-| Corrections | `/app/reconciliation/corrections` | `stock.movements.read` (API's proposed mapping) |
+| Corrections (proposed) | `/app/reconciliation/corrections` | Scoped requester or independent review capability and authorized sources |
 | Opening stock | `/app/opening-stock` | `opening.prepare` OR `opening.approve` |
 | Reports | `/app/reports` | `reports.read` |
 | Business audit | `/app/audit/business` | `audit.business.read` |
@@ -206,6 +206,21 @@ The issue screen supports reserved job, unreserved job and approved internal-pur
 Find the original committed issue by material, effective date or an authorized job. Dispositions show the original unit, issued quantity, returned quantity, recorded waste and current capacity. Staff record a reason and confirm physical suitability for each exact return. The 1.00 m remnant guidance applies to fit and condition checks for rails, bars and slats. A capacity conflict retains the entered evidence for another review. An archived or incompatible source is referred to the Factory Manager. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
 
 Future post-issue waste uses the original issue capacity and has no second physical stock effect. In-stock damage uses a Director-approved write-off request with evidence, independent review under the proposed safe rule and current allocation checks. Q-06 governs which variants are enabled. Replacement and overrun authority require separate evidence. Corrections preserve the original source and reviewed compensation scope.
+
+### IMS-031 controlled request and decision handoff
+
+Develop these screens after the corresponding policies and APIs are reviewed. Use the existing shadcn/Radix shell, permission-aware navigation, record pickers, labeled fields, cards and tables. Page the user’s scoped queue with pending, posted and rejected states. Authorize the direct routes and queries on the server for each named requester or reviewer. Use material codes, units, job card and evidence references, named staff labels when disclosed and **Staff member** when a name is unavailable.
+
+| Review surface | Staff interaction |
+| --- | --- |
+| In-stock damage | From an authorized material, record exact damaged quantity, reason and verification evidence. Review current on hand, reserved and available alongside the intended deduction. Show which quantity competes with protected allocations, and link to ordinary allocation workflows only for staff who can perform them. After a change, the Director can reject outdated evidence and ask for a fresh request. |
+| Original-issue waste | Select an authorized eligible issue. Show issued quantity, effective reusable returns, recorded waste, source capacity and linked job. Review the exact waste and its effect on source capacity and readiness. Keep the verified-return form separate. |
+| Correction | Pick one supported typed target per line and show its original event, independently derived effect, remaining capacity, dependent records and any reviewed reservation treatment. Expose choices only for approved variants. Show a clear blocked state when a later commitment prevents correction. Link authorized physical reconciliation when appropriate. |
+| Bound job effects | Distinguish replacement against verified waste, additional consumption on existing scope, a genuine approved BOM revision, and exceptional closure. Compare the immutable first BOM, current revision, exact quantities and reservation effects. For closure show each reviewed obligation, verified installed or retained quantity, waste and authorized approval evidence. Prompt for independent confirmation after operational evidence is entered. |
+
+The review detail presents the original submitted basis, current authorized observations and exact changes to physical stock, reservations, available stock, requirements and history. Use an accessible `AlertDialog` for approval and rejection, with visible reason, separate action text, unambiguous cancel control, keyboard focus return and a responsive summary on mobile. A stale approval leaves immutable evidence visible, with clear conflict feedback and rejection under permitted authority. A replacement request starts with fresh evidence and a new confirmation.
+
+After commit, show the original posting, disclosure-scoped operation references and closure/decision evidence. Show refreshed stock, readiness and history separately through current authorized queries. Keep the existing actor-scoped query keys and business-operation store. For uncertainty preserve the exact key and payload in memory, verify status under the original actor and allow unchanged replay only when authorized. Surface **Copy operation reference** for support. Keep UUIDs, opaque versions and approval tokens out of ordinary labels and error messages. [Proposed HTTP and access contracts](../architecture/exception-correction-proposal.md) · [Component, browser and database verification](../testing/ims-028-acceptance-design.md)
 
 ### 6.3 Jobs and material allocation
 

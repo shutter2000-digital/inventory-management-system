@@ -8,7 +8,7 @@
 
 ## 1. Purpose and design authority
 
-This specification covers existing Gate 1 persistence and planned PostgreSQL extensions. The [Gate 1 record](../testing/gate-1.md) identifies verified migrations. Job, reservation, count, correction and new approval tables below describe design. The [company decision register](../requirements/company-validation.md) identifies policy gates for future migration.
+This specification covers the implemented PostgreSQL foundations and planned extensions. The Gate 1, job fulfillment and count sections identify their implemented tables and registered operations. The company decision register identifies policy gates for subsequent migrations. [Gate 1](../testing/gate-1.md) · [Gate 2](../testing/gate-2.md) · [Company decisions](../requirements/company-validation.md)
 
 Read with the [SRS](../requirements/SRS.md), [business rules](../requirements/business-rules.md), [roles and permissions](../requirements/roles-and-permissions.md), [use cases](../requirements/use-cases.md), [system architecture](system-architecture.md) and [domain model](domain-model.md). Keep IDs stable. Company confirms one usable-stock position per material, verified manual opening, independent opening/count approval and immediate reservations. Changes to affected schema and migration scope require reviewed decisions.
 
@@ -102,14 +102,15 @@ erDiagram
     MATERIALS ||--o| OPENING_ESTABLISHMENTS : baseline
     OPENING_ESTABLISHMENTS o|--o| STOCK_MOVEMENTS : positive_opening
     CORRECTION_REQUESTS ||--|{ CORRECTION_LINES : plans
+    CORRECTION_REQUESTS ||--o| CORRECTION_DECISIONS : decides
     STOCK_MOVEMENTS o|--o{ CORRECTION_LINES : target_movement
     ISSUE_DISPOSITIONS o|--o{ CORRECTION_LINES : target_disposition
     CORRECTION_REQUESTS o|--o| STOCK_POSTINGS : physical_effect
-    CORRECTION_LINES o|--o{ STOCK_MOVEMENTS : compensates
-    CORRECTION_LINES o|--o{ ISSUE_DISPOSITIONS : compensates
+    CORRECTION_LINES ||--o| CORRECTION_EFFECTS : records
+    CORRECTION_EFFECTS o|--o| STOCK_MOVEMENTS : produces_if_physical
 ```
 
-Opening batches can be draft with no lines; submitted/posted batches require at least one. A zero opening has an establishment but no movement. An adjustment or correction request may be rejected with no posting; a disposition-only correction can complete without a stock posting.
+Opening batches can be draft with no lines. Submitted and posted batches require at least one. A zero opening has an establishment and zero movements. Rejected requests have decision evidence alone. The proposed disposition-only correction completes with a typed effect and zero physical movements. [Proposed correction and decision links](exception-correction-proposal.md#typed-tables-and-result-anchors)
 
 ### 3.3 Identity, operation and audit
 
@@ -200,10 +201,10 @@ Post-issue waste and compensations await the reviewed workflows. Any future comp
 |---|---|---|
 | `ims.stock_counts` | `id uuid`, `material_id uuid`, `base_unit_id uuid`, `quantity_precision smallint`, `observed_quantity q`, `expected_on_hand q`, `physical_version_at_count i64`, `operation_receipt_id uuid`, `counted_by uuid`, `counted_at ts`, `recorded_at ts`, `notes str(1000)?` | PK; FK material/unit/actor/receipt; unique receipt; quantities >=0; immutable; observed minus expected is derived. Snapshot taken under position lock; physical count procedure must ensure observed quantity corresponds to snapshot, otherwise recount. |
 | `ims.adjustment_requests` | `id uuid`, `count_id uuid`, `quantity_delta q`, `reason str(1000)`, `status str(16)`, `requested_by uuid`, `requested_at ts`, `request_operation_id uuid`, `decided_by uuid?`, `decided_at ts?`, `decision_reason str(1000)?`, `decision_operation_id uuid?`, `version i64` | PK; FK count/actors/receipts; unique receipt links; nonzero delta; status pending/posted/rejected; only one pending or posted request per count via partial unique index. Distinct approver for posting; terminal decisions immutable. Delta must match count difference; no stale recalculation. |
-| `ims.correction_requests` | `id uuid`, `reason str(1000)`, `evidence_reference str(128)?`, `status str(16)`, `requested_by uuid`, `requested_at ts`, `decided_by uuid?`, `decided_at ts?`, `decision_reason str(1000)?`, `decision_operation_id uuid?`, `version i64` | PK; FK actors/receipt; same state/decision semantics. At least one correction line before request submission. |
-| `ims.correction_lines` | `id uuid`, `request_id uuid`, `line_no int`, `target_movement_id uuid?`, `target_disposition_id uuid?`, `quantity q`, `reservation_treatment str(32)?`, `plan_note str(1000)?`, `source_physical_version i64` | PK; FK request and targets; UQ(request_id,line_no); exactly one target; quantity >0. Explicit reviewed compensation plan; not arbitrary signed deltas from client. |
 
-Migration `20261207063925_StockReconciliation` implements the two IMS-027 tables above and the unique adjustment posting link. A pending request has no decision fields. Both terminal states require a distinct decision actor and a review reason. Deferred integrity checks enforce the matching count, request, receipt and audit evidence, and require exactly one signed movement for a posted request. The migration preserves existing history and guards against a downgrade after reconciliation evidence exists. The correction tables and related links describe the proposed design. Physical output links point from stock_postings/stock_movements and disposition events to the request/line, avoiding circular mandatory FKs. Revalidate target capacity, effective dispositions, reservation handling, job state and current stock under locks at approval. Correction line snapshot versions are conservative staleness guards, not a substitute for dependency validation. No generic reversal of a compensation or unrestricted nested corrections in MVP. Reject unsupported combinations with documented resolution path; see domain §9.2. Zero discrepancy count is evidence only, no request or movement. A stale request must be rejected/superseded and new observation obtained; an adjustment conflicting with reservations requires authorized resolution before approval.
+Migration `20261207063925_StockReconciliation` implements the two IMS-027 tables above and the unique adjustment posting link. A pending request has no decision fields. Both terminal states require a distinct decision actor and a review reason. Deferred integrity checks enforce the matching count, request, receipt and audit evidence, and require exactly one signed movement for a posted request. The migration preserves existing history and guards against a downgrade after reconciliation evidence exists. Zero discrepancy count is evidence only. A stale request needs rejection and a new observation. An adjustment conflicting with reservations requires authorized allocation resolution before approval.
+
+The IMS-028 proposal defines separate typed request, decision and effect tables for write-off, post-issue waste, corrections and bound job decisions. Approval verifies the exact reviewed basis and eligible dependencies under the common locks. Migrations and grants follow the review of each variant. [Proposed relational structures](exception-correction-proposal.md#proposed-relational-design)
 
 ### 6.2 Opening migration
 

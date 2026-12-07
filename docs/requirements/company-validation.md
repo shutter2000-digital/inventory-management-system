@@ -97,6 +97,8 @@ Previous baseline allowed direct authorized in-stock waste and treated usable re
 | Q-06c | Confirmed | Record post-issue waste against the original issue and job, with no second physical deduction. Under lock, cumulative usable returns plus waste must be at most the effective original issue. Compare original BOM, revisions, actual issues, returns, waste, and separately authorized replacement/overrun. An unrestricted override or silent requirement edit cannot authorize excess consumption. |
 | Q-06d | Clarification required | Confirm which in-stock and post-issue cases require approvals, any significance threshold, who can authorize replacements and overruns, and when independence is required. The term “significant wastage” does not settle the Director write-off rule. Ship verified routine returns independently. Hold unsupported waste and replacement posting until the applicable decision path is reviewed. |
 
+IMS-028 supplies proposed choices Q06-D1–D7 for decision review, with operational examples, consequences, accountable approval and a blank response record. [Company decision questionnaire](ims-028-company-decisions.md)
+
 **Traceability.** FR-STK-05–08, FR-JOB-02/05, FR-REC-02, BR-05/06/08/15, AT-04/05. [Business rules](business-rules.md#6-returns-waste-and-corrections-br-05-br-06-br-08), [domain dispositions](../architecture/domain-model.md#9-issue-dispositions-and-corrections), [roles](roles-and-permissions.md#5-conditional-authorization-and-separation-of-duties). IMS-022/025–031/034.
 
 ### Q-07 — Verified opening and counts

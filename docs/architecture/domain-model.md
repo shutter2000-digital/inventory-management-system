@@ -243,21 +243,9 @@ Under locks, cumulative effective returns plus post-issue waste cannot exceed th
 
 ### 9.2 CorrectionRequest (root)
 
-Fields: RequestId, target record/type, proposed compensation plan, reason and supporting evidence, requested actor/time, relevant source versions/references, Status, decision actor/time/reason and committed posting/event reference. Pending -> Posted or Rejected; stale plans cannot be blindly approved. Explicitly validate scope, actor separation, current dependencies and balances before commit. A request is never a ledger mutation; approval and compensation commit together. Preserve original and correcting records.
+A proposed correction binds an exact original movement or disposition, quantity, typed treatment and current reviewed evidence. Submission preserves the ledger. An authorized distinct reviewer posts the specified compensation or rejects the request, preserving the original and each attributable new record. Capacity, dependencies, unit, job eligibility and current state are revalidated under lock. [IMS-028 target matrix and reservation treatment](../design/exception-correction-contracts.md#correction-combinations)
 
-Proposed conservative MVP policy to refine BR-08:
-
-| Original event | Supported approach |
-|---|---|
-| Receipt / in-stock waste | Full or partial approved compensation up to remaining uncorrected quantity, only if evidence establishes recording error and current invariants permit. |
-| Unreserved issue | Approved compensation of undisposed effective quantity, validating job/requirement implications and physical evidence. |
-| Reserved issue | Require explicit plan for stock restoration and reservation treatment. Do not automatically re-reserve; permit release/explicit reallocation only for eligible active jobs. Reject plans with unresolved dependencies. |
-| Reusable return | Reverse only if currently available stock and original issue/disposition capacity remain consistent; link both compensating movement and disposition effect. |
-| Post-issue waste | Approved disposition correction without physical movement; if stock is actually reusable, use a separate verified return after correcting the disposition. |
-| Opening / adjustment | Preserve original baseline and count evidence. Use fresh approved reconciliation or a specifically linked approved compensating correction; never overwrite history. |
-| Reservation-only event | Use normal authorized release or new allocation where valid, not a physical stock movement. |
-
-Do not implement a generic unrestricted `ReverseAnyMovement`. If a dependent transaction prevents a safe correction, reject and reconcile through an explicit approved sequence. Exact supported correction combinations and evidence standards need team and company agreement (Q-05/Q-06/Q-07); a limited safe correction implementation must still satisfy FR-STK-07. No automatic reversal of a closed job lifecycle.
+The proposal preserves historical gross issue quantities while explicitly accounting for corrected issues, effective returns and separately recorded waste. Bound replacement, overrun, approved revision and closure retain distinct decision data and the original approved BOM. Gate these additions on Q-06 and the reviewed source and persistence rules. [Proposed readiness and bound decisions](../design/exception-correction-contracts.md#job-quantity-and-readiness)
 
 ## 10. Counts, approvals and opening migration
 
