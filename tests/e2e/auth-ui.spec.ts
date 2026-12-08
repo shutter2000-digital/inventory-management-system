@@ -192,13 +192,13 @@ test("Operational Viewer is limited to lookup capabilities and hidden modules", 
   await expect(page.getByRole("link", { name: "Stock movements" })).toHaveCount(0);
 });
 
-test("combined roles reflect effective grants without exposing planned pages", async ({ page }) => {
+test("combined roles cannot open reports without reporting scope", async ({ page }) => {
   await page.goto("/login");
   await fillSignIn(page, "ims-e2e-combined", password);
   await expect(page.getByRole("heading", { name: "Inventory modules" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Reports" })).toHaveCount(0);
   await page.goto("/app/reports");
-  await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await page.goto("/app/account");
   await expect(page.getByText("Operational Viewer", { exact: true })).toBeVisible();
   await expect(page.getByText("Staff Viewer", { exact: true })).toBeVisible();
