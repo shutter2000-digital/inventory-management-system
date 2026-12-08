@@ -3,9 +3,9 @@ import { canOpenReports, hasReportingRole, reportingAccess } from "@/lib/auth/re
 import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
-  canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
+  canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
-  postIssueWasteAccess, reconciliationAccess, userAccess, writeOffAccess,
+  postIssueWasteAccess, receiptCorrectionAccess, reconciliationAccess, userAccess, writeOffAccess,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -174,6 +174,15 @@ export const routes: RouteObject[] = [
               ] },
               { path: ":wasteId", handle: "Post-issue waste evidence",
                 lazy: async () => ({ Component: (await import("@/features/reconciliation/post-issue-waste-detail")).PostIssueWasteDetailPage }) },
+            ] },
+            { path: "reconciliation/corrections", element: <PermissionRoute requirement={receiptCorrectionAccess.read} scope={canReadReceiptCorrections} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/receipt-correction-list")).ReceiptCorrectionListPage }) },
+              { path: "new/:movementId", element: <PermissionRoute requirement={receiptCorrectionAccess.request} scope={canRequestReceiptCorrection} />, children: [
+                { index: true, handle: "New receipt correction",
+                  lazy: async () => ({ Component: (await import("@/features/reconciliation/receipt-correction-request")).ReceiptCorrectionRequestPage }) },
+              ] },
+              { path: ":correctionId", handle: "Receipt correction evidence",
+                lazy: async () => ({ Component: (await import("@/features/reconciliation/receipt-correction-detail")).ReceiptCorrectionDetailPage }) },
             ] },
             { path: "reconciliation/adjustments", element: <PermissionRoute requirement={reconciliationAccess.adjustments} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/lists")).AdjustmentsPage }) },

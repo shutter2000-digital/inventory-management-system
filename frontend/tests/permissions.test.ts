@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { canDecidePostIssueWaste, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
+import { canDecidePostIssueWaste, canDecideReceiptCorrection, canRequestReceiptCorrection, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
 import { canVisit, isDeniedDestination, navigation, safeDestination, visibleNavigation } from "@/lib/navigation/registry"
-import { newWasteRequestPath, newWriteOffPath, postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "@/lib/navigation/reconciliation-paths"
+import { newReceiptCorrectionPath, receiptCorrectionPath, receiptCorrectionsPath, newWasteRequestPath, newWriteOffPath, postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "@/lib/navigation/reconciliation-paths"
 import { administrator, operationalViewer } from "./fixtures/staff"
 
 function entry(id: string) {
@@ -80,6 +80,27 @@ describe("permission-aware presentation", () => {
     expect(safeDestination(newWasteRequestPath(id), reviewer)).toBe("/app")
     expect(safeDestination(wasteRequestPath(id), reviewer)).toBe(wasteRequestPath(id))
     expect(safeDestination(postIssueWastePath, noJobs)).toBe("/app")
+  })
+
+  it("requires receipt correction grants, stock scope, and an independent Director appointment", () => {
+    const stockGrants = [p.materialsRead, p.stockBalanceRead, p.stockMovementsRead]
+    const standard = { ...operationalViewer, roles: ["MANAGEMENT_APPROVER" as const] }
+    const requester = { ...standard, permissions: [...stockGrants, p.stockCorrectionRequest] }
+    const unappointed = { ...standard, permissions: [...stockGrants, p.stockCorrectionApprove] }
+    const director = { ...standard, permissions: [...unappointed.permissions, p.directorDecide] }
+    const id = "33000000-0000-4000-8000-000000000002"
+    expect(canRequestReceiptCorrection(requester)).toBe(true)
+    expect(canDecideReceiptCorrection(requester)).toBe(false)
+    expect(canDecideReceiptCorrection(unappointed)).toBe(false)
+    expect(canDecideReceiptCorrection(director)).toBe(true)
+    expect(canVisit({ ...director, roles: operationalViewer.roles }, entry("corrections"))).toBe(false)
+    expect(canVisit({ ...director, permissions: director.permissions.filter((grant) => grant !== p.stockMovementsRead) },
+      entry("corrections"))).toBe(false)
+    expect(safeDestination(receiptCorrectionsPath, requester)).toBe(receiptCorrectionsPath)
+    expect(safeDestination(newReceiptCorrectionPath(id), requester)).toBe(newReceiptCorrectionPath(id))
+    expect(safeDestination(newReceiptCorrectionPath(id), director)).toBe("/app")
+    expect(safeDestination(receiptCorrectionPath(id), director)).toBe(receiptCorrectionPath(id))
+    expect(isDeniedDestination(operationalViewer, receiptCorrectionPath(id))).toBe(true)
   })
 
   it("allows only available internal destinations and prioritizes mandatory password change", () => {

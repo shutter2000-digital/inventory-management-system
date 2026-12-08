@@ -29,7 +29,7 @@ export function useBusinessOperation() {
         void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "audit", "security") })
         return
       }
-      if (references.some((reference) => reference.type === "write_off_request" || reference.type === "post_issue_waste_request")) {
+      if (references.some((reference) => reference.type === "write_off_request" || reference.type === "post_issue_waste_request" || reference.type === "correction_request")) {
         void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "reporting") })
       }
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "stock") })

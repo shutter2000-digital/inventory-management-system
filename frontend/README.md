@@ -194,6 +194,10 @@ Run `pnpm --dir frontend test tests/users.test.tsx tests/permissions.test.ts tes
 
 The opt-in local demo adds password links and independently approved role editing for synthetic `demo-` accounts. [Demo setup and browser test](../docs/testing/ims-032-demo-identity.md)
 
+## Receipt corrections (IMS-031)
+
+Open a receipt movement to request a verified deduction against it. **Receipt corrections** lists the requester's own records or the appointed Director's review queue. Detailed evidence, posting links, and decision records use the existing C1 API. Approval is blocked when the receipt or stock basis changes. [Workflow and browser verification](../docs/testing/ims-031-reconciliation.md#receipt-correction-screens-c1)
+
 ## Audit viewers (IMS-037)
 
 | Route | Shows | Required access |

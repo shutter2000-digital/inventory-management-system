@@ -9,20 +9,23 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { isBusinessLocked, type BusinessCommand } from "@/lib/api/business-operations"
 import { ApiError } from "@/lib/api/client"
+import type { ReceiptCorrectionDto } from "@/lib/api/generated/types.gen"
 import { useBusinessOperation } from "@/lib/api/use-business-operation"
-import { canDecidePostIssueWaste, canDecideWriteOff } from "@/lib/auth/permissions"
+import { canDecidePostIssueWaste, canDecideReceiptCorrection, canDecideWriteOff } from "@/lib/auth/permissions"
 import { protectedQueryKey } from "@/lib/auth/session"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { Confirmation, recordedQuantity, validReason } from "./evidence"
+import { receiptCorrectionError, receiptCorrectionProblem } from "./receipt-correction-api"
 import {
   wasteError, wasteProblem, writeOffError, writeOffProblem, type PostIssueWaste,
   type StockControlChoice, type StockControlFamily, type WriteOff,
 } from "./stock-control-api"
 
-export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
-  family, record, refreshing, refresh, command, onCommitted,
+export function StockControlDecision<T extends WriteOff | PostIssueWaste | ReceiptCorrectionDto>({
+  family, record, refreshing, refresh, command, onCommitted, correctionAmount,
 }: {
-  family: StockControlFamily; record: T; refreshing: boolean; refresh: () => Promise<boolean>
+  family: StockControlFamily | "receiptCorrection"; record: T; refreshing: boolean; refresh: () => Promise<boolean>
+  correctionAmount?: string
   command: (id: string, choice: StockControlChoice) => BusinessCommand<T>; onCommitted: (record: T) => void
 }) {
   const { scope, account } = useVerifiedStaff()
@@ -36,11 +39,15 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
   const form = useForm({ defaultValues: { reason: "" } })
   const { summary, approvalBlocker, reviewToken } = record
   const waste = family === "postIssueWaste"
-  const reviewer = waste ? canDecidePostIssueWaste(account) : canDecideWriteOff(account)
-  const own = summary.requestedBy.id === account.userId
+  const correction = family === "receiptCorrection"
+  const reviewer = correction ? canDecideReceiptCorrection(account) : waste ? canDecidePostIssueWaste(account) : canDecideWriteOff(account)
+  const requestedBy = typeof summary.requestedBy === "string" ? summary.requestedBy : summary.requestedBy.id
+  const own = requestedBy === account.userId
+  const version = "version" in record ? record.version : record.summary.version
+  const hasReviewBasis = "reviewedBasis" in record ? !!record.reviewedBasis : !!record.currentTarget && !!correctionAmount
   const canDecide = reviewer && summary.status === "pending" && !own
-  const canApprove = canDecide && !approvalBlocker && !!reviewToken && !!record.reviewedBasis
-  const changed = !!challenge && (challenge.body.expectedVersion !== summary.version
+  const canApprove = canDecide && !approvalBlocker && !!reviewToken && hasReviewBasis
+  const changed = !!challenge && (challenge.body.expectedVersion !== version
     || (challenge.kind === "approve" && challenge.body.reviewToken !== reviewToken))
   const refreshingReview = refreshing || requiresRefresh
 
@@ -52,7 +59,7 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
         form.setError("reason", { message: "Enter a meaningful decision reason." }, { shouldFocus: true })
         return
       }
-      const body = { expectedVersion: summary.version, reason: reason.trim() }
+      const body = { expectedVersion: version, reason: reason.trim() }
       setChallenge(kind === "approve" && reviewToken
         ? { kind: "approve", body: { ...body, reviewToken } } : { kind: "reject", body })
     })()
@@ -65,9 +72,10 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
     const result = await operation.submit(command(summary.id, challenge))
     if (result.status === "committed" || result.status === "replayed") {
       onCommitted(result.data)
-      if (result.data.effect) void cache.invalidateQueries({ queryKey: protectedQueryKey(scope, "reporting") })
+      const posted = "effect" in result.data ? result.data.effect : result.data.decision?.postingId
+      if (posted) void cache.invalidateQueries({ queryKey: protectedQueryKey(scope, "reporting") })
     } else if (result.status === "rejected") {
-      setProblem(waste ? wasteError(result.error) : writeOffError(result.error))
+      setProblem(correction ? receiptCorrectionError(result.error) : waste ? wasteError(result.error) : writeOffError(result.error))
       mapStockFormErrors(form, result.error, ["reason"])
       if (result.error instanceof ApiError && result.error.status === 409) setRequiresRefresh(true)
     }
@@ -81,8 +89,9 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
   }
 
   const approveLabel = challenge?.kind === "approve"
-  const { precision, symbol } = summary.material.unit
-  const amount = `${recordedQuantity(summary.quantity, precision)} ${symbol}`
+  const unit = "material" in summary ? summary.material.unit : undefined
+  const amount = unit ? `${recordedQuantity(summary.quantity, unit.precision)} ${unit.symbol}` : correctionAmount
+  const label = correction ? "receipt correction" : waste ? "post-issue waste" : "write-off"
   return <>
     {summary.status === "pending" && reviewer && own && <Alert>
       <AlertTitle>Independent reviewer required</AlertTitle>
@@ -90,7 +99,7 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
     </Alert>}
     {canDecide && approvalBlocker && <Alert variant="destructive">
       <AlertTitle>Approval blocked</AlertTitle>
-      <AlertDescription>{waste ? wasteProblem(approvalBlocker) : writeOffProblem(approvalBlocker)}</AlertDescription>
+      <AlertDescription>{correction ? receiptCorrectionProblem(approvalBlocker) : waste ? wasteProblem(approvalBlocker) : writeOffProblem(approvalBlocker)}</AlertDescription>
     </Alert>}
     {problem && <ErrorState title="Decision could not be recorded" description={problem} />}
     {canDecide && <Card className="max-w-2xl">
@@ -100,7 +109,7 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
           error={form.formState.errors.reason?.message} {...form.register("reason")} />
         <div className="flex flex-wrap gap-2">
           <Button type="button" disabled={!canApprove || locked || refreshingReview}
-            onClick={(event) => prepare("approve", event.currentTarget)}>{waste ? "Approve waste" : "Approve write-off"}</Button>
+            onClick={(event) => prepare("approve", event.currentTarget)}>{waste ? "Approve waste" : `Approve ${label}`}</Button>
           <Button type="button" variant="outline" disabled={locked || refreshingReview}
             onClick={(event) => prepare("reject", event.currentTarget)}>Reject request</Button>
           <Button type="button" variant="outline" disabled={locked || refreshing}
@@ -108,10 +117,10 @@ export function StockControlDecision<T extends WriteOff | PostIssueWaste>({
         </div>
       </CardContent>
     </Card>}
-    <Confirmation open={!!challenge} title={approveLabel ? waste ? "Approve post-issue waste?" : "Approve write-off?"
-      : waste ? "Reject waste request?" : "Reject write-off request?"}
+    <Confirmation open={!!challenge} title={approveLabel ? `Approve ${label}?` : `Reject ${waste ? "waste" : label} request?`}
       description={approveLabel ? waste
         ? `Record ${amount} as waste against the original issue and reduce its remaining disposition capacity.`
+        : correction ? `Deduct ${amount} from available stock and keep the original receipt in history.`
         : `Deduct ${amount} from the reviewed stock position.`
         : "Record the rejection and leave stock unchanged."}
       action={approveLabel ? "Confirm approval" : "Confirm rejection"} trigger={trigger}

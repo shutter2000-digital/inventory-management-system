@@ -24,6 +24,8 @@ export const permissions = {
   stockWriteOffRequest: "stock.writeoff.request",
   stockPostIssueWasteRequest: "stock.postissuewaste.request",
   directorDecide: "controls.director.decide",
+  stockCorrectionRequest: "stock.correction.request",
+  stockCorrectionApprove: "stock.correction.approve",
   jobsRead: "jobs.read",
   jobsCreate: "jobs.create",
   jobsUpdate: "jobs.update",
@@ -165,6 +167,24 @@ export function canRequestPostIssueWaste(account: SessionDto) {
 
 export function canDecidePostIssueWaste(account: SessionDto) {
   return hasStandardInventoryRole(account) && meetsRequirement(account, postIssueWasteAccess.decide)
+}
+
+export const receiptCorrectionAccess = {
+  read: { any: [permissions.stockCorrectionRequest, permissions.stockCorrectionApprove] },
+  request: { all: [permissions.stockCorrectionRequest, ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+  decide: { all: [permissions.stockCorrectionApprove, permissions.directorDecide, ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canReadReceiptCorrections(account: SessionDto) {
+  return canRequestReceiptCorrection(account) || canDecideReceiptCorrection(account)
+}
+
+export function canRequestReceiptCorrection(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, receiptCorrectionAccess.request)
+}
+
+export function canDecideReceiptCorrection(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, receiptCorrectionAccess.decide)
 }
 
 export function canRecordCount(account: SessionDto) {

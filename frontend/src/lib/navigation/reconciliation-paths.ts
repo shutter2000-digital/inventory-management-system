@@ -10,6 +10,10 @@ export const postIssueWastePath = "/app/reconciliation/post-issue-waste"
 export const wasteRequestPath = (id: string) => `${postIssueWastePath}/${pathSegment(id)}`
 export const newWasteRequestPath = (sourceId: string) => `${postIssueWastePath}/new/${pathSegment(sourceId)}`
 
+export const receiptCorrectionsPath = "/app/reconciliation/corrections"
+export const receiptCorrectionPath = (id: string) => `${receiptCorrectionsPath}/${pathSegment(id)}`
+export const newReceiptCorrectionPath = (movementId: string) => `${receiptCorrectionsPath}/new/${pathSegment(movementId)}`
+
 export const adjustmentsPath = "/app/reconciliation/adjustments"
 
 export const countPath = (id: string) => `${countsPath}/${pathSegment(id)}`
