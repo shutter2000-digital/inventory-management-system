@@ -1,6 +1,7 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
 import { useId, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router"
+import { Printer } from "lucide-react"
 import { z } from "zod"
 import { FieldControl, TextField } from "@/components/inventory/field-control"
 import { InventoryTable, ListFilter, type InventoryColumn } from "@/components/inventory/list-table"
@@ -15,8 +16,8 @@ import { OptionPicker } from "@/features/catalogue/option-picker"
 import { JobPicker } from "@/features/jobs/job-picker"
 import { AdjustmentStatus, MaterialLabel, useMaterialIdentity } from "@/features/reconciliation/evidence"
 import { MovementKind, movementLabels, SignedQuantity } from "@/features/stock/movement-values"
-import type { AdjustmentDto, JobUsageDto, ReportBalanceRow, StockCountDto, StockMovementDto } from "@/lib/api/generated/types.gen"
-import { zReportJobUsageResponse, zReportStockBalancesResponse, zReportStockCountsResponse,
+import type { AdjustmentDto, JobUsageDto, ReportBalanceRow, ReturnsWasteDto, StockCountDto, StockMovementDto } from "@/lib/api/generated/types.gen"
+import { zReportJobUsageResponse, zReportReturnsWasteResponse, zReportStockBalancesResponse, zReportStockCountsResponse,
   zReportStockDiscrepanciesResponse, zReportStockMovementsResponse, zStockMovementDto } from "@/lib/api/generated/zod.gen"
 import { hasPermission, hasStandardMaterialScope, meetsRequirement, permissions as p } from "@/lib/auth/permissions"
 import { reportingAccess, type ReportView } from "@/lib/auth/reporting-access"
@@ -25,11 +26,12 @@ import { balancePath, movementPath } from "@/lib/navigation/inventory-paths"
 import { jobPath } from "@/lib/navigation/job-paths"
 import { adjustmentPath, countPath } from "@/lib/navigation/reconciliation-paths"
 import { reportQuery } from "./api"
+import { ExportCsvButton } from "./export"
 import { BalanceStatus, ColomboTime, Quantity } from "./values"
 
 const tabs = [
   ["balances", "Current stock"], ["movements", "Stock movements"], ["jobs", "Job usage and shortages"],
-  ["counts", "Physical counts"], ["adjustments", "Adjustments"],
+  ["returnsWaste", "Returns and wastage"], ["counts", "Physical counts"], ["adjustments", "Adjustments"],
 ] as const satisfies readonly (readonly [ReportView, string])[]
 
 export function ReportsPage() {
@@ -41,7 +43,10 @@ export function ReportsPage() {
   const current = tabs.find(([key]) => key === view)
   const allowed = permitted.some(([key]) => key === view)
   return <>
-    <PageHeader title="Inventory reports" description="Review current stock and recorded activity. Historical as-of balances are unavailable." />
+    <PageHeader title="Inventory reports" description="Review current stock and recorded activity. Historical as-of balances are unavailable."
+      actions={allowed && <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
+        <Printer aria-hidden="true" />Print</Button>} />
+    {current && allowed && <PrintSummary label={current[1]} params={params} />}
     <nav aria-label="Report views" className="flex flex-wrap gap-2 print:hidden">
       {permitted.map(([key, label]) => <Link key={key} to={key === "balances" ? "/app/reports" : "/app/reports?view=" + key}
         aria-current={view === key ? "page" : undefined}
@@ -52,8 +57,25 @@ export function ReportsPage() {
     {!current ? <ErrorState title="Report unavailable" description="Choose a report from the list." /> :
       !allowed ? <ErrorState title="Access denied" description="Your current account cannot access this report." /> :
         view === "balances" ? <BalancesReport /> : view === "movements" ? <MovementsReport /> :
-          view === "jobs" ? <JobsReport /> : view === "counts" ? <CountsReport /> : <AdjustmentsReport />}
+          view === "jobs" ? <JobsReport /> : view === "returnsWaste" ? <ReturnsWasteReport /> :
+            view === "counts" ? <CountsReport /> : <AdjustmentsReport />}
   </>
+}
+
+const filterLabels: Record<string, string> = {
+  from: "From", to: "To", type: "Type", materialId: "Material", jobId: "Job", status: "Status", lowStock: "Stock level",
+  active: "Material status", shortagesOnly: "Active shortages only", search: "Search", page: "Page",
+}
+
+/** Printed copies state what they show, so a page cannot be mistaken for a complete or historical report. */
+function PrintSummary({ label, params }: { label: string; params: URLSearchParams }) {
+  const applied = [...params.entries()].filter(([key, value]) => key !== "view" && value && filterLabels[key])
+  return <div className="hidden text-sm print:block">
+    <p className="font-semibold">{label}</p>
+    <p>Printed {new Date().toLocaleString("en-GB", { timeZone: "Asia/Colombo" })} (Colombo time).
+      {" "}{applied.length ? "Filters: " + applied.map(([key, value]) => filterLabels[key] + " " + value).join("; ") + "." : "No filters."}
+      {" "}Only the rows on this page are printed.</p>
+  </div>
 }
 
 type Filters = Pick<ReturnType<typeof usePagedList>,
@@ -136,7 +158,8 @@ function BalancesReport() {
   const lowStock = lowStatuses.safeParse(filters.params.get("lowStock")).data
   const lifecycle = filters.params.get("active")
   const active = lifecycle === "true" ? true : lifecycle === "false" ? false : undefined
-  const query = useQuery(reportQuery(scope, "/api/v1/reports/stock-balances", zReportStockBalancesResponse, { ...filters.query, lowStock, active }))
+  const params = { ...filters.query, lowStock, active }
+  const query = useQuery(reportQuery(scope, "/api/v1/reports/stock-balances", zReportStockBalancesResponse, params))
   const report = query.isSuccess && !filters.waiting ? query.data : undefined
   return <>
     <p className="text-sm text-muted-foreground">Current balance{report && <> · <ColomboTime value={report.asOf} /></>}. Pending opening quantities are unavailable.</p>
@@ -148,6 +171,7 @@ function BalancesReport() {
           choices={[["all", "All statuses"], ["true", "Active"], ["false", "Archived"]]}
           onChange={(value) => filters.setFilter("active", value)} />
         <ListFilter label="Stock level" value={lowStock ?? "all"} choices={lowChoices} onChange={(value) => filters.setFilter("lowStock", value)} />
+        <ExportCsvButton path="/api/v1/reports/stock-balances/export" query={params} />
       </>} />
     {report && report.unitTotals.length > 0 && <Card className="min-w-0">
       <CardHeader>
@@ -185,9 +209,8 @@ function MovementsReport() {
   const type = movementKinds.safeParse(filters.params.get("type")).data
   const materialId = z.uuid().safeParse(filters.params.get("materialId")).data
   const supplierScope = hasPermission(account, p.suppliersRead)
-  const query = useQuery({ ...reportQuery(scope, "/api/v1/reports/movements", zReportStockMovementsResponse,
-    { ...filters.query, search: supplierScope ? filters.query.search : undefined, type, materialId, from: dates.from, to: dates.to }),
-    enabled: dates.valid })
+  const params = { ...filters.query, search: supplierScope ? filters.query.search : undefined, type, materialId, from: dates.from, to: dates.to }
+  const query = useQuery({ ...reportQuery(scope, "/api/v1/reports/movements", zReportStockMovementsResponse, params), enabled: dates.valid })
   return <>
     <p className="text-sm text-muted-foreground">Recorded activity by inclusive Colombo effective date. This range does not show a historical stock balance.</p>
     <ReportTable title="Movement report" columns={movementColumns} id={(row) => row.id} result={query} filters={filters}
@@ -197,13 +220,14 @@ function MovementsReport() {
         <ListFilter label="Movement type" value={type ?? "all"} choices={movementChoices} onChange={(value) => filters.setFilter("type", value)} />
         <MaterialFilter value={materialId} set={(value) => filters.setFilter("materialId", value)} />
         <DateFilters filters={filters} dates={dates} />
+        <ExportCsvButton path="/api/v1/reports/movements/export" query={params} disabled={!dates.valid} />
       </>} />
   </>
 }
 
 const usageValues = [["originalApproved", "Original approved"], ["currentApproved", "Current approved"],
   ["grossIssued", "Gross issued"], ["reusableReturned", "Reusable returns"], ["netIssued", "Net issued"],
-  ["reserved", "Reserved"], ["shortage", "Active shortage"]] as const
+  ["postIssueWaste", "Post-issue waste"], ["reserved", "Reserved"], ["shortage", "Active shortage"]] as const
 const jobColumns: InventoryColumn<JobUsageDto>[] = [
   { accessorKey: "jobId", header: "Job", cell: ({ row }) => <RecordLink to={jobPath(row.original.jobId)}>Job {row.original.jobId.slice(0, 8)}</RecordLink> },
   { accessorKey: "jobStatus", header: "Status", cell: ({ row }) => <span className="capitalize">{row.original.jobStatus}</span> },
@@ -223,7 +247,7 @@ function JobsReport() {
   const { page, pageSize } = filters.query
   const query = useQuery(reportQuery(scope, "/api/v1/reports/job-usage", zReportJobUsageResponse, { page, pageSize, jobId, materialId, shortagesOnly }))
   return <>
-    <p className="text-sm text-muted-foreground">Current approved job requirements and committed usage. Shortage is approved demand not covered by net issues or reservations on active jobs.</p>
+    <p className="text-sm text-muted-foreground">Current approved job requirements and committed usage. Shortage is approved demand not covered by net issues or reservations on active jobs. Post-issue waste is approved waste of issued material; it is already part of net issued and caused no further stock change.</p>
     <ReportTable title="Job material usage" columns={jobColumns} id={(row) => row.jobId + row.materialId} result={query} filters={filters}
       alignEnd={usageValues.map(([key]) => key)} filtered={!!(jobId || materialId || shortagesOnly)}
       clearKeys={["jobId", "materialId", "shortagesOnly"]} controls={<>
@@ -232,7 +256,71 @@ function JobsReport() {
         <MaterialFilter value={materialId} set={(value) => filters.setFilter("materialId", value)} />
         <ListFilter label="Demand coverage" value={shortagesOnly ? "true" : "all"} choices={[["all", "All job materials"], ["true", "Active shortages only"]]}
           onChange={(value) => filters.setFilter("shortagesOnly", value)} />
+        <ExportCsvButton path="/api/v1/reports/job-usage/export" query={{ jobId, materialId, shortagesOnly }} />
       </>} />
+  </>
+}
+
+const returnsWasteLabels: Record<string, string> = {
+  reusable_return: "Reusable return", in_stock_waste: "In-stock write-off", post_issue_waste: "Post-issue waste",
+}
+const stockEffects: Record<string, string> = {
+  increase: "Stock increased", decrease: "Stock decreased", none: "No stock change",
+}
+const returnsWasteKinds = z.enum(["reusable_return", "in_stock_waste", "post_issue_waste"])
+const returnsWasteColumns: InventoryColumn<ReturnsWasteDto>[] = [
+  { accessorKey: "effectiveDate", header: "Effective date", cell: ({ row }) => row.original.postingId
+    ? <RecordLink to={movementPath(row.original.id)}>{row.original.effectiveDate}</RecordLink> : row.original.effectiveDate },
+  { accessorKey: "materialCode", header: "Material", cell: ({ row }) => row.original.materialCode + " · " + row.original.materialName },
+  { accessorKey: "kind", header: "Type", cell: ({ row }) => returnsWasteLabels[row.original.kind] ?? row.original.kind },
+  { accessorKey: "quantity", header: "Quantity", cell: ({ row }) => <Quantity value={row.original.quantity} unit={row.original.unit} /> },
+  { accessorKey: "stockEffect", header: "Stock effect", cell: ({ row }) => stockEffects[row.original.stockEffect] ?? row.original.stockEffect },
+  { accessorKey: "jobId", header: "Job", cell: ({ row }) => row.original.jobId
+    ? <RecordLink to={jobPath(row.original.jobId)}>{row.original.jobReference ?? "Job " + row.original.jobId.slice(0, 8)}</RecordLink> : "None" },
+  { accessorKey: "recordedAt", header: "Recorded", cell: ({ row }) => <ColomboTime value={row.original.recordedAt} /> },
+]
+
+function ReturnsWasteReport() {
+  const { scope } = useVerifiedStaff()
+  const filters = usePagedList(["effectiveDate"], "desc")
+  const dates = readDates(filters.params)
+  const type = returnsWasteKinds.safeParse(filters.params.get("type")).data
+  const materialId = z.uuid().safeParse(filters.params.get("materialId")).data
+  const { page, pageSize, sort, direction } = filters.query
+  const params = { sort, direction, type, materialId, from: dates.from, to: dates.to }
+  const query = useQuery({ ...reportQuery(scope, "/api/v1/reports/returns-waste", zReportReturnsWasteResponse,
+    { page, pageSize, ...params }), enabled: dates.valid })
+  const report = query.isSuccess && !filters.waiting ? query.data : undefined
+  return <>
+    <p className="text-sm text-muted-foreground">Reusable returns, approved in-stock write-offs and approved post-issue waste by inclusive Colombo effective date. Post-issue waste caused no further stock change. This range does not show a historical stock balance.</p>
+    <ReportTable title="Returns and wastage" columns={returnsWasteColumns} id={(row) => row.kind + row.id} result={query} filters={filters}
+      valid={dates.valid} sortable={["effectiveDate"]} alignEnd={["quantity"]} filtered={!!(dates.from || dates.to || type || materialId)}
+      clearKeys={["type", "materialId", "from", "to"]} controls={<>
+        <ListFilter label="Type" value={type ?? "all"} choices={[["all", "All returns and wastage"], ...Object.entries(returnsWasteLabels)]}
+          onChange={(value) => filters.setFilter("type", value)} />
+        <MaterialFilter value={materialId} set={(value) => filters.setFilter("materialId", value)} />
+        <DateFilters filters={filters} dates={dates} />
+        <ExportCsvButton path="/api/v1/reports/returns-waste/export" query={params} disabled={!dates.valid} />
+      </>} />
+    {report && report.materialTotals.length > 0 && <Card className="min-w-0">
+      <CardHeader>
+        <h2 className="text-base font-semibold">Totals by material</h2>
+        <p className="text-sm text-muted-foreground">All matching rows across all pages, each in the material's own unit.</p>
+      </CardHeader>
+      <CardContent><Table aria-label="Returns and wastage totals by material"
+        containerProps={{ tabIndex: 0, role: "region", "aria-label": "Returns and wastage totals scroll area" }}>
+        <TableHeader><TableRow><TableHead scope="col">Material</TableHead>
+          <TableHead scope="col" className="text-right">Reusable returns</TableHead>
+          <TableHead scope="col" className="text-right">In-stock write-offs</TableHead>
+          <TableHead scope="col" className="text-right">Post-issue waste</TableHead>
+        </TableRow></TableHeader>
+        <TableBody>{report.materialTotals.map((row) => <TableRow key={row.materialId + row.baseUnitId}>
+          <TableHead scope="row">{row.materialCode}</TableHead>
+          {[row.reusableReturned, row.inStockWaste, row.postIssueWaste].map((value, index) =>
+            <TableCell className="text-right tabular-nums" key={index}>{value} <span className="text-muted-foreground">{row.unit}</span></TableCell>)}
+        </TableRow>)}</TableBody>
+      </Table></CardContent>
+    </Card>}
   </>
 }
 

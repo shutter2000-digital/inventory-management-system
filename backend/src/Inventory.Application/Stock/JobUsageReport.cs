@@ -15,6 +15,7 @@ public sealed class JobUsageRow
     public decimal GrossIssued { get; init; }
     public decimal ReusableReturned { get; init; }
     public decimal NetIssued { get; init; }
+    public decimal PostIssueWaste { get; init; }
     public decimal Reserved { get; init; }
     public decimal Shortage { get; init; }
 }

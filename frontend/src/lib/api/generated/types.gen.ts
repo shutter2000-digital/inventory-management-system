@@ -810,6 +810,7 @@ export type JobUsageDto = {
     materialId: string;
     netIssued: DecimalString;
     originalApproved: null | DecimalString;
+    postIssueWaste: DecimalString;
     reserved: DecimalString;
     reusableReturned: string;
     shortage: DecimalString;
@@ -1404,6 +1405,45 @@ export type ReserveJobStockRequest = {
     expectedJobVersion: RevisionString;
     lines: Array<ReserveJobStockLineRequest>;
     reason?: null | string;
+};
+
+export type ReturnsWasteDto = {
+    baseUnitId: string;
+    effectiveDate: string;
+    id: string;
+    issueMovementId: null | string;
+    jobId: null | string;
+    jobReference: null | string;
+    kind: string;
+    materialCode: string;
+    materialId: string;
+    materialName: string;
+    postingId: null | string;
+    quantity: DecimalString;
+    recordedAt: string;
+    stockEffect: string;
+    unit: string;
+};
+
+export type ReturnsWasteReport = {
+    basis: string;
+    from: null | string;
+    items: Array<ReturnsWasteDto>;
+    materialTotals: Array<ReturnsWasteTotalDto>;
+    page: number;
+    pageSize: number;
+    to: null | string;
+    totalCount: number;
+};
+
+export type ReturnsWasteTotalDto = {
+    baseUnitId: string;
+    inStockWaste: string;
+    materialCode: string;
+    materialId: string;
+    postIssueWaste: string;
+    reusableReturned: string;
+    unit: string;
 };
 
 /**
@@ -5765,6 +5805,47 @@ export type ReportJobUsageResponses = {
 
 export type ReportJobUsageResponse = ReportJobUsageResponses[keyof ReportJobUsageResponses];
 
+export type ExportJobUsageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/job-usage/export';
+};
+
+export type ExportJobUsageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportJobUsageError = ExportJobUsageErrors[keyof ExportJobUsageErrors];
+
+export type ExportJobUsageResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportJobUsageResponse = ExportJobUsageResponses[keyof ExportJobUsageResponses];
+
 export type ReportStockMovementsData = {
     body?: never;
     path?: never;
@@ -5847,6 +5928,158 @@ export type ReportStockMovementsResponses = {
 
 export type ReportStockMovementsResponse = ReportStockMovementsResponses[keyof ReportStockMovementsResponses];
 
+export type ExportStockMovementsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/movements/export';
+};
+
+export type ExportStockMovementsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportStockMovementsError = ExportStockMovementsErrors[keyof ExportStockMovementsErrors];
+
+export type ExportStockMovementsResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportStockMovementsResponse = ExportStockMovementsResponses[keyof ExportStockMovementsResponses];
+
+export type ReportReturnsWasteData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Orders by effective date, then recorded timestamp and UUID.
+         */
+        sort?: 'effectiveDate';
+        /**
+         * Defaults to descending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Exact material, including archived materials.
+         */
+        materialId?: string;
+        /**
+         * Only one returns or wastage kind.
+         */
+        type?: 'reusable_return' | 'in_stock_waste' | 'post_issue_waste';
+        /**
+         * Inclusive lower Colombo effective-date bound.
+         */
+        from?: string;
+        /**
+         * Inclusive upper Colombo effective-date bound.
+         */
+        to?: string;
+    };
+    url: '/api/v1/reports/returns-waste';
+};
+
+export type ReportReturnsWasteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportReturnsWasteError = ReportReturnsWasteErrors[keyof ReportReturnsWasteErrors];
+
+export type ReportReturnsWasteResponses = {
+    /**
+     * OK
+     */
+    200: ReturnsWasteReport;
+};
+
+export type ReportReturnsWasteResponse = ReportReturnsWasteResponses[keyof ReportReturnsWasteResponses];
+
+export type ExportReturnsWasteData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/returns-waste/export';
+};
+
+export type ExportReturnsWasteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportReturnsWasteError = ExportReturnsWasteErrors[keyof ExportReturnsWasteErrors];
+
+export type ExportReturnsWasteResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportReturnsWasteResponse = ExportReturnsWasteResponses[keyof ExportReturnsWasteResponses];
+
 export type ReportStockBalancesData = {
     body?: never;
     path?: never;
@@ -5920,6 +6153,47 @@ export type ReportStockBalancesResponses = {
 };
 
 export type ReportStockBalancesResponse = ReportStockBalancesResponses[keyof ReportStockBalancesResponses];
+
+export type ExportStockBalancesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/stock-balances/export';
+};
+
+export type ExportStockBalancesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportStockBalancesError = ExportStockBalancesErrors[keyof ExportStockBalancesErrors];
+
+export type ExportStockBalancesResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportStockBalancesResponse = ExportStockBalancesResponses[keyof ExportStockBalancesResponses];
 
 export type ListStaffRolesData = {
     body?: never;

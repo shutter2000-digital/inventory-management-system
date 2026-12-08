@@ -144,7 +144,7 @@ internal static class StockOpenApi
     };
 
     internal static OpenApiSchema Uuid() => new() { Type = JsonSchemaType.String, Format = "uuid" };
-    private static OpenApiSchema Date() => new() { Type = JsonSchemaType.String, Format = "date" };
+    internal static OpenApiSchema Date() => new() { Type = JsonSchemaType.String, Format = "date" };
 
     internal static OpenApiSchema BoundedInteger(int fallback, int maximum) => new()
     {

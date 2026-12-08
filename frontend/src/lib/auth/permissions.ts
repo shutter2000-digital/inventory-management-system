@@ -6,6 +6,7 @@ type Role = SessionDto["roles"][number]
 
 export const permissions = {
   reportsRead: "reports.read",
+  reportsExport: "reports.export",
   materialsRead: "materials.read",
   materialsCreate: "materials.create",
   materialsUpdate: "materials.update",

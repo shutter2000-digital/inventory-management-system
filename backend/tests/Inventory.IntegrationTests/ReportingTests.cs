@@ -128,7 +128,7 @@ public sealed class ReportingTests(AuthenticationDatabaseFixture database) : ICl
         using var viewer = await SignInAsync(host, StaffRoles.StaffViewer);
         using var anonymous = CreateClient(host);
         foreach (var path in new[] { BalancesReport, Reports + "/movements", Reports + "/job-usage",
-            Reports + "/discrepancies", Reports + "/discrepancies/counts", "/api/v1/dashboard" })
+            Reports + "/discrepancies", Reports + "/discrepancies/counts", Reports + "/returns-waste", "/api/v1/dashboard" })
         {
             using var forbidden = await viewer.Client.GetAsync(path);
             await AssertProblemAsync(forbidden, HttpStatusCode.Forbidden, "auth.forbidden");
@@ -137,7 +137,9 @@ public sealed class ReportingTests(AuthenticationDatabaseFixture database) : ICl
         }
         foreach (var path in new[] { BalancesReport + "?asOf=2026-12-01", BalancesReport + "?pageSize=101",
             Reports + "/movements?from=2026-12-08&to=2026-12-07", Reports + "/job-usage?shortagesOnly=1",
-            Reports + "/job-usage?jobId=invalid", Reports + "/discrepancies?page=1&page=2" })
+            Reports + "/job-usage?jobId=invalid", Reports + "/discrepancies?page=1&page=2",
+            Reports + "/returns-waste?type=receipt", Reports + "/returns-waste?from=2026-12-08&to=2026-12-07",
+            Reports + "/returns-waste?search=x", Reports + "/returns-waste?sort=quantity" })
         {
             using var invalid = await manager.Client.GetAsync(path);
             await AssertProblemAsync(invalid, HttpStatusCode.BadRequest, "request.invalid");

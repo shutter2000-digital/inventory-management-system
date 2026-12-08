@@ -587,6 +587,70 @@ public sealed class StockControlTests(AuthenticationDatabaseFixture database) : 
         return (await first, await second);
     }
 
+    [Fact]
+    public async Task ReturnsAndWastageReportListsEachApprovedEventOnceWithUnitTotals()
+    {
+        await using var host = database.CreateHost();
+        using var operatorAccount = await AppointAsync(host, StaffRoles.FactoryManager,
+            PermissionKeys.StockPostIssueWasteRequest, PermissionKeys.StockWriteOffRequest);
+        using var director = await AppointAsync(host, StaffRoles.ManagementApprover, PermissionKeys.DirectorDecide);
+        var (item, job, issue) = await IssueThreeAsync(operatorAccount, director);
+        await ReturnOkAsync(operatorAccount, new ReturnBody([new ReturnLine(issue, "1")]));
+        var waste = await CreateWasteAsync(operatorAccount, issue, "1");
+        var wastePath = $"{Waste}/{RequestId(waste)}";
+        using (var approved = await WriteAsync(director, HttpMethod.Post, wastePath + "/approve", Approval(await GetAsync(director, wastePath))))
+            await RequireJsonAsync(approved, HttpStatusCode.OK);
+        var writeOff = await CreateAsync(operatorAccount, WriteOffs,
+            WriteOffBody(item, await GetAsync(operatorAccount, $"{Balances}/{item.Material}"), "2"));
+        var writeOffPath = $"{WriteOffs}/{RequestId(writeOff)}";
+        using (var approved = await WriteAsync(director, HttpMethod.Post, writeOffPath + "/approve", Approval(await GetAsync(director, writeOffPath))))
+            await RequireJsonAsync(approved, HttpStatusCode.OK);
+        // A pending request is not an event and must not appear in the report.
+        await CreateAsync(operatorAccount, WriteOffs, WriteOffBody(item, await GetAsync(operatorAccount, $"{Balances}/{item.Material}"), "1"));
+
+        const string report = "/api/v1/reports/returns-waste";
+        var result = await GetAsync(director, $"{report}?materialId={item.Material}");
+        Assert.Equal("range", result.GetProperty("basis").GetString());
+        Assert.Equal(3, result.GetProperty("totalCount").GetInt32());
+        var rows = Items(result).ToDictionary(row => row.GetProperty("kind").GetString()!);
+        Assert.Equal(["in_stock_waste", "post_issue_waste", "reusable_return"], rows.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(1m, Quantity(rows["reusable_return"], "quantity"));
+        Assert.Equal("increase", rows["reusable_return"].GetProperty("stockEffect").GetString());
+        Assert.Equal(issue, rows["reusable_return"].GetProperty("issueMovementId").GetGuid());
+        Assert.Equal(job, rows["reusable_return"].GetProperty("jobId").GetGuid());
+        Assert.Equal(1m, Quantity(rows["post_issue_waste"], "quantity"));
+        Assert.Equal("none", rows["post_issue_waste"].GetProperty("stockEffect").GetString());
+        Assert.Equal(JsonValueKind.Null, rows["post_issue_waste"].GetProperty("postingId").ValueKind);
+        Assert.Equal(job, rows["post_issue_waste"].GetProperty("jobId").GetGuid());
+        Assert.Equal(2m, Quantity(rows["in_stock_waste"], "quantity"));
+        Assert.Equal("decrease", rows["in_stock_waste"].GetProperty("stockEffect").GetString());
+        Assert.Equal(JsonValueKind.Null, rows["in_stock_waste"].GetProperty("jobId").ValueKind);
+        Assert.DoesNotContain(PrivateNote, result.GetRawText());
+        Assert.DoesNotContain(PrivateReference, result.GetRawText());
+        var total = Assert.Single(result.GetProperty("materialTotals").EnumerateArray());
+        Assert.Equal(item.Unit, total.GetProperty("baseUnitId").GetGuid());
+        Assert.Equal(1m, Quantity(total, "reusableReturned"));
+        Assert.Equal(2m, Quantity(total, "inStockWaste"));
+        Assert.Equal(1m, Quantity(total, "postIssueWaste"));
+
+        // Totals describe the whole filtered set, not only the page.
+        var paged = await GetAsync(director, $"{report}?materialId={item.Material}&pageSize=1&page=2");
+        Assert.Single(Items(paged));
+        Assert.Equal(total.GetRawText(), Assert.Single(paged.GetProperty("materialTotals").EnumerateArray()).GetRawText());
+        var typed = Assert.Single(Items(await GetAsync(operatorAccount, $"{report}?materialId={item.Material}&type=post_issue_waste")));
+        Assert.Equal(rows["post_issue_waste"].GetRawText(), typed.GetRawText());
+        var date = rows["in_stock_waste"].GetProperty("effectiveDate").GetString();
+        Assert.Equal(3, (await GetAsync(director, $"{report}?materialId={item.Material}&from={date}&to={date}")).GetProperty("totalCount").GetInt32());
+        var tomorrow = DateOnly.Parse(date!, CultureInfo.InvariantCulture).AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+        Assert.Empty(Items(await GetAsync(director, $"{report}?materialId={item.Material}&from={tomorrow}")));
+
+        var usage = Assert.Single(Items(await GetAsync(director, $"/api/v1/reports/job-usage?jobId={job}")));
+        Assert.Equal(3m, Quantity(usage, "grossIssued"));
+        Assert.Equal(1m, Quantity(usage, "reusableReturned"));
+        Assert.Equal(2m, Quantity(usage, "netIssued"));
+        Assert.Equal(1m, Quantity(usage, "postIssueWaste"));
+    }
+
     private async Task<(Item Item, Guid Job, Guid Issue)> IssueThreeAsync(SignedIn operatorAccount, SignedIn director)
     {
         var item = await EstablishWithReceiptAsync(operatorAccount, director, 0, "0");

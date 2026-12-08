@@ -6,6 +6,7 @@ export const reportingAccess = {
   balances: { all: [p.reportsRead, p.stockBalanceRead, p.materialsRead] },
   movements: { all: [p.reportsRead, p.stockMovementsRead] },
   jobs: { all: [p.reportsRead, p.jobsRead] },
+  returnsWaste: { all: [p.reportsRead, p.stockMovementsRead, p.jobsRead] },
   counts: { all: [p.reportsRead, p.countsRead] },
   adjustments: { all: [p.reportsRead, p.countsRead, p.adjustmentsRead] },
 } as const
