@@ -7,9 +7,10 @@ namespace Inventory.Application.Jobs;
 public sealed record JobMaterialFacts(Guid RequirementId, long? RequirementVersion, JobMaterialView Material,
     decimal? OriginalApprovedQuantity, decimal? ApprovedQuantity, decimal GrossIssued, decimal EffectiveNetIssued,
     decimal OutstandingReserved, decimal ReservationChangeCount, decimal? CurrentAvailable,
-    long? StockVersion, long? StockPhysicalVersion)
+    long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste = 0m)
 {
-    public JobMaterialCommitment Commitment => new(ApprovedQuantity ?? 0m, GrossIssued, EffectiveNetIssued, OutstandingReserved);
+    public JobMaterialCommitment Commitment => new(ApprovedQuantity ?? 0m, GrossIssued, EffectiveNetIssued,
+        OutstandingReserved, EffectivePostIssueWaste);
 
     public ClosureMaterialView ToClosureMaterial() => new(RequirementId, Material.MaterialId, Material.BaseUnitId,
         Material.UnitSymbol, Material.QuantityPrecision, OriginalApprovedQuantity, ApprovedQuantity, GrossIssued,
@@ -55,8 +56,9 @@ public sealed class JobReadiness(IJobReadinessStore store, StaffAuthorization au
             ClosureBlocker(job, JobStatus.Completed, materials), ClosureBlocker(job, JobStatus.Cancelled, materials));
     }
 
-    internal static string ReviewToken(Job job, IReadOnlyList<JobMaterialFacts> materials) =>
-        OperationFingerprint.Compute("ReviewJobClosure", job.Id, new
+    internal static string ReviewToken(Job job, IReadOnlyList<JobMaterialFacts> materials)
+    {
+        var basis = new
         {
             job.Status, job.Version, job.CurrentRequirementRevision, job.OriginalApprovedRevision, job.CurrentApprovedRevision,
             Materials = materials.OrderBy(item => item.RequirementId).Select(item => new
@@ -65,11 +67,19 @@ public sealed class JobReadiness(IJobReadinessStore store, StaffAuthorization au
                 item.Material.QuantityPrecision, item.OriginalApprovedQuantity, item.ApprovedQuantity,
                 item.GrossIssued, item.EffectiveNetIssued, item.OutstandingReserved, item.ReservationChangeCount
             }).ToArray()
-        });
+        };
+        var waste = materials.Where(item => item.EffectivePostIssueWaste > 0m).OrderBy(item => item.RequirementId)
+            .Select(item => new { item.RequirementId, item.EffectivePostIssueWaste }).ToArray();
+        // Preserve the historical basis for jobs with zero waste.
+        return waste.Length == 0
+            ? OperationFingerprint.Compute("ReviewJobClosure", job.Id, basis)
+            : OperationFingerprint.Compute("ReviewJobClosure", job.Id, new { Basis = basis, Waste = waste });
+    }
 
     internal static string? ClosureBlocker(Job job, JobStatus outcome, IReadOnlyList<JobMaterialFacts> materials)
     {
         if (!job.CanCloseAs(outcome)) return "job.invalidClosureState";
+        if (materials.Any(item => item.EffectivePostIssueWaste > 0m)) return "job.wasteSettlementRequired";
 
         if (outcome == JobStatus.Completed)
             return job.CurrentApprovedRevision.HasValue && materials.Any(item => item.ApprovedQuantity.HasValue)

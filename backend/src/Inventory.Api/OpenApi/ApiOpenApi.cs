@@ -206,7 +206,16 @@ public static class ApiOpenApi
         }
         else if (type == typeof(IssueDispositionDto) && schema.Properties?.ContainsKey("kind") == true)
         {
-            schema.Properties["kind"] = StockOpenApi.Choices("reusable_return");
+            schema.Properties["kind"] = StockOpenApi.Choices("reusable_return", "post_issue_waste");
+        }
+        else if (type == typeof(StockControlSummaryDto) && schema.Properties is { } controlFields)
+        {
+            controlFields["family"] = StockOpenApi.Choices("writeOff", "postIssueWaste");
+            controlFields["status"] = StockOpenApi.Choices("pending", "posted", "rejected");
+        }
+        else if (type == typeof(StockControlDecisionDto) && schema.Properties?.ContainsKey("outcome") == true)
+        {
+            schema.Properties["outcome"] = StockOpenApi.Choices("posted", "rejected");
         }
         else if ((type == typeof(StockIssueLineRequest) || type == typeof(CommittedIssueLineDto))
             && schema.Properties?.ContainsKey("kind") == true)

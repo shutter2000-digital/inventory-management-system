@@ -86,7 +86,8 @@ export async function openActivation(page: Page, id: string, reason: string) {
   await page.getByLabel("Activation reason").fill(reason);
 }
 
-export async function materialSet(page: Page, reference: string, names: { name: string; quantity?: string; precision: 0 | 2 | 3 }[]) {
+export async function materialSet(page: Page, reference: string, names: { name: string; quantity?: string; precision: 0 | 2 | 3 }[],
+  openingReviewer = "ims-e2e-reviewer") {
   const category = await write<{ id: string }>(page, "/api/v1/categories", { code: "JOB-" + reference, name: "Job verification " + reference });
   const units = new Map<number, string>();
   const materials: MaterialDto[] = [];
@@ -115,7 +116,7 @@ export async function materialSet(page: Page, reference: string, names: { name: 
     const reviewer = await page.context().browser()!.newContext({ baseURL: test.info().project.use.baseURL });
     try {
       const approval = await reviewer.newPage();
-      await signIn(approval, "ims-e2e-reviewer");
+      await signIn(approval, openingReviewer);
       await write(approval, batches + "/" + batch.id + "/approve", {
         expectedVersion: submitted.version, signOffReference: "COUNT-" + reference, reason: "Independent synthetic count verification.",
       }, 200);

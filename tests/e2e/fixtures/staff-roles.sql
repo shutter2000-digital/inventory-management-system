@@ -29,6 +29,11 @@ CROSS JOIN (VALUES
     ('ims-e2e-reviewer', 'Synthetic Management Approver'),
     ('ims-e2e-non-job', 'Synthetic Internal Stock Operator'),
     ('ims-e2e-dual', 'Synthetic Preparer and Approver'),
+    ('ims-e2e-recon-operator', 'Synthetic Reconciliation Operator'),
+    ('ims-e2e-recon-reviewer', 'Synthetic Reconciliation Reviewer'),
+    ('ims-e2e-recon-dual', 'Synthetic Reconciliation Preparer and Approver'),
+    ('ims-e2e-ctl-operator', 'Synthetic Stock Control Operator'),
+    ('ims-e2e-ctl-director', 'Synthetic Appointed Stock Control Reviewer'),
     ('ims-e2e-inventory-admin', 'Synthetic Inventory Access Administrator')
 ) AS fixture(user_name, display_name)
 WHERE bootstrap.user_name = 'ims-e2e-admin';
@@ -45,10 +50,26 @@ FROM (VALUES
     ('ims-e2e-non-job', 'MANAGEMENT_APPROVER'),
     ('ims-e2e-dual', 'FACTORY_MANAGER'),
     ('ims-e2e-dual', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-recon-operator', 'FACTORY_MANAGER'),
+    ('ims-e2e-recon-reviewer', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-recon-dual', 'FACTORY_MANAGER'),
+    ('ims-e2e-recon-dual', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-ctl-operator', 'FACTORY_MANAGER'),
+    ('ims-e2e-ctl-director', 'MANAGEMENT_APPROVER'),
+    ('ims-e2e-ctl-director', 'STAFF_VIEWER'),
     ('ims-e2e-inventory-admin', 'SYSTEM_ADMIN')
 ) AS fixture(user_name, role_code)
 JOIN identity.users AS staff ON staff.user_name = fixture.user_name
 JOIN identity.roles AS assigned_role ON assigned_role.code = fixture.role_code;
+
+INSERT INTO identity.stock_control_appointments (id, user_id, permission_key, authority_reference, appointed_at)
+SELECT gen_random_uuid(), staff.id, fixture.permission_key, 'Synthetic IMS-022 engineering fixture', statement_timestamp()
+FROM (VALUES
+    ('ims-e2e-ctl-operator', 'stock.writeoff.request'),
+    ('ims-e2e-ctl-operator', 'stock.postissuewaste.request'),
+    ('ims-e2e-ctl-director', 'controls.director.decide')
+) AS fixture(user_name, permission_key)
+JOIN identity.users AS staff ON staff.user_name = fixture.user_name;
 
 -- Exercise standard stock writes without job visibility on this disposable fixture only.
 DELETE FROM identity.role_permissions AS grant_row

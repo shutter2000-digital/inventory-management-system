@@ -7,10 +7,15 @@ public sealed record StockReturnLineInput(Guid IssueMovementId, decimal Quantity
 public sealed record StockReturnInput(DateOnly? EffectiveDate, IReadOnlyList<StockReturnLineInput> Lines);
 
 public sealed record OriginalIssueView(Guid MovementId, Guid MaterialId, Guid BaseUnitId, string UnitSymbol,
-    short QuantityPrecision, Guid? JobId, Guid? RequirementId, decimal IssuedQuantity);
+    short QuantityPrecision, Guid? JobId, Guid? RequirementId, decimal IssuedQuantity, bool Ordinary = false);
+
+public sealed record IssueDispositionTotals(decimal Returned = 0m, decimal Waste = 0m, int Events = 0)
+{
+    public IssueDispositionCapacity Against(OriginalIssueView issue) => new(issue.IssuedQuantity, Returned, Waste);
+}
 
 public sealed record IssueDispositionView(Guid Id, int EventNo, string Kind, decimal Quantity,
-    Guid ReturnMovementId, DateOnly EffectiveDate, DateTimeOffset RecordedAt, StockActor Actor, string Reason);
+    Guid? ReturnMovementId, DateOnly EffectiveDate, DateTimeOffset RecordedAt, StockActor Actor, string? Reason);
 
 public sealed record IssueDispositionsView(OriginalIssueView Issue, IssueDispositionCapacity Capacity,
     StockPage<IssueDispositionView> Dispositions);

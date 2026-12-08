@@ -62,5 +62,6 @@ public interface ICatalogueWriter
     Task<bool> HasOutstandingReservationsAsync(Guid id, CancellationToken ct);
     Task<bool> HasUnresolvedOpeningAsync(Guid id, CancellationToken ct);
     Task<bool> HasPendingAdjustmentAsync(Guid id, CancellationToken ct);
+    Task<bool> HasPendingStockControlAsync(Guid id, CancellationToken ct);
     Task<bool> HasUnreviewedDependentsAsync(CancellationToken ct);
 }

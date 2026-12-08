@@ -36,7 +36,8 @@ public enum PhysicalPostingKind
 public sealed record PhysicalLine(Guid MaterialId, Guid BaseUnitId, decimal QuantityDelta, string? NonJobPurpose = null);
 
 public sealed record PhysicalPostingDraft(PhysicalPostingKind Kind, IReadOnlyList<PhysicalLine> Lines, DateOnly? EffectiveDate = null,
-    string? DeliveryReference = null, string? Reason = null, Guid? SupplierId = null, Guid? AdjustmentRequestId = null);
+    string? DeliveryReference = null, string? Reason = null, Guid? SupplierId = null, Guid? AdjustmentRequestId = null,
+    Guid? WriteOffRequestId = null);
 
 public sealed record PostedPosition(Guid MaterialId, StockState Before, StockState After);
 
@@ -121,6 +122,7 @@ public interface IStockWriter
     ReservationStageResult StageReservations(BusinessTransaction transaction, IReadOnlyList<ReservationStockEffect> effects);
     IssueStageResult StageIssue(BusinessTransaction transaction, StockIssueDraft draft);
     ReturnStageResult StageReturn(BusinessTransaction transaction, DateOnly effectiveDate, IReadOnlyList<StockReturnLineDraft> lines);
+    Guid StagePostIssueWaste(BusinessTransaction transaction, PostIssueWasteRequest request);
 }
 
 public static class StockBusinessDate

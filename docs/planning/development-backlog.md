@@ -229,7 +229,7 @@ Dependencies use the `IMS-` prefix implicitly in each row. An issue may begin in
 
 - Traceability: FR-STK-05/06; BR-05/06; API-T11.
 - Acceptance. Deliver usable returns independently with verified scoped aggregate remnants, original job/issue linkage and cumulative disposition capacity under lock. Implement controlled Director write-off against current H/R and post-issue waste with no second deduction only after reviewed Q-06/028 authority. Preserve separate replacement evidence. Test authorization, overlap, replay and no effects for unsupported paths.
-- Runtime status. Verified reusable returns and bounded disposition history are implemented. Q-06d and IMS-028 govern approval and thresholds for the remaining waste paths. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
+- Runtime status. Verified returns and the approved D1/D2 write-off and waste backend use the shared source disposition ledger. Dedicated request and decision screens follow in IMS-031 increment B. [IMS-022 verification and handoff](../testing/ims-022-waste-writeoff.md)
 
 **IMS-023 — Readiness, normal job completion and cancellation**
 

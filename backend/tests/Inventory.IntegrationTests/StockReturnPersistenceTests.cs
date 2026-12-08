@@ -88,7 +88,7 @@ public sealed class StockReturnPersistenceTests(AuthenticationDatabaseFixture da
     [InlineData("missing audit", "23514", null)]
     [InlineData("wrong audit target type", "23514", "issue_disposition_pair")]
     [InlineData("reused physical revision", "23514", "reusable_return_projection")]
-    [InlineData("post_issue_waste", "23514", "ck_issue_dispositions_kind")]
+    [InlineData("post_issue_waste", "23514", "post_issue_waste_claim")]
     [InlineData("return_compensation", "23514", "ck_issue_dispositions_kind")]
     [InlineData("waste_compensation", "23514", "ck_issue_dispositions_kind")]
     public async Task DatabaseRejectsInvalidDirectReturnOrDisposition(string scenario, string state, string? constraint)

@@ -41,6 +41,7 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<OpeningEstablishment> OpeningEstablishments => Set<OpeningEstablishment>();
     internal DbSet<InventoryPermission> Permissions => Set<InventoryPermission>();
     internal DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    internal DbSet<StockControlAppointment> StockControlAppointments => Set<StockControlAppointment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

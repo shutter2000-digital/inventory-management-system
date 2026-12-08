@@ -73,11 +73,11 @@ internal sealed record IssueDispositionDto(
     [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] int EventNo,
     [property: JsonRequired] string Kind,
     [property: JsonRequired] DecimalString Quantity,
-    [property: JsonRequired] Guid ReturnMovementId,
+    [property: JsonRequired] Guid? ReturnMovementId,
     [property: JsonRequired] DateOnly EffectiveDate,
     [property: JsonRequired] DateTime RecordedAt,
     [property: JsonRequired] StockHistoryActorDto Actor,
-    [property: JsonRequired] string Reason)
+    [property: JsonRequired] string? Reason)
 {
     internal static IssueDispositionDto From(IssueDispositionView item) =>
         new(item.Id, item.EventNo, item.Kind, new DecimalString(item.Quantity), item.ReturnMovementId, item.EffectiveDate,

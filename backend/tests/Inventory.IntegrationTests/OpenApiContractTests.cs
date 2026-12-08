@@ -62,15 +62,19 @@ public sealed class OpenApiContractTests
             "/api/v1/stock/adjustments/{id}/reject", "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}",
             "/api/v1/stock/counts", "/api/v1/stock/counts/{id}", "/api/v1/stock/issues",
             "/api/v1/stock/issues/{movementId}/dispositions", "/api/v1/stock/lookup",
-            "/api/v1/stock/movements", "/api/v1/stock/movements/{id}", "/api/v1/stock/postings/{id}", "/api/v1/stock/receipts",
-            "/api/v1/stock/returns",
+            "/api/v1/stock/movements", "/api/v1/stock/movements/{id}", "/api/v1/stock/post-issue-waste-requests",
+            "/api/v1/stock/post-issue-waste-requests/contexts/{issueMovementId}", "/api/v1/stock/post-issue-waste-requests/{id}",
+            "/api/v1/stock/post-issue-waste-requests/{id}/approve", "/api/v1/stock/post-issue-waste-requests/{id}/reject",
+            "/api/v1/stock/postings/{id}", "/api/v1/stock/receipts", "/api/v1/stock/returns",
+            "/api/v1/stock/write-off-requests", "/api/v1/stock/write-off-requests/{id}",
+            "/api/v1/stock/write-off-requests/{id}/approve", "/api/v1/stock/write-off-requests/{id}/reject",
             "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive",
             "/api/v1/users", "/api/v1/users/{id}", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(79, ids.Length);
+        Assert.Equal(90, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
@@ -115,7 +119,8 @@ public sealed class OpenApiContractTests
             session.GetProperty("required").EnumerateArray().Select(value => value.GetString()).Order(StringComparer.Ordinal));
         Assert.Equal("uuid", sessionFields.GetProperty("userId").GetProperty("format").GetString());
         Assert.Equal("array", sessionFields.GetProperty("permissions").GetProperty("type").GetString());
-        Assert.Equal(41, sessionFields.GetProperty("permissions").GetProperty("items").GetProperty("enum").GetArrayLength());
+        Assert.Equal(PermissionCatalogue.Definitions.Length,
+            sessionFields.GetProperty("permissions").GetProperty("items").GetProperty("enum").GetArrayLength());
         var problem = ResponseSchema(root, me, "401", "application/problem+json");
         var fieldsRequired = problem.GetProperty("required").EnumerateArray().Select(item => item.GetString());
         Assert.Contains("traceId", fieldsRequired);
@@ -140,9 +145,46 @@ public sealed class OpenApiContractTests
         AssertOpening(root, paths);
         AssertSuppliers(root, paths);
         AssertStock(root, paths);
+        AssertStockControls(root, paths);
 
         // The generation script sets this only for this isolated test and points it at a temporary artifact.
         await ExportAsync("IMS_OPENAPI_EXPORT_FILE", bytes);
+    }
+
+    private static void AssertStockControls(JsonElement root, JsonElement paths)
+    {
+        foreach (var (collection, submit, jobScoped) in new[]
+        {
+            ("/api/v1/stock/write-off-requests", PermissionKeys.StockWriteOffRequest, false),
+            ("/api/v1/stock/post-issue-waste-requests", PermissionKeys.StockPostIssueWasteRequest, true)
+        })
+        {
+            var list = paths.GetProperty(collection).GetProperty("get");
+            AssertAccess(list, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
+            Assert.Equal(new[] { "materialId", "page", "pageSize", "requestedFrom", "requestedTo", "scope", "status" },
+                list.GetProperty("parameters").EnumerateArray().Select(p => p.GetProperty("name").GetString()).Order(StringComparer.Ordinal));
+            foreach (var (suffix, expectedFields) in new[]
+            {
+                ("", jobScoped
+                    ? new[] { "evidence", "expectedJobVersion", "expectedSourceToken", "issueMovementId", "quantity", "reason", "verificationNote" }
+                    : new[] { "evidence", "expectedPhysicalVersion", "expectedStockVersion", "inspectionNote", "materialId", "quantity", "reason" }),
+                ("/{id}/approve", new[] { "expectedVersion", "reason", "reviewToken" }),
+                ("/{id}/reject", new[] { "expectedVersion", "reason" })
+            })
+            {
+                var write = paths.GetProperty(collection + suffix).GetProperty("post");
+                AssertAccess(write, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+                var create = suffix.Length == 0;
+                var grants = SupplierPermissionKeys(write);
+                Assert.Contains(create ? submit : PermissionKeys.DirectorDecide, grants);
+                if (jobScoped) Assert.Contains(PermissionKeys.JobsRead, grants);
+                var body = Resolve(root, write.GetProperty("requestBody").GetProperty("content").GetProperty("application/json").GetProperty("schema"));
+                Assert.False(body.GetProperty("additionalProperties").GetBoolean());
+                Assert.Equal(expectedFields, body.GetProperty("required").EnumerateArray().Select(x => x.GetString()).Order(StringComparer.Ordinal));
+                Assert.True(write.GetProperty("responses").GetProperty(create ? "201" : "200").GetProperty("headers")
+                    .TryGetProperty("Idempotency-Replayed", out _));
+            }
+        }
     }
 
     private static void AssertStaffAccountReads(JsonElement root, JsonElement paths)

@@ -43,7 +43,8 @@ public sealed class StockReturnUpgradeTests(AuthenticationDatabaseFixture databa
             .UseNpgsql(database.Migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(BeforeReturns);
-        Assert.Equal(new[] { "20261206140859_StockReturns", "20261206155040_JobClosure", "20261206191202_AuditReadViews", "20261207063925_StockReconciliation" },
+        Assert.Equal(new[] { "20261206140859_StockReturns", "20261206155040_JobClosure", "20261206191202_AuditReadViews",
+                "20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions" },
             await context.Database.GetPendingMigrationsAsync());
         await using (var owner = new NpgsqlConnection(database.Migration))
         {
@@ -63,6 +64,7 @@ public sealed class StockReturnUpgradeTests(AuthenticationDatabaseFixture databa
         var rejected = await Assert.ThrowsAsync<PostgresException>(() => migrator.MigrateAsync(BeforeReturns));
         Assert.Equal(PostgresErrorCodes.CheckViolation, rejected.SqlState);
         Assert.Contains("committed reusable return history", rejected.MessageText);
+        await migrator.MigrateAsync();
         Assert.Equal(original, await OriginalRowsAsync([issue]));
         var disposition = Assert.Single(returned.GetProperty("dispositionIds").EnumerateArray()).GetGuid();
         Assert.Equal(disposition, Id(Assert.Single(Items((await GetAsync(manager, History(issue))).GetProperty("dispositions")))));

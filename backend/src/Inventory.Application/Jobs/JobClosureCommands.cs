@@ -111,9 +111,11 @@ public sealed class JobClosureCommands(IBusinessOperations operations, IStockWri
             return Reject(StaleReview);
         if (JobReadiness.ClosureBlocker(job, outcome, materialFacts) is { } blocker)
         {
-            return Reject(new BusinessFailure(409, blocker, outcome == JobStatus.Completed
-                ? "Ordinary completion requires reconciled net issues equal to the approved BOM."
-                : "Ordinary cancellation requires all issued stock to be reconciled through verified returns."));
+            return Reject(new BusinessFailure(409, blocker, blocker == "job.wasteSettlementRequired"
+                ? "Recorded waste requires an authorized exceptional settlement before this job can close."
+                : outcome == JobStatus.Completed
+                    ? "Ordinary completion requires reconciled net issues equal to the approved BOM."
+                    : "Ordinary cancellation requires all issued stock to be reconciled through verified returns."));
         }
 
         var outstanding = owned.Where(row => row.IsOutstanding).OrderBy(row => row.Id).ToArray();
