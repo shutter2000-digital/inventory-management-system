@@ -39,7 +39,7 @@ describe("permission-aware presentation", () => {
     expect(hasOperationalLookupScope(combined)).toBe(false)
     expect(canVisit(combined, entry("balances"))).toBe(true)
     expect(canVisit(combined, entry("suppliers"))).toBe(true)
-    expect(canVisit(combined, entry("reports"))).toBe(true)
+    expect(canVisit(combined, entry("reports"))).toBe(false)
     expect(visibleNavigation(combined).flatMap((group) => group.entries).map((item) => item.id))
       .not.toContain("reports")
     expect(visibleNavigation({ ...combined, mustChangePassword: true })).toEqual([])

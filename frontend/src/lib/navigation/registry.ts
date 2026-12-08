@@ -14,6 +14,7 @@ import { issuePath, returnsPath } from "./inventory-paths"
 import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
 import { usersPath } from "./user-paths"
 import { adjustmentsPath, countsPath, newCountPath } from "./reconciliation-paths"
+import { canOpenReports, hasReportingRole, reportingAccess } from "@/lib/auth/reporting-access"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
 type Group = typeof groups[number]
@@ -33,7 +34,7 @@ export interface NavigationEntry {
 export const navigation: readonly NavigationEntry[] = [
   { id: "workspace", label: "Workspace", icon: House, route: "/app", group: "Overview", access: "staff", availability: "implemented" },
   { id: "account", label: "My account", icon: UserRound, route: "/app/account", group: "Overview", access: "staff", availability: "implemented" },
-  { id: "dashboard", label: "Dashboard", icon: Gauge, route: "/app/dashboard", group: "Overview", access: { all: [p.reportsRead] }, availability: "planned" },
+  { id: "dashboard", label: "Dashboard", icon: Gauge, route: "/app/dashboard", group: "Overview", access: reportingAccess.dashboard, scope: hasReportingRole, availability: "implemented" },
   { id: "materials", label: "Materials", icon: Box, route: "/app/materials", group: "Operations", access: { all: [p.materialsRead] }, availability: "implemented" },
   { id: "catalogue", label: "Categories and units", icon: LayoutList, route: "/app/catalogue", group: "Operations", access: { all: [p.catalogueConfigure] }, availability: "implemented" },
   { id: "suppliers", label: "Suppliers", icon: Truck, route: "/app/suppliers", group: "Operations", access: { all: [p.suppliersRead] }, availability: "implemented" },
@@ -47,7 +48,7 @@ export const navigation: readonly NavigationEntry[] = [
   { id: "adjustments", label: "Adjustments", icon: ClipboardCheck, route: adjustmentsPath, group: "Control", access: reconciliationAccess.adjustments, availability: "implemented" },
   { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
   { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: openingAccess, availability: "implemented" },
-  { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, availability: "planned" },
+  { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, scope: canOpenReports, availability: "implemented" },
   { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "implemented" },
   { id: "users", label: "Users and roles", icon: Users, route: usersPath, group: "Administration", access: userAccess.read, availability: "implemented" },
   { id: "security-audit", label: "Security audit", icon: LockKeyhole, route: "/app/audit/security", group: "Administration", access: { all: [p.securityAuditRead] }, availability: "implemented" },

@@ -1,4 +1,5 @@
 import type { RouteObject } from "react-router"
+import { canOpenReports, hasReportingRole, reportingAccess } from "@/lib/auth/reporting-access"
 import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
@@ -35,6 +36,12 @@ export const routes: RouteObject[] = [
           children: [
             { index: true, lazy: async () => ({ Component: (await import("./workspace-page")).WorkspacePage }) },
             { path: "account", lazy: async () => ({ Component: (await import("@/features/auth/account-page")).AccountPage }) },
+            { path: "dashboard", element: <PermissionRoute requirement={reportingAccess.dashboard} scope={hasReportingRole} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reporting/dashboard")).DashboardPage }) },
+            ] },
+            { path: "reports", element: <PermissionRoute requirement={{ all: [p.reportsRead] }} scope={canOpenReports} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reporting/reports")).ReportsPage }) },
+            ] },
             { path: "materials", element: <PermissionRoute requirement={{ all: [p.materialsRead] }} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/materials/material-list")).MaterialListPage }) },
               { element: <StandardMaterialRoute />, children: [
