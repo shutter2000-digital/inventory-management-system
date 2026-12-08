@@ -1,6 +1,6 @@
 # IMS-031 count and adjustment verification
 
-Increment A covers physical count, adjustment request, independent review and historical evidence on the merged IMS-027 API. It traces UI-14/15, UX-T11–13 and UC-05 to FR-REC-01–04 and BR-03/10. The remaining correction and job-exception screens depend on reviewed IMS-029/030 contracts and applicable company decisions. [Issue #31](https://github.com/shutter2000-digital/inventory-management-system/issues/31) · [IMS-027 backend](../adr/026-stock-counts-and-independent-adjustments.md) · [Staff routes](../../frontend/README.md#counts-and-adjustments-ims-031-increment-a)
+Increment A covers physical count, adjustment request, independent review and historical evidence on the merged IMS-027 API. It traces UI-14/15, UX-T11–13 and UC-05 to FR-REC-01–04 and BR-03/10. The in-stock write-off and post-issue waste screens use the reviewed IMS-022 backend. The remaining correction and job-exception screens depend on reviewed IMS-029/030 contracts and applicable company decisions. [Issue #31](https://github.com/shutter2000-digital/inventory-management-system/issues/31) · [IMS-027 backend](../adr/026-stock-counts-and-independent-adjustments.md) · [Staff routes](../../frontend/README.md#counts-and-adjustments-ims-031-increment-a)
 
 ## Browser and PostgreSQL evidence
 
@@ -66,3 +66,15 @@ The local browser checks used the production frontend build through a loopback V
 This demonstrates traceable discrepancy recording, independent accountability, protection of reserved materials, and exact stock reconciliation.
 
 Issue #31 remains open for the dependent correction, waste, write-off, replacement, overrun and exceptional job decision screens. The Q-03 company role decision and Q06-D1–D7 exception and correction decisions remain outstanding. [Company decisions](../requirements/company-validation.md) · [Q-06 decision record](../requirements/ims-028-company-decisions.md)
+
+## In-stock write-off screens
+
+The synthetic operator submits an inspection from **Stock write-offs**. Playwright checks that submission leaves on-hand stock unchanged. A staff account without the appointment is denied the detail route. A synthetic Director approves from a 390-pixel mobile viewport and verifies the resulting physical deduction and posting. An independent case changes the stock after submission, blocks stale approval, rejects the request without another movement, and opens the linked fresh inspection form.
+
+Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` using the disposable PostgreSQL UI database and the existing appointment fixture. This scenario covers in-stock write-off screens.
+
+## Post-issue waste screens
+
+The browser scenario opens an ordinary job issue with an existing reusable return, checks that the form rejects a quantity above the remaining disposition capacity, and submits two valid requests against the same reviewed source. A synthetic Director approves one request on a 390-pixel mobile viewport. The approved disposition reduces remaining capacity while the physical balance and revision stay unchanged. The other request becomes stale and can be rejected without a disposition effect. The original requester can open a linked fresh verification after rejection. A staff account without the waste appointment cannot open request evidence.
+
+Use the same `stock-controls.spec.ts` command and disposable PostgreSQL appointment fixture as the write-off workflow.

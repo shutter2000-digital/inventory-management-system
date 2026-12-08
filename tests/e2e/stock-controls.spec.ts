@@ -10,6 +10,7 @@ import {
   zListInStockWriteOffRequestsResponse, zListPostIssueWasteRequestsResponse, zRejectInStockWriteOffRequestResponse,
 } from "../../frontend/src/lib/api/generated/zod.gen";
 import { dispositionsPath, postingPath } from "../../frontend/src/lib/navigation/inventory-paths";
+import { postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "../../frontend/src/lib/navigation/reconciliation-paths";
 import { jobPath } from "../../frontend/src/lib/navigation/job-paths";
 import { activateFixture, expectStock, materialSet, postCommand, read, reservations, signIn, switchUser, write } from "./fixtures/job-stock-workflows";
 
@@ -154,4 +155,166 @@ test("records source-linked waste, reduces return capacity and displays the sett
   await page.goto(jobPath(job));
   await expect(page.getByText("Recorded waste requires an authorized settlement before the job can be completed or cancelled.")).toBeVisible();
   await retainKeys("waste", { tooMany, replay });
+});
+
+async function requestWriteOffFromScreen(page: Page, materialCode: string, quantity: string) {
+  await page.goto(writeOffsPath);
+  await page.getByRole("link", { name: "New write-off request" }).click();
+  await page.getByRole("button", { name: "Material", exact: true }).click();
+  await page.getByLabel("Search materials").fill(materialCode);
+  await page.getByRole("list", { name: "Available options" }).getByRole("button", { name: new RegExp(materialCode) }).click();
+  await page.getByRole("textbox", { name: /Damaged quantity/ }).fill(quantity);
+  await page.getByLabel("Inspection reference").fill(inspection.reference);
+  await page.getByLabel("Inspection note").fill("Damaged pieces isolated from usable inventory.");
+  await page.getByLabel("Request reason").fill("Verified synthetic workshop damage.");
+  await page.getByRole("button", { name: "Review write-off request" }).click();
+  const reply = page.waitForResponse((response) => new URL(response.url()).pathname === writeOffs && response.request().method() === "POST");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Submit request" }).click();
+  const response = await reply;
+  expect(response.status()).toBe(201);
+  const request = zCreateInStockWriteOffRequestResponse.parse(await response.json());
+  await expect(page.getByRole("heading", { name: "Write-off evidence" })).toBeVisible();
+  return request;
+}
+
+test("submits and independently approves an in-stock write-off through the staff screens", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const [item] = await materialSet(page, tag + "UIW",
+    [{ name: "Synthetic staff-screen workshop damage " + tag, quantity: "8", precision: 0 }], reviewer);
+  const requested = await requestWriteOffFromScreen(page, item.code, "1");
+  await expect(page.getByRole("button", { name: "Approve write-off" })).toHaveCount(0);
+  await expectStock(page, item, "8", "0", "8");
+
+  await switchUser(page, "ims-e2e-manager");
+  await page.goto(writeOffPath(requested.summary.id));
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  await expect(page.getByText(inspection.reference, { exact: true })).toHaveCount(0);
+
+  await switchUser(page, reviewer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(writeOffsPath);
+  await page.getByRole("link", { name: new RegExp(item.code) }).click();
+  await expect(page.getByText(inspection.reference, { exact: true })).toBeVisible();
+  await page.getByLabel("Decision reason").fill(decisionReason);
+  await page.getByRole("button", { name: "Approve write-off", exact: true }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByRole("button", { name: "Cancel" })).toBeFocused();
+  await dialog.getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByText("Approved and posted", { exact: true })).toBeVisible();
+  await expectStock(page, item, "7", "0", "7");
+  await page.getByRole("link", { name: "View stock posting" }).click();
+  await expect(page.getByRole("heading", { name: "Posting details" })).toBeVisible();
+  await expect(page.getByText(inspection.reference, { exact: true })).toHaveCount(0);
+});
+
+test("shows stale inspection evidence and allows rejection without another deduction", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const [item] = await materialSet(page, tag + "UIS",
+    [{ name: "Synthetic stale write-off inspection " + tag, quantity: "8", precision: 0 }], reviewer);
+  const requested = await requestWriteOffFromScreen(page, item.code, "1");
+  await write(page, stock + "/receipts", {
+    deliveryReference: "WRITEOFF-UI-" + tag, notes: "Synthetic verified delivery after the inspection.", lines: [{ materialId: item.id, quantity: "2" }],
+  });
+  const before = await expectStock(page, item, "10", "0", "10");
+
+  await switchUser(page, reviewer);
+  await page.goto(writeOffPath(requested.summary.id));
+  await expect(page.getByText("Approval blocked", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve write-off" })).toBeDisabled();
+  await page.getByLabel("Decision reason").fill("The position changed after the recorded inspection.");
+  await page.getByRole("button", { name: "Reject request", exact: true }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Confirm rejection" }).click();
+  await expect(page.getByText("Stock unchanged", { exact: true })).toBeVisible();
+  const after = await expectStock(page, item, "10", "0", "10");
+  expect(after.physicalVersion).toBe(before.physicalVersion);
+  await switchUser(page, operator);
+  await page.goto(writeOffPath(requested.summary.id));
+  await page.getByRole("link", { name: "New request after fresh inspection" }).click();
+  await expect(page.getByText("This request supersedes an earlier rejected request.")).toBeVisible();
+});
+
+async function requestWasteFromScreen(page: Page, issueId: string, checkCapacity = false) {
+  await page.goto(dispositionsPath(issueId));
+  await page.getByRole("link", { name: "Request post-issue waste" }).click();
+  await expect(page.getByRole("heading", { name: "New post-issue waste request" })).toBeVisible();
+  const quantity = page.getByRole("textbox", { name: /Waste quantity/ });
+  await quantity.fill(checkCapacity ? "3" : "1");
+  await page.getByLabel("Inspection reference").fill(inspection.reference);
+  await page.getByLabel("Verification note").fill("One issued piece could no longer be used on the synthetic job.");
+  await page.getByLabel("Request reason").fill("Verified workshop waste after issue.");
+  const review = page.getByRole("button", { name: "Review waste request" });
+  if (checkCapacity) {
+    await review.click();
+    await expect(page.getByText("Quantity exceeds the original issue's remaining disposition capacity.")).toBeVisible();
+    await quantity.fill("1");
+  }
+  await review.click();
+  const reply = page.waitForResponse((response) => new URL(response.url()).pathname === waste && response.request().method() === "POST");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Submit request" }).click();
+  const response = await reply;
+  expect(response.status()).toBe(201);
+  const request = zCreatePostIssueWasteRequestResponse.parse(await response.json());
+  await expect(page.getByRole("heading", { name: "Post-issue waste evidence" })).toBeVisible();
+  return request;
+}
+
+test("reviews original job issue waste on mobile and rejects a stale second request", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const [item] = await materialSet(page, tag + "UIJ",
+    [{ name: "Synthetic source for staff waste request " + tag, quantity: "8", precision: 0 }], reviewer);
+  const job = await activateFixture(page, "WASTE-UI-" + tag, item, "3");
+  const jobContext = await reservations(page, job);
+  const allocation = jobContext.reservations.items[0];
+  const issued = zPostStockIssueResponse.parse(await write(page, stock + "/issues", {
+    lines: [{ kind: "reserved", materialId: item.id, quantity: "3", jobId: job,
+      expectedJobVersion: jobContext.version, expectedApprovedRevision: jobContext.currentApprovedRevision,
+      requirementId: allocation.requirementId, allocations: [{ reservationId: allocation.id,
+        quantity: "3", expectedReservationVersion: allocation.version }] }],
+  }));
+  const issue = issued.movementIds[0];
+  await write(page, stock + "/returns", { lines: [{ issueMovementId: issue, quantity: "1", reason: "Reusable remnant." }] });
+  const before = await expectStock(page, item, "6", "0", "6");
+  const pending = await requestWasteFromScreen(page, issue, true);
+  const stale = await requestWasteFromScreen(page, issue);
+  await expect(page.getByRole("button", { name: "Approve waste" })).toHaveCount(0);
+
+  await switchUser(page, "ims-e2e-manager");
+  await page.goto(wasteRequestPath(pending.summary.id));
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+
+  await switchUser(page, reviewer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(postIssueWastePath);
+  const queue = page.getByRole("table", { name: "Post-issue waste requests" });
+  await expect(queue.getByText("WASTE-UI-" + tag, { exact: true })).toHaveCount(2);
+  await page.goto(wasteRequestPath(pending.summary.id));
+  await expect(page.getByRole("link", { name: "View original issue and dispositions" })).toHaveAttribute("href", dispositionsPath(issue));
+  await expect(page.getByText(inspection.reference, { exact: true })).toBeVisible();
+  await page.getByLabel("Decision reason").fill(decisionReason);
+  await page.getByRole("button", { name: "Approve waste" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByText("Approved and posted", { exact: true })).toBeVisible();
+  await expect(page.getByText("Physical stock unchanged")).toBeVisible();
+  const approved = zGetPostIssueWasteRequestResponse.parse(await read(page, waste + "/" + pending.summary.id));
+  expect(approved.effect?.capacity.remainingDispositionCapacity).toBe("1");
+  const after = await expectStock(page, item, "6", "0", "6");
+  expect(after.physicalVersion).toBe(before.physicalVersion);
+
+  await page.goto(wasteRequestPath(stale.summary.id));
+  await expect(page.getByText("Approval blocked", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve waste" })).toBeDisabled();
+  await page.getByLabel("Decision reason").fill("Another approval changed the reviewed disposition capacity.");
+  await page.getByRole("button", { name: "Reject request" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Confirm rejection" }).click();
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+  const rejected = zGetPostIssueWasteRequestResponse.parse(await read(page, waste + "/" + stale.summary.id));
+  expect(rejected.effect).toBeNull();
+
+  await switchUser(page, operator);
+  await page.goto(wasteRequestPath(stale.summary.id));
+  await page.getByRole("link", { name: "New request after fresh verification" }).click();
+  await expect(page.getByText("This request supersedes an earlier rejected request.")).toBeVisible();
 });

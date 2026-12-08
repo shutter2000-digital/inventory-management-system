@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
+import { canDecidePostIssueWaste, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
 import { canVisit, isDeniedDestination, navigation, safeDestination, visibleNavigation } from "@/lib/navigation/registry"
+import { newWasteRequestPath, newWriteOffPath, postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "@/lib/navigation/reconciliation-paths"
 import { administrator, operationalViewer } from "./fixtures/staff"
 
 function entry(id: string) {
@@ -43,6 +44,42 @@ describe("permission-aware presentation", () => {
     expect(visibleNavigation(combined).flatMap((group) => group.entries).map((item) => item.id))
       .not.toContain("reports")
     expect(visibleNavigation({ ...combined, mustChangePassword: true })).toEqual([])
+  })
+
+  it("requires the write-off appointment and full standard stock scope", () => {
+    const stockGrants = [p.materialsRead, p.stockBalanceRead, p.stockMovementsRead]
+    const standard = { ...operationalViewer, roles: ["MANAGEMENT_APPROVER" as const], permissions: [...stockGrants, p.stockWastePost] }
+    const requester = { ...standard, permissions: [...stockGrants, p.stockWriteOffRequest] }
+    const reviewer = { ...standard, permissions: [...standard.permissions, p.directorDecide] }
+    const id = "33000000-0000-4000-8000-000000000002"
+    expect(canVisit(standard, entry("write-offs"))).toBe(false)
+    expect(canVisit({ ...reviewer, roles: operationalViewer.roles }, entry("write-offs"))).toBe(false)
+    expect(canVisit({ ...reviewer, permissions: [p.directorDecide, p.stockWastePost] }, entry("write-offs"))).toBe(false)
+    expect(canVisit(requester, entry("write-offs"))).toBe(true)
+    expect(canRequestWriteOff(requester)).toBe(true)
+    expect(canDecideWriteOff(requester)).toBe(false)
+    expect(canDecideWriteOff(reviewer)).toBe(true)
+    expect(safeDestination(writeOffPath(id), reviewer)).toBe(writeOffPath(id))
+    expect(safeDestination(newWriteOffPath, reviewer)).toBe("/app")
+    expect(safeDestination(writeOffsPath, standard)).toBe("/app")
+  })
+
+  it("requires job visibility as well as the post-issue waste appointment", () => {
+    const stockGrants = [p.materialsRead, p.stockBalanceRead, p.stockMovementsRead]
+    const standard = { ...operationalViewer, roles: ["MANAGEMENT_APPROVER" as const] }
+    const requester = { ...standard, permissions: [...stockGrants, p.jobsRead, p.stockPostIssueWasteRequest] }
+    const reviewer = { ...standard, permissions: [...stockGrants, p.jobsRead, p.stockWastePost, p.directorDecide] }
+    const noJobs = { ...requester, permissions: [...stockGrants, p.stockPostIssueWasteRequest] }
+    const id = "33000000-0000-4000-8000-000000000002"
+    expect(canRequestPostIssueWaste(requester)).toBe(true)
+    expect(canDecidePostIssueWaste(requester)).toBe(false)
+    expect(canDecidePostIssueWaste(reviewer)).toBe(true)
+    expect(canVisit(noJobs, entry("post-issue-waste"))).toBe(false)
+    expect(canVisit(requester, entry("post-issue-waste"))).toBe(true)
+    expect(safeDestination(newWasteRequestPath(id), requester)).toBe(newWasteRequestPath(id))
+    expect(safeDestination(newWasteRequestPath(id), reviewer)).toBe("/app")
+    expect(safeDestination(wasteRequestPath(id), reviewer)).toBe(wasteRequestPath(id))
+    expect(safeDestination(postIssueWastePath, noJobs)).toBe("/app")
   })
 
   it("allows only available internal destinations and prioritizes mandatory password change", () => {

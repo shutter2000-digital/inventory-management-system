@@ -12,9 +12,10 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { JobCard, JobTable, Quantity } from "@/features/jobs/job-values"
 import { isZeroQuantity } from "@/features/materials/quantity"
 import type { IssueDispositionsDto, StockMovementDto } from "@/lib/api/generated/types.gen"
-import { canPostReturn, hasPermission, permissions } from "@/lib/auth/permissions"
+import { canRequestPostIssueWaste, canPostReturn, hasPermission, permissions } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { movementPath, movementsPath, postingPath, returnSourcePath } from "@/lib/navigation/inventory-paths"
+import { newWasteRequestPath } from "@/lib/navigation/reconciliation-paths"
 import { jobPath } from "@/lib/navigation/job-paths"
 import { dispositionsQuery, movementQuery } from "./api"
 import { canViewIssueDispositions, issueSourceLabel } from "./issue-values"
@@ -43,8 +44,12 @@ function SourceHistory({ id }: { id: string }) {
   const linkJob = hasPermission(account, permissions.jobsRead) && capacity.jobId
   return <>
     <JobCard title="Original issue" detail={`${source.materialCode} · ${source.materialName}`} actions={
-      canPostReturn(account) && !isZeroQuantity(capacity.remainingDispositionCapacity) &&
-      <Button asChild><Link to={returnSourcePath(source.id)}>Record reusable return</Link></Button>}>
+      !isZeroQuantity(capacity.remainingDispositionCapacity) && <div className="flex flex-wrap gap-2">
+        {canPostReturn(account) && <Button asChild><Link to={returnSourcePath(source.id)}>Record reusable return</Link></Button>}
+        {linkJob && canRequestPostIssueWaste(account) && <Button variant="outline" asChild>
+          <Link to={newWasteRequestPath(source.id)}>Request post-issue waste</Link>
+        </Button>}
+      </div>}>
       <IssueSourceFacts source={source} capacity={capacity} canReadJobs={!!linkJob} />
       <div className="flex flex-wrap gap-3">
         <RecordLink to={movementPath(source.id)}>Original movement</RecordLink>

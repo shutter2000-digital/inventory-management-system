@@ -2,6 +2,14 @@ import { pathSegment } from "@/lib/api/client"
 
 export const countsPath = "/app/reconciliation/counts"
 export const newCountPath = `${countsPath}/new`
+export const writeOffsPath = "/app/reconciliation/write-offs"
+export const newWriteOffPath = `${writeOffsPath}/new`
+export const writeOffPath = (id: string) => `${writeOffsPath}/${pathSegment(id)}`
+
+export const postIssueWastePath = "/app/reconciliation/post-issue-waste"
+export const wasteRequestPath = (id: string) => `${postIssueWastePath}/${pathSegment(id)}`
+export const newWasteRequestPath = (sourceId: string) => `${postIssueWastePath}/new/${pathSegment(sourceId)}`
+
 export const adjustmentsPath = "/app/reconciliation/adjustments"
 
 export const countPath = (id: string) => `${countsPath}/${pathSegment(id)}`
