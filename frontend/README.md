@@ -185,6 +185,12 @@ Details open in a read-only side panel and show only what the API returned after
 
 ## Verification
 
+IMS-035 adds `/app/dashboard` and `/app/reports` for Management Approvers and Factory Managers with current report and source grants. Use the report view links for current stock and low stock, movements, job usage and shortages, count observations, and adjustments. Filters and paging are server-side. Search text stays in memory. The UI displays exact quantities with their recorded units and shows server totals by base unit across the entire filtered balance set.
+
+Current balances show the server read timestamp in Colombo time. Movement dates select committed activity and do not reconstruct an as-of balance. Pending opening, verified zero, and missing thresholds stay distinct. Nonphysical waste and replacement totals are unavailable in the reporting contract. Exports and dedicated print layouts remain subject to Q-09c.
+
+Run `pnpm --dir frontend test tests/reporting.test.tsx tests/permissions.test.ts` for scope, paging, date validation, exact quantities and access loss. Run `pnpm --dir tests/e2e test:auth-ui reporting.spec.ts` against the disposable, migrated UI stack described in the [browser verification guide](../.github/workflows/README.md).
+
 ```sh
 pnpm --dir frontend lint
 pnpm --dir frontend typecheck
