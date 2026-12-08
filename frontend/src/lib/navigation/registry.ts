@@ -6,14 +6,14 @@ import {
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
-  canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, canRecordCount,
+  canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, canRecordCount,
   hasPermission, hasStandardMaterialScope, issueAccess, jobAccess, meetsRequirement, openingAccess, permissions as p,
-  receiptAccess, reconciliationAccess, postIssueWasteAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, writeOffAccess, type PermissionRequirement,
+  receiptAccess, receiptCorrectionAccess, reconciliationAccess, postIssueWasteAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, writeOffAccess, type PermissionRequirement,
 } from "@/lib/auth/permissions"
 import { issuePath, returnsPath } from "./inventory-paths"
 import { isJobRevision, jobsPath, newJobPath } from "./job-paths"
 import { usersPath } from "./user-paths"
-import { adjustmentsPath, countsPath, newCountPath, newWriteOffPath, writeOffsPath, postIssueWastePath } from "./reconciliation-paths"
+import { adjustmentsPath, countsPath, newCountPath, newWriteOffPath, writeOffsPath, postIssueWastePath, receiptCorrectionsPath } from "./reconciliation-paths"
 import { canOpenReports, hasReportingRole, reportingAccess } from "@/lib/auth/reporting-access"
 
 const groups = ["Overview", "Operations", "Control", "Reporting", "Administration", "Development"] as const
@@ -50,7 +50,8 @@ export const navigation: readonly NavigationEntry[] = [
     access: writeOffAccess.read, scope: canReadWriteOffs, availability: "implemented" },
   { id: "post-issue-waste", label: "Post-issue waste", icon: ClipboardList, route: postIssueWastePath, group: "Control",
     access: postIssueWasteAccess.read, scope: canReadPostIssueWaste, availability: "implemented" },
-  { id: "corrections", label: "Corrections", icon: SlidersHorizontal, route: "/app/reconciliation/corrections", group: "Control", access: { all: [p.stockMovementsRead] }, availability: "planned" },
+  { id: "corrections", label: "Receipt corrections", icon: SlidersHorizontal, route: receiptCorrectionsPath, group: "Control",
+    access: receiptCorrectionAccess.read, scope: canReadReceiptCorrections, availability: "implemented" },
   { id: "opening", label: "Opening stock", icon: ArchiveRestore, route: "/app/opening-stock", group: "Control", access: openingAccess, availability: "implemented" },
   { id: "reports", label: "Reports", icon: ScrollText, route: "/app/reports", group: "Reporting", access: { all: [p.reportsRead] }, scope: canOpenReports, availability: "implemented" },
   { id: "business-audit", label: "Business audit", icon: ShieldCheck, route: "/app/audit/business", group: "Reporting", access: { all: [p.businessAuditRead] }, availability: "implemented" },
@@ -115,6 +116,8 @@ const countRequest = new RegExp(`^${countsPath}/${recordId}/request-adjustment$`
 const writeOffDetail = new RegExp(`^${writeOffsPath}/${recordId}$`)
 const wasteRequestDetail = new RegExp(`^${postIssueWastePath}/${recordId}$`)
 const newWasteRequest = new RegExp(`^${postIssueWastePath}/new/${recordId}$`)
+const correctionDetail = new RegExp(`^${receiptCorrectionsPath}/${recordId}$`)
+const newCorrection = new RegExp(`^${receiptCorrectionsPath}/new/${recordId}$`)
 const adjustmentDetail = new RegExp(`^${adjustmentsPath}/${recordId}$`)
 
 function detailAccess(account: SessionDto, path: string) {
@@ -132,6 +135,8 @@ function reconciliationDetailAccess(account: SessionDto, path: string) {
   if (writeOffDetail.test(path)) return canReadWriteOffs(account)
   if (newWasteRequest.test(path)) return canRequestPostIssueWaste(account)
   if (wasteRequestDetail.test(path)) return canReadPostIssueWaste(account)
+  if (newCorrection.test(path)) return canRequestReceiptCorrection(account)
+  if (correctionDetail.test(path)) return canReadReceiptCorrections(account)
   if (adjustmentDetail.test(path)) return meetsRequirement(account, reconciliationAccess.adjustments)
 }
 

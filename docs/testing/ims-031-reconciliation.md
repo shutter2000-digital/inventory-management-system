@@ -78,3 +78,13 @@ Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` using the disposa
 The browser scenario opens an ordinary job issue with an existing reusable return, checks that the form rejects a quantity above the remaining disposition capacity, and submits two valid requests against the same reviewed source. A synthetic Director approves one request on a 390-pixel mobile viewport. The approved disposition reduces remaining capacity while the physical balance and revision stay unchanged. The other request becomes stale and can be rejected without a disposition effect. The original requester can open a linked fresh verification after rejection. A staff account without the waste appointment cannot open request evidence.
 
 Use the same `stock-controls.spec.ts` command and disposable PostgreSQL appointment fixture as the write-off workflow.
+
+## Receipt correction screens (C1)
+
+Start from a posted receipt movement and select **Request receipt correction**. Check the receipt quantity, remaining uncorrected quantity, and current availability. Record the delivery and physical reconciliation references before submitting. The request appears in **Receipt corrections**. An appointed Director can independently review the evidence, approve the deduction, or reject the request. The decision links to the original receipt and any correction posting. Evidence references remain scoped to the authorized request view.
+
+Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the disposable PostgreSQL UI database. The C1 scenario checks quantity limits, requester access, unauthorized detail access, mobile approval, preservation of the original receipt, and rejection of a stale request without a second stock change.
+
+The local disposable PostgreSQL run passed all six stock-control browser tests. The C1 approval changed on-hand stock from 8 to 6, preserved the recorded receipt of 8, and left the physical revision unchanged on subsequent rejection.
+
+C1 covers a deduction against one original receipt movement. A later stock deduction can prevent attribution, and a changed review basis requires fresh verification. The job and other correction variants remain outside this screen.

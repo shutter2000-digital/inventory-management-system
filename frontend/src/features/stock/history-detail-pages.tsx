@@ -12,9 +12,10 @@ import { Card, CardContent, CardHeader } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { recordPath, supplierSummaryQuery } from "@/features/catalogue/api"
 import type { StockMovementDto } from "@/lib/api/generated/types.gen"
-import { canReadStockDetail, hasPermission, meetsRequirement, openingAccess, permissions as p } from "@/lib/auth/permissions"
+import { canReadStockDetail, canRequestReceiptCorrection, hasPermission, meetsRequirement, openingAccess, permissions as p } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { balancePath, batchPath, dispositionsPath, movementPath, movementsPath, postingPath } from "@/lib/navigation/inventory-paths"
+import { newReceiptCorrectionPath } from "@/lib/navigation/reconciliation-paths"
 import { jobPath, jobReservationsPath } from "@/lib/navigation/job-paths"
 import { movementQuery, postingQuery } from "./api"
 import { canViewIssueDispositions, issueSourceLabel } from "./issue-values"
@@ -112,6 +113,8 @@ function MovementSourceLinks({ row }: { row: StockMovementDto }) {
   return <>
     {hasPermission(account, p.jobsRead) && row.jobId &&
       <RecordLink to={jobPath(row.jobId)}>{row.jobCardReference ?? "View job"}</RecordLink>}
+    {row.kind === "receipt" && canRequestReceiptCorrection(account) &&
+      <RecordLink to={newReceiptCorrectionPath(row.id)}>Request receipt correction</RecordLink>}
     {canViewIssueDispositions(account, row) && <RecordLink to={dispositionsPath(row.id)}>View issue dispositions</RecordLink>}
     {row.originalMovementId && <RecordLink to={dispositionsPath(row.originalMovementId)}>Original issue dispositions</RecordLink>}
   </>

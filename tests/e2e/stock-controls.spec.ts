@@ -6,11 +6,11 @@ import {
   zApproveInStockWriteOffRequestResponse, zApprovePostIssueWasteRequestResponse,
   zCreateInStockWriteOffRequestResponse, zCreatePostIssueWasteRequestResponse, zGetInStockWriteOffRequestResponse,
   zGetIssueDispositionsResponse, zGetJobReadinessResponse, zGetPostIssueWasteRequestResponse,
-  zGetPostIssueWasteSourceContextResponse, zGetStockBalanceResponse, zPostStockIssueResponse,
+  zGetPostIssueWasteSourceContextResponse, zGetStockBalanceResponse, zPostStockIssueResponse, zPostStockReceiptResponse,
   zListInStockWriteOffRequestsResponse, zListPostIssueWasteRequestsResponse, zRejectInStockWriteOffRequestResponse,
 } from "../../frontend/src/lib/api/generated/zod.gen";
-import { dispositionsPath, postingPath } from "../../frontend/src/lib/navigation/inventory-paths";
-import { postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "../../frontend/src/lib/navigation/reconciliation-paths";
+import { dispositionsPath, movementPath, postingPath } from "../../frontend/src/lib/navigation/inventory-paths";
+import { postIssueWastePath, receiptCorrectionsPath, wasteRequestPath, writeOffPath, writeOffsPath } from "../../frontend/src/lib/navigation/reconciliation-paths";
 import { jobPath } from "../../frontend/src/lib/navigation/job-paths";
 import { activateFixture, expectStock, materialSet, postCommand, read, reservations, signIn, switchUser, write } from "./fixtures/job-stock-workflows";
 
@@ -317,4 +317,78 @@ test("reviews original job issue waste on mobile and rejects a stale second requ
   await page.goto(wasteRequestPath(stale.summary.id));
   await page.getByRole("link", { name: "New request after fresh verification" }).click();
   await expect(page.getByText("This request supersedes an earlier rejected request.")).toBeVisible();
+});
+
+test("submits receipt corrections and independently decides them without changing the original receipt", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const [item] = await materialSet(page, tag + "C1",
+    [{ name: "Synthetic receipt correction " + tag, quantity: "0", precision: 0 }], reviewer);
+  const receipt = zPostStockReceiptResponse.parse(await write(page, stock + "/receipts", {
+    deliveryReference: "C1-" + tag, notes: "Synthetic verified delivery.", lines: [{ materialId: item.id, quantity: "8" }],
+  }));
+  const original = receipt.movementIds[0];
+  const privateEvidence = "PRIVATE-C1-" + tag;
+
+  async function submit(quantity: string, testLimit = false) {
+    await page.goto(movementPath(original));
+    await page.getByRole("link", { name: "Request receipt correction" }).click();
+    await expect(page.getByRole("heading", { name: "New receipt correction" })).toBeVisible();
+    const field = page.getByRole("textbox", { name: /Correction quantity/ });
+    await field.fill(testLimit ? "9" : quantity);
+    await page.getByRole("textbox", { name: "Delivery evidence reference" }).fill(privateEvidence);
+    await page.getByRole("textbox", { name: "Physical reconciliation reference" }).fill("COUNT-C1-" + tag);
+    await page.getByRole("textbox", { name: "Request reason" }).fill("Verified receipt overstatement.");
+    const review = page.getByRole("button", { name: "Review receipt correction" });
+    if (testLimit) {
+      await review.click();
+      await expect(page.getByText("The correction exceeds the remaining uncorrected receipt quantity.")).toBeVisible();
+      await field.fill(quantity);
+    }
+    await review.click();
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await expect(page.getByRole("heading", { name: "Receipt correction evidence" })).toBeVisible();
+    await expect(page.getByText("Awaiting approval", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve receipt correction" })).toHaveCount(0);
+    return new URL(page.url()).pathname;
+  }
+
+  const first = await submit("2", true);
+  const second = await submit("1");
+  await expectStock(page, item, "8", "0", "8");
+  await page.goto(receiptCorrectionsPath);
+  await expect(page.getByRole("table", { name: "Receipt correction requests" }).getByRole("link")).toHaveCount(2);
+
+  await switchUser(page, "ims-e2e-viewer");
+  await page.goto(first);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  await expect(page.getByText(privateEvidence, { exact: true })).toHaveCount(0);
+
+  await switchUser(page, reviewer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(receiptCorrectionsPath);
+  await expect(page.getByRole("table", { name: "Receipt correction requests" }).getByRole("link")).toHaveCount(2);
+  await page.goto(first);
+  await expect(page.getByText(privateEvidence, { exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Verified the original delivery and reconciliation records.");
+  await page.getByRole("button", { name: "Approve receipt correction" }).click();
+  await page.getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByText("Approved and posted", { exact: true })).toBeVisible();
+  const corrected = await expectStock(page, item, "6", "0", "6");
+
+  await page.getByRole("link", { name: "View correction movement" }).click();
+  await expect(page.getByRole("heading", { name: "Movement details" })).toBeVisible();
+  await expect(page.getByText(privateEvidence, { exact: true })).toHaveCount(0);
+  const source = await read(page, stock + "/movements/" + original);
+  expect(source).toMatchObject({ kind: "receipt", quantityDelta: "8" });
+
+  await page.goto(second);
+  await expect(page.getByText("Approval blocked", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve receipt correction" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Stock changed after the original request.");
+  await page.getByRole("button", { name: "Reject request" }).click();
+  await page.getByRole("button", { name: "Confirm rejection" }).click();
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+  const unchanged = await expectStock(page, item, "6", "0", "6");
+  expect(unchanged.physicalVersion).toBe(corrected.physicalVersion);
 });
