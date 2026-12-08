@@ -14,7 +14,8 @@ public enum BusinessResponseScope
 
 public sealed record BusinessAction(string Name, string Permission, string TargetType,
     BusinessResponseScope ResponseScope = BusinessResponseScope.PermissionOnly,
-    IReadOnlyList<string>? AdditionalPermissions = null)
+    IReadOnlyList<string>? AdditionalPermissions = null,
+    bool StaffAccountSecurity = false)
 {
     public AccessDecision Check(StaffActor? actor)
     {

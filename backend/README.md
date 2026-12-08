@@ -152,18 +152,18 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --filter 'FullyQ
 
 The integration suite needs Docker. It covers separate permissions for each resource across all bundles and anonymous callers, same-commit stock receipt evidence, synthetic sensitive values planted through the migration owner, the security allowlist, newest-first paging, exact filters, half-open time ranges, rejected queries and refused mutation methods. The migration test checks view SELECT, hidden scope and receipt columns, and denied insert, update and delete through the views. The interim Management-only business audit grant (Q-03f) and the redaction denylist await company review.
 
-## Read staff administration metadata (IMS-032 first slice)
+## Staff account administration (IMS-032)
 
 `GET /api/v1/users` and `GET /api/v1/users/{id}` require `users.read` at the endpoint and handler. `GET /api/v1/roles` requires `users.read` or `users.roles.assign`. They reuse current session validation, the existing Identity tables and persisted Gate 1 role bundles. User queries project only administrative fields; no credential, contact or recovery data is returned. The API design documents paging, literal search, ordering, filters, errors and the string authorization version.
 
-This is a partial delivery of [IMS-032 #32](https://github.com/shutter2000-digital/inventory-management-system/issues/32). No account mutations, recovery mechanism, new roles, audit retrieval, UI, migration or dependency is included. Grant evidence, recovery delivery, administrative replay and write revision contracts remain gated follow-up work. Do not use the read-only role catalogue as approval to provision the company Storekeeper/Supervisor roles.
+The [IMS-032 #32](https://github.com/shutter2000-digital/inventory-management-system/issues/32) write slice additionally supports creating an inactive credential-less account, changing account status with a credential required for activation. Writes require the matching action grant, `users.read`, CSRF and a durable operation key. Status writes check the expected version under the account lock. The existing executor takes the account-security advisory lock before the actor row, retains the result in an operation receipt, and commits security audit evidence with the effect. The StaffAccountReceipts migration extends the receipt guard for these two actions and preserves the business audit requirement for all other operations. Role edits and recovery delivery are gated by the [account administration decisions](../docs/requirements/ims-032-account-administration.md). [Staff account receipts ADR](../docs/adr/030-staff-account-receipts.md)
 
 Verify with synthetic data on disposable PostgreSQL (Docker in Linux container mode); the fixture never uses `.env` or a live Neon database:
 
 ```sh
 dotnet restore backend/Inventory.slnx --locked-mode
 dotnet build backend/Inventory.slnx -c Release --no-restore
-dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build --filter 'FullyQualifiedName~StaffAccountReadsTests|FullyQualifiedName~StaffAccountAnonymousTests|FullyQualifiedName~AuthenticationTests|FullyQualifiedName~AuthorizationPolicyTests|FullyQualifiedName~AccountSecurityTests|FullyQualifiedName~OpenApiContractTests'
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build --filter 'FullyQualifiedName~StaffAccountReadsTests|FullyQualifiedName~StaffAccountAnonymousTests|FullyQualifiedName~StaffAccountWritesTests|FullyQualifiedName~AuthenticationTests|FullyQualifiedName~AuthorizationPolicyTests|FullyQualifiedName~AccountSecurityTests|FullyQualifiedName~OpenApiContractTests'
 node frontend/scripts/generate-api.mjs --check --no-build
 ```
 

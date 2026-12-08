@@ -16,6 +16,7 @@ import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { userPath } from "@/lib/navigation/user-paths"
 import { AccountStatus, PasswordChangeRequired, useRoleLabel } from "./account-values"
 import { roleCatalogue, usersList } from "./api"
+import { CreateAccountAction } from "./account-writes"
 
 const sorts = ["username", "displayName"] as const
 const statusChoices = [["all", "All accounts"], ["true", "Active"], ["false", "Inactive"]] as const
@@ -25,7 +26,8 @@ export function UsersPage() {
   const view = params.get("view") === "roles" ? "roles" : "accounts"
   return <>
     <PageHeader title="Users and roles"
-      description="Review staff accounts and the permissions each role grants. Account changes are not available here yet." />
+      description="Review named staff accounts and the permissions each role grants."
+      actions={view === "accounts" ? <CreateAccountAction /> : undefined} />
     <Tabs value={view} onValueChange={(value) => setParams(value === "roles" ? { view: "roles" } : {})}>
       <TabsList aria-label="Administration view">
         <TabsTrigger value="accounts">Accounts</TabsTrigger>

@@ -57,6 +57,12 @@ export const zCreateAdjustmentRequest = z.object({
     reason: z.string().min(1).max(1000)
 });
 
+export const zCreateStaffAccountRequest = z.object({
+    displayName: z.string().min(1).max(200),
+    reason: z.string().min(1).max(500),
+    username: z.string().min(3).max(64)
+});
+
 export const zCsrfResponse = z.object({
     requestToken: z.string().min(1)
 });
@@ -1043,6 +1049,12 @@ export const zSetJobRequirementRequest = z.object({
     expectedRequirementVersion: zRevisionString.nullable(),
     reason: z.string().min(1).max(1000),
     requiredQuantity: zDecimalString
+});
+
+export const zSetStaffAccountStatusRequest = z.object({
+    expectedVersion: zRevisionString,
+    isActive: z.boolean(),
+    reason: z.string().min(1).max(500)
 });
 
 export const zStockAvailabilityDto = z.object({
@@ -2856,6 +2868,18 @@ export const zListStaffAccountsQuery = z.object({
  */
 export const zListStaffAccountsResponse = zPageResponseOfUserDto;
 
+export const zCreateStaffAccountBody = zCreateStaffAccountRequest;
+
+export const zCreateStaffAccountHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateStaffAccountResponse = zUserDto;
+
 export const zGetStaffAccountPath = z.object({
     id: z.uuid()
 });
@@ -2864,6 +2888,22 @@ export const zGetStaffAccountPath = z.object({
  * OK
  */
 export const zGetStaffAccountResponse = zUserDto;
+
+export const zSetStaffAccountStatusBody = zSetStaffAccountStatusRequest;
+
+export const zSetStaffAccountStatusHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zSetStaffAccountStatusPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zSetStaffAccountStatusResponse = zUserDto;
 
 /**
  * OK

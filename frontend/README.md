@@ -159,9 +159,9 @@ Staff screens use material codes, job card references, recorded units and the na
 
 Issue disposition history shows approved post-issue waste and remaining reusable return capacity. Job readiness shows waste and non-waste net issued with the separate settlement blocker. Dedicated write-off and waste request and review screens follow in IMS-031. [IMS-022 compatibility and handoff](../docs/testing/ims-022-waste-writeoff.md)
 
-## User administration (IMS-033, read-only slice)
+## User administration (IMS-032/033)
 
-The screens use only the IMS-032 read endpoints: `ListStaffAccounts`, `GetStaffAccount` and `ListStaffRoles`. [Account read API](../backend/README.md#read-staff-administration-metadata-ims-032-first-slice)
+The screens use the IMS-032 read and mutation endpoints. [Account administration API](../docs/architecture/api-design.md#3-authentication-and-authorization)
 
 | Route under `/app/admin/users` | Workflow | Required access |
 | --- | --- | --- |
@@ -170,7 +170,13 @@ The screens use only the IMS-032 read endpoints: `ListStaffAccounts`, `GetStaffA
 
 Responses are parsed with the generated schemas, so fields outside the reviewed account projection never reach the query cache. Account queries use the protected, identity-scoped cache and clear on sign-out, revocation or account switching. A `users.roles.assign`-only account can call the role catalogue but cannot open these pages, because the account list requires `users.read`.
 
-The page offers no account changes. Account creation, role assignment and removal, activation and deactivation, password reset initiation and recovery completion, reason capture and stale-version handling wait for the remaining IMS-032 endpoints and their contracts. Do not add these controls before reviewed endpoints, optimistic versions, operation receipts and the recovery and business-role grant decisions exist.
+The account list offers creation to staff with `users.create`. Account detail offers status changes to staff with `users.status.manage`. Each action confirms the intent and requires a reason. The status dialog retains the version displayed when opened. A stale result requires closing the dialog and reviewing refreshed data. The shared operation panel checks status or retries the same request if the outcome is unknown.
+
+Creation saves an inactive record without a credential or roles. Activation requires an existing credential. Role assignments are read-only pending the approved role change process. Credential enrollment and recovery remain disabled pending management approval. [Account administration decisions](../docs/requirements/ims-032-account-administration.md)
+
+Run `pnpm --dir frontend test tests/users.test.tsx tests/permissions.test.ts tests/session.test.ts` for account forms and access. Run `pnpm --dir tests/e2e test:auth-ui account-writes.spec.ts` against the migrated disposable UI stack. [Browser setup](../.github/workflows/README.md)
+
+The opt-in local demo adds password links and independently approved role editing for synthetic `demo-` accounts. [Demo setup and browser test](../docs/testing/ims-032-demo-identity.md)
 
 ## Audit viewers (IMS-037)
 

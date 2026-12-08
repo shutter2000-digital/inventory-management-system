@@ -40,7 +40,7 @@ builder.Services.AddInventoryProblemDetails();
 builder.Services.AddInventoryOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
-builder.Services.AddInventoryIdentity();
+builder.Services.AddInventoryIdentity(enableCredentialTokens: true);
 builder.Services.AddInventoryCatalogue();
 builder.Services.AddInventoryTransactions();
 builder.Services.AddInventoryOpening();
@@ -57,7 +57,9 @@ app.UseInventoryProblemDetails();
 app.UseStaffAuthentication();
 var api = app.MapGroup("/api/v1");
 api.MapStaffAuthentication();
+api.MapDemoIdentity(app);
 api.MapStaffAccountReads();
+api.MapStaffAccountWrites();
 api.MapAuditReads();
 api.MapCatalogue();
 api.MapSuppliers();

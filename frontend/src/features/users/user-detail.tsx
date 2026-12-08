@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query"
 import { useParams } from "react-router"
 import { z } from "zod"
 import { RefreshCw } from "lucide-react"
+import { DemoCredentialAction } from "@/features/auth/demo-credentials"
 import { AccessDenied, PageUnavailable } from "@/app/route-states"
 import { Fact, RecordDates, RecordFacts } from "@/features/catalogue/record-page"
 import { PageHeader } from "@/components/shared/page-header"
@@ -12,6 +13,8 @@ import { ApiError } from "@/lib/api/client"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { AccountStatus, BackToUsers, PasswordChangeRequired, RoleNames } from "./account-values"
 import { userDetail } from "./api"
+import { ApplyDemoRolesAction } from "./demo-roles"
+import { ChangeAccountStatusAction } from "./account-writes"
 
 export function UserDetailPage() {
   const { id } = useParams()
@@ -33,10 +36,13 @@ export function UserDetailPage() {
     <BackToUsers />
     {!!result.error && <ErrorState title="Could not refresh the account"
       description="The displayed values are from the previous successful request." />}
-    <PageHeader title={user.displayName} description={user.username} actions={
+    <PageHeader title={user.displayName} description={user.username} actions={<>
+      {!result.isFetching && !result.error && <DemoCredentialAction key={`demo-credential-${user.id}`} user={user} />}
+      {!result.isFetching && !result.error && <ApplyDemoRolesAction key={`demo-roles-${user.id}`} user={user} />}
+      <ChangeAccountStatusAction key={user.id} user={user} disabled={result.isFetching || !!result.error} />
       <Button variant="outline" onClick={() => void result.refetch()} disabled={result.isFetching}>
         <RefreshCw className={result.isFetching ? "motion-safe:animate-spin" : undefined} aria-hidden="true" />Refresh
-      </Button>} />
+      </Button></>} />
     <RecordFacts>
       <Fact label="Username">
         <span className="flex flex-wrap items-center gap-2">{user.username}

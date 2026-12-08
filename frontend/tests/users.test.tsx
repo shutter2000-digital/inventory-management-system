@@ -54,12 +54,48 @@ const calls = (fetch: ReturnType<typeof vi.fn>, prefix: string) =>
 
 beforeEach(() => sessionStorage.clear())
 
+it("creates an inactive account through the shared CSRF and operation key flow", async () => {
+  let request: RequestInit | undefined
+  const { user, router } = renderUsers(usersPath, administrator, (url, init) => {
+    if (url.pathname !== "/api/v1/users" || init.method !== "POST") return
+    request = init
+    return Response.json(manager, { status: 201 })
+  })
+  await user.click(await screen.findByRole("button", { name: "Create account" }, first))
+  const dialog = screen.getByRole("dialog", { name: "Create account" })
+  await user.type(within(dialog).getByRole("textbox", { name: "Username" }), manager.username)
+  await user.type(within(dialog).getByRole("textbox", { name: "Display name" }), manager.displayName)
+  await user.type(within(dialog).getByRole("textbox", { name: "Reason" }), "Approved staff record")
+  await user.click(within(dialog).getByRole("button", { name: "Confirm create account" }))
+  await waitFor(() => expect(router.state.location.pathname).toBe(userPath(manager.id)))
+  const headers = new Headers(request?.headers)
+  expect(headers.get("X-CSRF-Token")).toBe("synthetic-csrf")
+  expect(headers.get("Idempotency-Key")).toMatch(/^[0-9a-f-]{36}$/i)
+  expect(JSON.parse(String(request?.body))).toEqual({ username: manager.username, displayName: manager.displayName, reason: "Approved staff record" })
+}, 15_000)
+
+it("submits the reviewed version and requires a fresh review after a stale result", async () => {
+  const attempts: unknown[] = []
+  const { user } = renderUsers(userPath(manager.id), administrator, (url, init) => {
+    if (url.pathname !== "/api/v1/users/" + manager.id + "/set-status" || init.method !== "POST") return
+    attempts.push(JSON.parse(String(init.body)))
+    return problem(409, "resource.staleVersion")
+  })
+  await user.click(await screen.findByRole("button", { name: "Activate account" }, first))
+  const dialog = screen.getByRole("dialog", { name: "Activate account" })
+  await user.type(within(dialog).getByRole("textbox", { name: "Reason" }), "Staff returned")
+  await user.click(within(dialog).getByRole("button", { name: "Confirm activate account" }))
+  expect(await within(dialog).findByText(/review the refreshed account/)).toBeVisible()
+  expect(within(dialog).getByRole("button", { name: "Confirm activate account" })).toBeDisabled()
+  expect(attempts).toEqual([{ isActive: true, expectedVersion: manager.version, reason: "Staff returned" }])
+}, 15_000)
+
 // Route modules load lazily; allow the first query in each test time to settle when the suite runs in parallel.
 const first = { timeout: 5000 }
 
-describe("user administration (read-only)", () => {
+describe("user administration", () => {
   it("lists accounts with role names, status and password flags, and offers no account changes", async () => {
-    renderUsers(usersPath)
+    renderUsers(usersPath, { ...administrator, permissions: ["users.read"] })
     expect(await screen.findByRole("link", { name: manager.username }, first)).toHaveAttribute("href", userPath(manager.id))
     const nav = screen.getByRole("navigation", { name: "Primary navigation" })
     expect(within(nav).getByRole("link", { name: "Users and roles" })).toBeVisible()
@@ -170,6 +206,7 @@ describe("user administration (read-only)", () => {
     expect(screen.queryByText("Your account")).toBeNull()
     expect(screen.getByText("Inactive")).toBeVisible()
     expect(screen.getByText("Password change required")).toBeVisible()
+    expect(screen.queryByRole("button", { name: /change roles|reset password/i })).not.toBeInTheDocument()
     expect(screen.getByRole("link", { name: "Back to users" })).toHaveAttribute("href", usersPath)
   })
 

@@ -9,15 +9,21 @@ namespace Inventory.Infrastructure.Identity;
 
 public static class InventoryIdentity
 {
-    public static IServiceCollection AddInventoryIdentity(this IServiceCollection services)
+    public static IServiceCollection AddInventoryIdentity(this IServiceCollection services, bool enableCredentialTokens = false)
     {
-        services.AddIdentityCore<InventoryUser>(options =>
+        var identityBuilder = services.AddIdentityCore<InventoryUser>(options =>
         {
             options.Password.RequiredLength = 12;
             options.User.RequireUniqueEmail = false;
         })
             .AddRoles<InventoryRole>()
             .AddEntityFrameworkStores<InventoryDbContext>();
+
+        if (enableCredentialTokens)
+        {
+            identityBuilder.AddTokenProvider<StaffCredentialTokens>(StaffCredentialTokens.Name);
+            services.Configure<IdentityOptions>(options => options.Tokens.PasswordResetTokenProvider = StaffCredentialTokens.Name);
+        }
 
         services.AddOptions<StaffAuthenticationOptions>();
         services.AddOptions<IdentityOptions>().Configure<IOptions<StaffAuthenticationOptions>>((identity, settings) =>

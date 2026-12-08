@@ -281,6 +281,82 @@ public sealed class StaffAuthentication(
         return StaffPasswordChangeResult.Success;
     }
 
+    // Local demonstration only. A real delivery workflow must verify the recipient separately.
+    public async Task<(AccessDecision Decision, string? Token)> IssueDemoCredentialAsync(
+        Guid targetId, StaffAuthorization authorization, CancellationToken ct)
+    {
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        await SecurityCoordination.LockAsync(context, ct);
+        var actor = await authorization.RevalidateForMutationAsync(ct);
+        var access = StaffAuthorization.Check(actor, [PermissionKeys.UsersRead, PermissionKeys.UsersPasswordReset]);
+        if (access != AccessDecision.Allowed) return (access, null);
+        if (actor!.UserId == targetId) return (AccessDecision.SelfPrivilegeChange, null);
+        if (!await context.Users.AnyAsync(user => user.Id == actor.UserId && user.NormalizedUserName!.StartsWith("DEMO-"), ct))
+        {
+            return (AccessDecision.Forbidden, null);
+        }
+
+        var target = await LockAccountAsync(targetId, ct);
+        if (!EligibleForDemoCredential(target) || await HasDemoOperatorRoleAsync(target.Id, ct))
+            return (AccessDecision.ResourceHidden, null);
+        var token = await users.GeneratePasswordResetTokenAsync(target);
+        context.AuditEvents.Add(new AuditEvent
+        {
+            ActorId = actor.UserId, Action = "auth.demoCredential.issued", TargetType = "staff_account",
+            TargetId = targetId.ToString(), RecordedAt = clock.GetUtcNow(), Reason = "Synthetic identity verified for local handoff"
+        });
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return (AccessDecision.Allowed, token);
+    }
+
+    public async Task<StaffCredentialResult> CompleteDemoCredentialAsync(
+        Guid userId, string token, string newPassword, CancellationToken ct)
+    {
+        if (newPassword.Length is 0 or > MaxPasswordLength)
+        {
+            return StaffCredentialResult.RejectedPassword;
+        }
+
+        await using var transaction = await context.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        var account = await LockAccountAsync(userId, ct);
+        if (!EligibleForDemoCredential(account) || await HasDemoOperatorRoleAsync(account.Id, ct))
+        {
+            return StaffCredentialResult.InvalidCredential;
+        }
+
+        var enrolling = account!.PasswordHash is null;
+        context.Attach(account);
+        var result = await users.ResetPasswordAsync(account, token, newPassword);
+        if (!result.Succeeded)
+        {
+            return result.Errors.Any(error => error.Code == nameof(IdentityErrorDescriber.InvalidToken))
+                ? StaffCredentialResult.InvalidCredential
+                : StaffCredentialResult.RejectedPassword;
+        }
+
+        // Keep activation in the reviewed administrator status flow. ResetPassword rotates the security stamp.
+        account.MustChangePassword = false;
+        account.AccessFailedCount = 0;
+        account.LockoutEnd = null;
+        account.AuthorizationVersion = checked(account.AuthorizationVersion + 1);
+        var now = clock.GetUtcNow();
+        await RevokeAccountRecordsAsync(account.Id, "account_recovered", now, ct);
+        RecordAccountEvent(enrolling ? "auth.credential.enrolled" : "auth.credential.recovered", account.Id, now);
+        await context.SaveChangesAsync(ct);
+        await transaction.CommitAsync(ct);
+        return StaffCredentialResult.Success;
+    }
+
+    private Task<bool> HasDemoOperatorRoleAsync(Guid id, CancellationToken ct) =>
+        context.UserRoles.AnyAsync(link => link.UserId == id
+            && (link.RoleId == InventoryRoleCodes.SystemAdminId || link.RoleId == InventoryRoleCodes.ManagementApproverId), ct);
+
+    private static bool EligibleForDemoCredential(
+        [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] InventoryUser? account) =>
+        account?.UserName?.StartsWith("demo-", StringComparison.OrdinalIgnoreCase) == true
+        && (account.PasswordHash is null ? !account.IsActive : account.IsActive);
+
     // Account administration can compose revocation with its own mutation, holding accounts before sessions.
     public async Task<int> RevokeAccountSessionsAsync(Guid userId, StaffSessionRevocationReason reason, CancellationToken ct)
     {

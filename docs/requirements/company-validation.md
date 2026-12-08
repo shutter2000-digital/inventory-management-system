@@ -49,6 +49,8 @@ Previous engineering bundles group routine operators under Factory Manager and s
 
 **Traceability.** FR-AUTH-01–04, FR-SUP-01, FR-AUD-01/02, FR-IMP-01, BR-15, AT-06. [Roles and permissions](roles-and-permissions.md), [API authorization](../architecture/api-design.md#3-authentication-and-authorization), [UI navigation](../design/ui-ux-design.md#3-information-architecture-and-role-specific-navigation). IMS-008/010 define Gate 1, IMS-024/025/032–037/043 and the [role follow-up](../planning/development-backlog.md#proposed-follow-up-issues) cover the release scope.
 
+See the [IMS-032 and IMS-033 account administration decisions](ims-032-account-administration.md) for the identity verification, role approval and recovery delivery gates.
+
 ### Q-04 — Job records and original material requirements
 
 Previous baseline allowed a general job card record with a planned date and evolving requirements. Source is the company response supplied with IMS-001, Q-04, supplemented by project-owner confirmation of company agreement for Q04-D1 through Q04-D4 (earlier provisional proposal preserved for context; no external meeting minutes or participant names recorded here). Owners are the Factory Manager and Technical Estimator for requirements, and company Management for sign-off policy.

@@ -47,6 +47,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StockIssuesMigration, 12)]
     [InlineData(JobActivationMigration, 13)]
     [InlineData(StockReturnsMigration, 14)]
+    [InlineData("20261207200209_ControlledStockDispositions", 18)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -103,7 +104,7 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(18, reader.GetInt64(2));
+            Assert.Equal(19, reader.GetInt64(2));
             Assert.Equal(26, reader.GetInt64(3));
             Assert.Equal(12, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));

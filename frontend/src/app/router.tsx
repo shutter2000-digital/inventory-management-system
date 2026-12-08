@@ -27,6 +27,9 @@ export const routes: RouteObject[] = [
       { element: <PublicAuthRoute />, children: [
         { path: "login", lazy: async () => ({ Component: (await import("@/features/auth/login-page")).LoginPage }) },
       ] },
+      ...(import.meta.env.DEV && import.meta.env.VITE_IMS_DEMO_IDENTITY === "true" ? [
+        { path: "demo/credential", lazy: async () => ({ Component: (await import("@/features/auth/demo-credentials")).DemoCredentialPage }) },
+      ] : []),
       { path: "app/change-password", element: <ProtectedRoute passwordChange />, children: [
         { index: true, lazy: async () => ({ Component: (await import("@/features/auth/change-password-page")).ChangePasswordPage }) },
       ] },
@@ -35,6 +38,12 @@ export const routes: RouteObject[] = [
           lazy: async () => ({ Component: (await import("./layouts/app-shell")).AppShell }),
           children: [
             { index: true, lazy: async () => ({ Component: (await import("./workspace-page")).WorkspacePage }) },
+            ...(import.meta.env.DEV && import.meta.env.VITE_IMS_DEMO_IDENTITY === "true" ? [
+              { path: "demo/role-approval", element: <PermissionRoute requirement={{ all: [p.businessAuditRead] }}
+                scope={(account) => account.roles.includes("MANAGEMENT_APPROVER") && account.username.toLowerCase().startsWith("demo-")} />, children: [
+                { index: true, lazy: async () => ({ Component: (await import("@/features/users/demo-roles")).DemoRoleApprovalPage }) },
+              ] },
+            ] : []),
             { path: "account", lazy: async () => ({ Component: (await import("@/features/auth/account-page")).AccountPage }) },
             { path: "dashboard", element: <PermissionRoute requirement={reportingAccess.dashboard} scope={hasReportingRole} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/reporting/dashboard")).DashboardPage }) },

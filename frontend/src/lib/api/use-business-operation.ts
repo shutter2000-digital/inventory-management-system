@@ -24,6 +24,11 @@ export function useBusinessOperation() {
     handleProtectedError: (error) => auth.handleProtectedError(error, key),
     refresh: (references) => {
       if (scope.signal.aborted) return
+      if (references.some((reference) => reference.type === "staff_account")) {
+        void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "users") })
+        void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "audit", "security") })
+        return
+      }
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "stock") })
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "opening") })
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "jobs") })

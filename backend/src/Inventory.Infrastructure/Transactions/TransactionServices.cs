@@ -1,6 +1,7 @@
 using Inventory.Application.Audit;
 using Inventory.Application.Stock;
 using Inventory.Application.Transactions;
+using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Stock;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -10,6 +11,11 @@ public static class TransactionServices
 {
     public static IServiceCollection AddInventoryTransactions(this IServiceCollection services) => services
         .AddSingleton<BusinessActions>()
+        .AddScoped<StaffAccountCommands>()
+        .AddSingleton(StaffAccountCommands.Create)
+        .AddSingleton(StaffAccountCommands.Status)
+        .AddSingleton(StaffAccountCommands.DemoRoles)
+        .AddScoped<DemoRoleApprovals>()
         .AddScoped<PostgreSqlStockLocks>()
         .AddScoped<IStockWriter, PostgreSqlStockWriter>()
         .AddScoped<IStockReader, PostgreSqlStockReader>()

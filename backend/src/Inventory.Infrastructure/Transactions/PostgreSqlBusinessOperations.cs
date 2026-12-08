@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using Inventory.Application.Authorization;
 using Inventory.Application.Transactions;
+using Inventory.Infrastructure.Identity;
 using Inventory.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
 using Npgsql;
@@ -89,6 +90,8 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         string fingerprint, Func<BusinessTransaction, CancellationToken, Task<BusinessResult<T>>> apply, CancellationToken ct)
     {
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.ReadCommitted, ct);
+        // Account writes share bootstrap's lock order: security coordination before any account row.
+        if (definition.StaffAccountSecurity) await SecurityCoordination.LockAsync(db, ct);
         // Revalidation shares the account lock used by status and grant changes.
         // Lock the account before the receipt's actor foreign key and any business rows.
         var actor = await authorization.RevalidateForMutationAsync(ct);
@@ -152,7 +155,7 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         {
             ActorId = actor.UserId,
             OperationReceiptId = claim,
-            Scope = "business",
+            Scope = definition.StaffAccountSecurity ? "security" : "business",
             Action = operation.Action,
             TargetType = audit.TargetType,
             TargetId = audit.TargetId.ToString(),
@@ -161,7 +164,9 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
             CorrelationId = Guid.TryParseExact(Activity.Current?.TraceId.ToHexString(), "N", out var trace) ? trace : null,
             BeforeData = audit.Before is null ? null : JsonSerializer.Serialize(audit.Before, ReceiptMetadata.Json),
             AfterData = JsonSerializer.Serialize(audit.After, ReceiptMetadata.Json),
-            RelatedRefs = JsonSerializer.Serialize(references, ReceiptMetadata.Json)
+            RelatedRefs = definition.StaffAccountSecurity
+                ? SecurityApprovalReferences(audit)
+                : JsonSerializer.Serialize(references, ReceiptMetadata.Json)
         });
         await db.SaveChangesAsync(ct);
         var metadata = ReceiptMetadata.Write(outcome, references);
@@ -200,8 +205,17 @@ internal sealed class PostgreSqlBusinessOperations(InventoryDbContext db, StaffA
         return null;
     }
 
+    private static string? SecurityApprovalReferences(BusinessAudit audit) => audit switch
+    {
+        { ApprovalReference: not null, ApproverUsername: not null } =>
+            JsonSerializer.Serialize(new { approvalReference = audit.ApprovalReference, approverUsername = audit.ApproverUsername }),
+        { ApprovalReference: not null } => JsonSerializer.Serialize(new { approvalReference = audit.ApprovalReference }),
+        _ => null
+    };
+
     private static BusinessFailure? DuplicateValue(string? constraint)
     {
+        if (constraint == IdentityModelConfiguration.NormalizedUsernameIndex) return StaffAccountCommands.UsernameTaken;
         if (constraint == "ux_jobs_external_reference_key")
             return new BusinessFailure(409, "job.duplicateReference", "A job already uses this normalized reference.", "jobCardReference");
 
