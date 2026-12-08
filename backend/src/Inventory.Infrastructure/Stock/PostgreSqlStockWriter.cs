@@ -111,9 +111,12 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             PhysicalPostingKind.Adjustment => PermissionKeys.AdjustmentsApprove,
             _ => string.Empty
         };
-        var decision = draft.Kind == PhysicalPostingKind.InStockWaste
-            ? StockControlAccess.WriteOffApprove.Check(transaction.Actor)
-            : StaffAuthorization.Check(transaction.Actor, [permission]);
+        var decision = draft.Kind switch
+        {
+            PhysicalPostingKind.InStockWaste => StockControlAccess.WriteOffApprove.Check(transaction.Actor),
+            PhysicalPostingKind.ReceiptCorrection => ReceiptCorrections.Approve.Check(transaction.Actor),
+            _ => StaffAuthorization.Check(transaction.Actor, [permission])
+        };
         if (decision != AccessDecision.Allowed)
         {
             return new StockStageResult(Failure: BusinessFailure.Denied(decision));
@@ -616,6 +619,7 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             PhysicalPostingKind.Issue => "issue",
             PhysicalPostingKind.InStockWaste => "in_stock_waste",
             PhysicalPostingKind.Adjustment => "adjustment",
+            PhysicalPostingKind.ReceiptCorrection => "receipt_correction",
             _ => null
         };
 
@@ -655,6 +659,9 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
         {
             return BusinessFailure.Invalid("reason", "Supply the stock waste reason or the reason for a receipt without a supplier.");
         }
+        if (draft.Kind == PhysicalPostingKind.ReceiptCorrection && (draft.Lines.Count != 1 || Optional(draft.Reason) is null))
+            return BusinessFailure.Invalid("lines", "A receipt correction needs one movement and a reason.");
+
         if (draft.Lines.Count == 0)
         {
             return BusinessFailure.Invalid("lines", "Supply at least one physical movement.");

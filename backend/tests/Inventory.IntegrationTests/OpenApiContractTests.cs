@@ -60,6 +60,8 @@ public sealed class OpenApiContractTests
             "/api/v1/roles",
             "/api/v1/stock/adjustments", "/api/v1/stock/adjustments/{id}", "/api/v1/stock/adjustments/{id}/approve",
             "/api/v1/stock/adjustments/{id}/reject", "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}",
+            "/api/v1/stock/corrections", "/api/v1/stock/corrections/targets/movements/{movementId}",
+            "/api/v1/stock/corrections/{id}", "/api/v1/stock/corrections/{id}/approve", "/api/v1/stock/corrections/{id}/reject",
             "/api/v1/stock/counts", "/api/v1/stock/counts/{id}", "/api/v1/stock/issues",
             "/api/v1/stock/issues/{movementId}/dispositions", "/api/v1/stock/lookup",
             "/api/v1/stock/movements", "/api/v1/stock/movements/{id}", "/api/v1/stock/post-issue-waste-requests",
@@ -74,7 +76,7 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(92, ids.Length);
+        Assert.Equal(98, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));

@@ -30,7 +30,8 @@ public enum PhysicalPostingKind
     Receipt,
     Issue,
     InStockWaste,
-    Adjustment
+    Adjustment,
+    ReceiptCorrection
 }
 
 public sealed record PhysicalLine(Guid MaterialId, Guid BaseUnitId, decimal QuantityDelta, string? NonJobPurpose = null);

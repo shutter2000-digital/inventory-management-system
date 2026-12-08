@@ -480,3 +480,12 @@ Use the [company decision register](../requirements/company-validation.md) for e
 |---|---|---|
 | 0.1.0 | 2026-12-01 | Proposed REST contract, DTO conventions, auth, scoped routes, idempotency, errors, frontend integration and planned tests. |
 | 0.2.0 | 2026-12-06 | Reconciled proposed role, activation, receipt, disposition, reporting and late-entry contracts. |
+
+
+### Receipt overstatement corrections (IMS-029 C1)
+
+`GET /api/v1/stock/corrections/targets/movements/{movementId}` returns the scoped original receipt movement basis, reviewed versions, remaining correction quantity, and target token. The collection at `/api/v1/stock/corrections` supports stock-scoped detail and paginated `mine` and `review` queues with a status filter. `mine` requires the request grant. `review` requires the approval grant and the explicit Director appointment.
+
+Create requests use `{ reason, evidence: { kind: "delivery", reference }, lines: [...] }`. Send exactly one line with `targetMovementId`, positive decimal-string `quantity`, `expectedTargetToken`, `expectedStockVersion`, `expectedPhysicalVersion`, `reservationTreatment: "none"`, and `reconciliationReference`. Approval requires `{ expectedVersion, reviewToken, reason }`. Rejection requires `{ expectedVersion, reason }`. All writes require CSRF, current permissions, and an actor-scoped `Idempotency-Key`.
+
+An approval returns the posted movement and quantities with the original receipt still intact. A rejection leaves physical stock and reservations unchanged. On stale review, obtain fresh evidence before submitting a new request. Private delivery and reconciliation references stay within the scoped correction detail. [C1 decision and boundaries](../adr/031-receipt-overstatement-correction.md)

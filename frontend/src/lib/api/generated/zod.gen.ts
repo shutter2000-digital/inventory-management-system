@@ -247,6 +247,40 @@ export const zPostIssueWasteEffectDto = z.object({
     quantity: zDecimalString
 });
 
+export const zReceiptCorrectionDecisionDto = z.object({
+    actorId: z.uuid(),
+    availableAfter: zDecimalString.nullable(),
+    movementId: z.uuid().nullable(),
+    onHandAfter: zDecimalString.nullable(),
+    postingId: z.uuid().nullable(),
+    quantityDelta: zDecimalString.nullable(),
+    reason: z.string(),
+    recordedAt: z.iso.datetime({ offset: true }),
+    reservedAfter: zDecimalString.nullable()
+});
+
+export const zReceiptCorrectionEvidenceDto = z.object({
+    kind: z.string(),
+    reference: z.string()
+});
+
+export const zReceiptCorrectionSummaryDto = z.object({
+    id: z.uuid(),
+    materialId: z.uuid(),
+    movementId: z.uuid(),
+    quantity: zDecimalString,
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: z.uuid(),
+    status: z.string()
+});
+
+export const zPageResponseOfReceiptCorrectionSummaryDto = z.object({
+    items: z.array(zReceiptCorrectionSummaryDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
+});
+
 export const zReceiptLineRequest = z.object({
     materialId: z.uuid(),
     quantity: zDecimalString
@@ -891,6 +925,58 @@ export const zReallocateJobStockRequest = z.object({
     sourceJobId: z.uuid()
 });
 
+export const zReceiptCorrectionLineDto = z.object({
+    expectedPhysicalVersion: zRevisionString,
+    expectedStockVersion: zRevisionString,
+    expectedTargetToken: z.string(),
+    quantity: zDecimalString,
+    reconciliationReference: z.string(),
+    reservationTreatment: z.string(),
+    targetMovementId: z.uuid()
+});
+
+export const zReceiptCorrectionCreateDto = z.object({
+    evidence: zReceiptCorrectionEvidenceDto,
+    lines: z.array(zReceiptCorrectionLineDto),
+    reason: z.string()
+});
+
+export const zReceiptCorrectionTargetDto = z.object({
+    available: zDecimalString,
+    baseUnitId: z.uuid(),
+    eligible: z.boolean(),
+    laterDeduction: z.boolean(),
+    materialId: z.uuid(),
+    movementId: z.uuid(),
+    physicalVersion: zRevisionString,
+    postingId: z.uuid(),
+    precision: z.union([
+        z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+        z.string().regex(/^-?(?:0|[1-9]\d*)$/)
+    ]),
+    receivedQuantity: zDecimalString,
+    remainingCorrectionQuantity: zDecimalString,
+    stockVersion: zRevisionString,
+    targetToken: z.string()
+});
+
+export const zReceiptCorrectionDto = z.object({
+    approvalBlocker: z.string().nullable(),
+    baseUnitId: z.uuid(),
+    currentTarget: zReceiptCorrectionTargetDto.nullable(),
+    decision: zReceiptCorrectionDecisionDto.nullable(),
+    evidence: zReceiptCorrectionEvidenceDto,
+    reason: z.string(),
+    reconciliationReference: z.string(),
+    reviewToken: z.string().nullable(),
+    reviewedOnHand: zDecimalString,
+    reviewedPhysicalVersion: zRevisionString,
+    reviewedReserved: zDecimalString,
+    reviewedStockVersion: zRevisionString,
+    summary: zReceiptCorrectionSummaryDto,
+    version: zRevisionString
+});
+
 export const zRecordStockCountRequest = z.object({
     expectedPhysicalVersion: zRevisionString,
     materialId: z.uuid(),
@@ -1369,7 +1455,8 @@ export const zStockMovementDto = z.object({
         'issue',
         'in_stock_waste',
         'reusable_return',
-        'adjustment'
+        'adjustment',
+        'receipt_correction'
     ]),
     lineNo: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
     materialCode: z.string(),
@@ -1419,7 +1506,8 @@ export const zStockPostingDto = z.object({
         'issue',
         'in_stock_waste',
         'reusable_return',
-        'adjustment'
+        'adjustment',
+        'receipt_correction'
     ]),
     movements: z.array(zStockMovementDto),
     openingBatchId: z.uuid().nullable(),
@@ -2267,7 +2355,8 @@ export const zReportStockMovementsQuery = z.object({
         'issue',
         'in_stock_waste',
         'reusable_return',
-        'adjustment'
+        'adjustment',
+        'receipt_correction'
     ]).optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional()
@@ -2417,6 +2506,84 @@ export const zGetStockBalancePath = z.object({
  */
 export const zGetStockBalanceResponse = zStockBalanceDto;
 
+export const zListCorrectionRequestsQuery = z.object({
+    page: z.int().gte(1).optional(),
+    pageSize: z.int().gte(1).lte(100).optional(),
+    scope: z.enum(['mine', 'review']).optional(),
+    status: z.enum([
+        'pending',
+        'posted',
+        'rejected'
+    ]).optional()
+});
+
+/**
+ * OK
+ */
+export const zListCorrectionRequestsResponse = zPageResponseOfReceiptCorrectionSummaryDto;
+
+export const zCreateCorrectionRequestBody = zReceiptCorrectionCreateDto;
+
+export const zCreateCorrectionRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+/**
+ * Created
+ */
+export const zCreateCorrectionRequestResponse = zReceiptCorrectionDto;
+
+export const zGetReceiptCorrectionTargetPath = z.object({
+    movementId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetReceiptCorrectionTargetResponse = zReceiptCorrectionTargetDto;
+
+export const zGetCorrectionRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetCorrectionRequestResponse = zReceiptCorrectionDto;
+
+export const zApproveCorrectionRequestBody = zApproveStockControlRequest;
+
+export const zApproveCorrectionRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApproveCorrectionRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApproveCorrectionRequestResponse = zReceiptCorrectionDto;
+
+export const zRejectCorrectionRequestBody = zRejectStockControlRequest;
+
+export const zRejectCorrectionRequestHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectCorrectionRequestPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectCorrectionRequestResponse = zReceiptCorrectionDto;
+
 export const zListStockCountsQuery = z.object({
     page: z.int().gte(1).optional(),
     pageSize: z.int().gte(1).lte(100).optional(),
@@ -2503,7 +2670,8 @@ export const zListStockMovementsQuery = z.object({
         'issue',
         'in_stock_waste',
         'reusable_return',
-        'adjustment'
+        'adjustment',
+        'receipt_correction'
     ]).optional(),
     from: z.iso.date().optional(),
     to: z.iso.date().optional()

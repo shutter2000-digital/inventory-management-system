@@ -18,6 +18,7 @@ internal static class StockEndpoints
         var stock = api.MapGroup("/stock").WithTags("Stock");
         stock.MapStockReconciliation();
         stock.MapStockControls();
+        stock.MapReceiptCorrections();
         stock.MapPost("/receipts", PostReceiptAsync).WithName(ReceiptCommands.Post)
             .RequirePermissions(PermissionKeys.StockReceiptPost, PermissionKeys.StockBalanceRead,
                 PermissionKeys.MaterialsRead, PermissionKeys.StockMovementsRead)
