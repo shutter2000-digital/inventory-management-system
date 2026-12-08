@@ -12,13 +12,13 @@ Commands run on a Windows 11 workstation with .NET 10.0.14, Node with pnpm 11, P
 
 | Check | Command | Result |
 | --- | --- | --- |
-| Backend build | `dotnet build backend/Inventory.slnx -c Release` | RUN_BUILD |
-| Backend unit tests | `dotnet test backend/Inventory.slnx -c Release --no-build` | RUN_UNIT |
-| Backend integration tests (real PostgreSQL) | same | RUN_INTEGRATION |
-| Frontend lint, typecheck, build | `pnpm run lint`, `typecheck`, `build` in `frontend/` | RUN_FRONTEND |
-| Frontend tests | `pnpm exec vitest run` | RUN_VITEST |
-| OpenAPI and generated client match | `node frontend/scripts/generate-api.mjs --check` | RUN_CONTRACT |
-| Browser suite on a disposable production-build stack | `pnpm --dir tests/e2e test:auth-ui` against `infra/compose.yaml` | RUN_E2E |
+| Backend build | `dotnet build backend/Inventory.slnx -c Release` | PASS: 0 warnings, 0 errors |
+| Backend unit tests | `dotnet test backend/Inventory.slnx -c Release --no-build` | PASS: 132 of 132 |
+| Backend integration tests (real PostgreSQL) | same | PASS: 529 of 529 on an otherwise idle machine. A first run while the Docker browser stack was building had 43 timeouts (see below). |
+| Frontend lint, typecheck, build | `pnpm run lint`, `typecheck`, `build` in `frontend/` | PASS |
+| Frontend tests | `pnpm exec vitest run` | 153–154 of 155 in full parallel runs. 1–3 tests exceed the 5-second default timeout, a different set each run. The affected files pass alone (35 of 35). See below. |
+| OpenAPI and generated client match | `node frontend/scripts/generate-api.mjs --check` | PASS: artifacts match |
+| Browser suite on a disposable production-build stack | `pnpm --dir tests/e2e test:auth-ui` against `infra/compose.yaml` | 30 of 31 passed. The one failure is the sign-in limit problem below. |
 
 CI on the merged commit is the authoritative run; link it here when reviewing.
 
@@ -133,6 +133,15 @@ Covered means an automated test exercises the case at this commit.
 5. **Needs company UAT:** mobile Director approval, shared-device switching, signed-count category batch rehearsal (IMS-043). Affects AT-09, WF-12.
 6. **Test gaps to close:** a log-secret check (API-T22) and UI checks for duplicate establishment, stale indicators and blocked exception paths (UX-T15/22/23).
 
-## Known test-environment problem
+## Known test-environment problems
+
+**Load-sensitive timeouts.** These suites are sensitive to machine load:
+
+- The first backend run overlapped the Docker build of the browser stack, and 43 integration tests failed on timeouts. A rerun on the same commit with nothing else running passed 529 of 529.
+- Repeated full frontend runs fail 1–3 tests at the 5-second Vitest default, in `catalogue`, `fulfillment` and `reconciliation` tests. The same files pass when run alone.
+
+Neither is a product defect, but both make local evidence noisy. A dedicated follow-up should raise the timeouts of the slow component tests or reduce parallelism.
+
+**Sign-in limit in the browser suite.**
 
 `stock-controls.spec.ts` › "requests a waste replacement and posts only the independently approved quantity" can fail locally with "Too many attempts. Try again in 60 seconds." at sign-in. The suite signs in many times within a minute from one address, against default limits of 60 per address and 15 per account per minute. This is a test-stack configuration problem, not a product defect; it should be fixed separately.
