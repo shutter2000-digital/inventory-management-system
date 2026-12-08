@@ -22,9 +22,28 @@ public sealed class JobRequirementReductionDecisions : Migration
                 FOREIGN KEY (job_id, approved_revision) REFERENCES ims.job_requirement_revisions(job_id, revision)
             );
 
+            """);
+        ApplyDecisionGuard(migrationBuilder, allowRelease: false);
+        migrationBuilder.Sql("""
+            REVOKE ALL ON FUNCTION ims.apply_job_requirement_reduction_decision() FROM PUBLIC;
+            CREATE TRIGGER apply_job_requirement_reduction_decision BEFORE INSERT ON ims.job_requirement_reduction_decisions
+                FOR EACH ROW EXECUTE FUNCTION ims.apply_job_requirement_reduction_decision();
+
+            CREATE TRIGGER protect_job_requirement_reduction_decision BEFORE UPDATE OR DELETE ON ims.job_requirement_reduction_decisions
+                FOR EACH ROW EXECUTE FUNCTION ims.protect_job_requirement_history();
+            CREATE TRIGGER protect_job_requirement_reduction_decision_truncate BEFORE TRUNCATE ON ims.job_requirement_reduction_decisions
+                FOR EACH STATEMENT EXECUTE FUNCTION ims.protect_job_requirement_history();
+            GRANT SELECT, INSERT ON ims.job_requirement_reduction_decisions TO ims_runtime;
+            """);
+    }
+
+    internal static void ApplyDecisionGuard(MigrationBuilder migrationBuilder, bool allowRelease)
+    {
+        var releaseTotal = allowRelease ? " - ims.job_reduction_release_total(request.release_plan)" : string.Empty;
+        migrationBuilder.Sql($$"""
             -- Keep the runtime's existing active-job revision restrictions. Only this trigger
             -- can derive an active BOM revision from a persisted, independently decided request.
-            CREATE FUNCTION ims.apply_job_requirement_reduction_decision() RETURNS trigger
+            CREATE OR REPLACE FUNCTION ims.apply_job_requirement_reduction_decision() RETURNS trigger
             LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $decision$
             DECLARE
                 request ims.job_requirement_reduction_requests%ROWTYPE;
@@ -70,7 +89,7 @@ public sealed class JobRequirementReductionDecisions : Migration
                             AND basis.approved_quantity = request.previous_quantity
                             AND basis.effective_net_issued = request.effective_net_issued
                             AND basis.outstanding_reserved = request.outstanding_reserved
-                            AND request.proposed_quantity >= basis.effective_net_issued + basis.outstanding_reserved
+                            AND request.proposed_quantity >= basis.effective_net_issued + basis.outstanding_reserved{{releaseTotal}}
                             AND scale(request.proposed_quantity) <= basis.quantity_precision
                             AND ims.effective_post_issue_waste(basis.requirement_id) = 0
                     ) THEN
@@ -97,15 +116,6 @@ public sealed class JobRequirementReductionDecisions : Migration
                 RETURN NEW;
             END;
             $decision$;
-            REVOKE ALL ON FUNCTION ims.apply_job_requirement_reduction_decision() FROM PUBLIC;
-            CREATE TRIGGER apply_job_requirement_reduction_decision BEFORE INSERT ON ims.job_requirement_reduction_decisions
-                FOR EACH ROW EXECUTE FUNCTION ims.apply_job_requirement_reduction_decision();
-
-            CREATE TRIGGER protect_job_requirement_reduction_decision BEFORE UPDATE OR DELETE ON ims.job_requirement_reduction_decisions
-                FOR EACH ROW EXECUTE FUNCTION ims.protect_job_requirement_history();
-            CREATE TRIGGER protect_job_requirement_reduction_decision_truncate BEFORE TRUNCATE ON ims.job_requirement_reduction_decisions
-                FOR EACH STATEMENT EXECUTE FUNCTION ims.protect_job_requirement_history();
-            GRANT SELECT, INSERT ON ims.job_requirement_reduction_decisions TO ims_runtime;
             """);
     }
 

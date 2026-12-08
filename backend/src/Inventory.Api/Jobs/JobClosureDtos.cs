@@ -144,7 +144,9 @@ internal sealed record JobMaterialReadinessDto(
     [property: JsonRequired] DecimalString? CurrentlyCoverableShortage,
     [property: JsonRequired] RevisionString? StockVersion,
     [property: JsonRequired] RevisionString? StockPhysicalVersion,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DecimalString? EffectiveWasteReplacement = null)
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DecimalString? EffectiveWasteReplacement = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), RegularExpression(ClosureMaterialDto.TotalPattern)] string? EffectiveOverrun = null,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull), RegularExpression(ClosureMaterialDto.TotalPattern)] string? ExecutedOverrun = null)
 {
     internal static JobMaterialReadinessDto From(JobMaterialFacts row, bool actionable)
     {
@@ -168,7 +170,9 @@ internal sealed record JobMaterialReadinessDto(
             new DecimalString(commitment.RemainingIssueDemand), coverage, approved && commitment.RemainingIssueDemand == 0,
             ClosureMaterialDto.Quantity(row.CurrentAvailable), ClosureMaterialDto.Quantity(coverable),
             ClosureMaterialDto.Revision(row.StockVersion), ClosureMaterialDto.Revision(row.StockPhysicalVersion),
-            row.EffectiveWasteReplacement > 0m ? new DecimalString(row.EffectiveWasteReplacement) : null);
+            row.EffectiveWasteReplacement > 0m ? new DecimalString(row.EffectiveWasteReplacement) : null,
+            row.ExecutedOverrun > 0m ? ClosureMaterialDto.Total(row.EffectiveOverrun) : null,
+            row.ExecutedOverrun > 0m ? ClosureMaterialDto.Total(row.ExecutedOverrun) : null);
     }
 }
 

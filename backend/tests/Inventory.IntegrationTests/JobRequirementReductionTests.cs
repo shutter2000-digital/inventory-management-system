@@ -192,6 +192,70 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
         Assert.Equal("3", (await GetAsync(manager, readinessPath)).GetProperty("currentApprovedRevision").GetString());
     }
 
+    [Fact]
+    public async Task ApprovedReductionReleasesExactNamedUnusedReservationAndPreservesPhysicalStock()
+    {
+        await using var host = database.CreateHost();
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var director = await AppointAsync(host);
+        var item = await EstablishWithReceiptAsync(manager, director, 2, "0");
+        var (job, requirement) = await ActivateWithoutAllocationsAsync(manager, item, "3");
+        var (otherJob, otherRequirement) = await ActivateWithoutAllocationsAsync(manager, item, "2");
+        await PostResultAsync(manager, Delivery(item, "8"));
+        var held = ReservationId(await ReserveOkAsync(manager, job,
+            new ReserveBody("1", "2", [new ReserveLine(requirement, item.Material, "3")])));
+        var foreign = ReservationId(await ReserveOkAsync(manager, otherJob,
+            new ReserveBody("1", "2", [new ReserveLine(otherRequirement, item.Material, "1")])));
+        var readinessPath = $"/api/v1/jobs/{job}/readiness";
+        var reviewed = await GetAsync(manager, readinessPath);
+        var collection = RequestPath(job);
+        using (var wrong = await WriteAsync(manager, HttpMethod.Post, collection,
+            Body(requirement, reviewed, "1.75", new[] { new { reservationId = foreign, quantity = "1.25", expectedReservationVersion = "0" } })))
+            await AssertProblemAsync(wrong, HttpStatusCode.Conflict, "job.reductionBelowCommitments");
+        using (var wrong = await WriteAsync(manager, HttpMethod.Post, collection,
+            Body(requirement, reviewed, "1.75", new[] { new { reservationId = held, quantity = "1.20", expectedReservationVersion = "0" } })))
+            await AssertProblemAsync(wrong, HttpStatusCode.Conflict, "job.reductionBelowCommitments");
+
+        using var request = await WriteAsync(manager, HttpMethod.Post, collection,
+            Body(requirement, reviewed, "1.75", new[] { new { reservationId = held, quantity = "1.25", expectedReservationVersion = "0" } }));
+        var recorded = await RequireJsonAsync(request, HttpStatusCode.Created);
+        Assert.Equal(held, Assert.Single(recorded.GetProperty("releasePlan").EnumerateArray()).GetProperty("reservationId").GetGuid());
+        var detail = $"{collection}/{Id(recorded)}";
+        var approval = await ApprovalAsync(director, detail);
+        var key = Guid.NewGuid();
+
+        await database.ExecuteAsMigratorAsync("""
+            ALTER TABLE ims.reservation_events ADD CONSTRAINT test_reject_reduction_release CHECK (kind <> 'released') NOT VALID
+            """);
+        try
+        {
+            using var failed = await WriteAsync(director, HttpMethod.Post, detail + "/approve", approval, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+            Assert.Equal("2", (await GetAsync(manager, readinessPath)).GetProperty("currentApprovedRevision").GetString());
+            Assert.Equal("pending", (await GetAsync(manager, detail)).GetProperty("status").GetString());
+            await AssertReconciledAsync(database, item.Material, 8m, 4m, physicalVersion: 1, version: 4);
+        }
+        finally
+        {
+            await database.ExecuteAsMigratorAsync("ALTER TABLE ims.reservation_events DROP CONSTRAINT test_reject_reduction_release");
+        }
+
+        using var committed = await WriteAsync(director, HttpMethod.Post, detail + "/approve", approval, key);
+        Assert.Equal("approved", (await RequireJsonAsync(committed, HttpStatusCode.OK)).GetProperty("status").GetString());
+        var current = await GetAsync(manager, readinessPath);
+        Assert.Equal("2", current.GetProperty("originalApprovedRevision").GetString());
+        Assert.Equal("3", current.GetProperty("currentApprovedRevision").GetString());
+        var revised = Assert.Single(current.GetProperty("requirements").EnumerateArray());
+        Assert.Equal(1.75m, Quantity(revised, "approvedQuantity"));
+        Assert.Equal(1.75m, Quantity(revised, "outstandingReserved"));
+        await AssertReconciledAsync(database, item.Material, 8m, 2.75m, physicalVersion: 1, version: 5);
+        Assert.Equal(1L, await database.ReadScalarAsMigratorAsync<long>("""
+            SELECT count(*) FROM ims.reservation_events AS event
+            JOIN control.operation_receipts AS receipt ON receipt.id = event.operation_receipt_id
+            WHERE receipt.client_operation_id = $1 AND event.reservation_id = $2 AND event.kind = 'released' AND event.quantity = 1.25
+            """, key, held));
+    }
+
     private async Task<SignedIn> AppointAsync(InventoryTestHost host, bool alsoManager = false)
     {
         var staff = await CreateStaffAsync(host, StaffRoles.ManagementApprover);
@@ -220,7 +284,7 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
 
     private static string RequestPath(Guid job) => $"/api/v1/jobs/{job}/requirement-reduction-requests";
 
-    private static object Body(Guid requirement, JsonElement readiness, string quantity) => new
+    private static object Body(Guid requirement, JsonElement readiness, string quantity, object? releasePlan = null) => new
     {
         requirementId = requirement,
         expectedJobVersion = readiness.GetProperty("jobVersion").GetString(),
@@ -231,6 +295,6 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
         proposedApprovedQuantity = quantity,
         confirmScopeRevision = true,
         scopeReference = "Synthetic amended drawing",
-        reason = "Verified the approved revised dimensions."
+        reason = "Verified the approved revised dimensions.", releasePlan
     };
 }

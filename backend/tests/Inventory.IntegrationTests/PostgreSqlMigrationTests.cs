@@ -52,6 +52,9 @@ public sealed class PostgreSqlMigrationTests
     [InlineData("20261208143000_ReceiptCorrections", 20)]
     [InlineData("20261208154000_JobRequirementReductionRequests", 21)]
     [InlineData("20261208170000_JobRequirementReductionDecisions", 22)]
+    [InlineData("20261208180000_JobWasteReplacement", 23)]
+    [InlineData("20261208200000_ExceptionalJobClosures", 24)]
+    [InlineData("20261208201000_JobOverruns", 25)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -108,8 +111,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(23, reader.GetInt64(2));
-            Assert.Equal(32, reader.GetInt64(3));
+            Assert.Equal(26, reader.GetInt64(2));
+            Assert.Equal(34, reader.GetInt64(3));
             Assert.Equal(12, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -167,6 +170,12 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE ims.job_closures SET reason = 'changed'",
             "DELETE FROM ims.job_closures",
             "TRUNCATE TABLE ims.job_closures",
+            "UPDATE ims.exceptional_job_closure_requests SET reason = 'changed'",
+            "DELETE FROM ims.exceptional_job_closure_requests",
+            "TRUNCATE TABLE ims.exceptional_job_closure_requests",
+            "UPDATE ims.exceptional_job_closure_decisions SET reason = 'changed'",
+            "DELETE FROM ims.exceptional_job_closure_decisions",
+            "TRUNCATE TABLE ims.exceptional_job_closure_decisions",
             "UPDATE ims.job_requirement_reduction_requests SET reason = 'changed'",
             "DELETE FROM ims.job_requirement_reduction_requests",
             "TRUNCATE TABLE ims.job_requirement_reduction_requests",

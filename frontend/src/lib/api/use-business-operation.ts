@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { protectedQueryKey } from "@/lib/auth/session"
+import { jobExceptionRequestTypes } from "@/lib/navigation/job-paths"
 import { useAuthSession } from "@/lib/auth/use-session"
 import { businessOperations, type BusinessCommand, type BusinessServices } from "./business-operations"
 
@@ -29,7 +30,7 @@ export function useBusinessOperation() {
         void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "audit", "security") })
         return
       }
-      if (references.some((reference) => reference.type === "write_off_request" || reference.type === "post_issue_waste_request" || reference.type === "correction_request" || reference.type === "job_requirement_reduction" || reference.type === "job_waste_replacement")) {
+      if (references.some((reference) => reference.type === "write_off_request" || reference.type === "post_issue_waste_request" || reference.type === "correction_request" || jobExceptionRequestTypes.includes(reference.type))) {
         void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "reporting") })
       }
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "stock") })

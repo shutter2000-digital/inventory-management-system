@@ -105,7 +105,7 @@ public sealed record StockIssueLineDraft(IssueSourceMode Mode, Guid MaterialId, 
     IReadOnlyList<StockIssueAllocationDraft>? Allocations = null);
 
 public sealed record StockIssueDraft(IReadOnlyList<StockIssueLineDraft> Lines, DateOnly? EffectiveDate = null,
-    string? Reference = null, string? Notes = null, Guid? WasteReplacementRequestId = null);
+    string? Reference = null, string? Notes = null, Guid? JobExceptionRequestId = null);
 
 public sealed record StagedIssueMovement(Guid MovementId, int LineNo, Guid MaterialId, long PhysicalVersion, long PositionVersion);
 

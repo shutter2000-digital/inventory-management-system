@@ -48,7 +48,13 @@ public sealed class OpenApiContractTests
             "/api/v1/dashboard",
             "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
             "/api/v1/jobs/{id}/activate", "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/cancel",
-            "/api/v1/jobs/{id}/complete", "/api/v1/jobs/{id}/readiness",
+            "/api/v1/jobs/{id}/complete",
+            "/api/v1/jobs/{id}/exceptional-closure-requests", "/api/v1/jobs/{id}/exceptional-closure-requests/basis",
+            "/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}",
+            "/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}/approve", "/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}/reject",
+            "/api/v1/jobs/{id}/overrun-requests", "/api/v1/jobs/{id}/overrun-requests/requirements/{requirementId}",
+            "/api/v1/jobs/{id}/overrun-requests/{requestId}", "/api/v1/jobs/{id}/overrun-requests/{requestId}/approve",
+            "/api/v1/jobs/{id}/overrun-requests/{requestId}/reject", "/api/v1/jobs/{id}/readiness",
             "/api/v1/jobs/{id}/requirement-reduction-requests", "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}",
             "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/approve",
             "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/reject",
@@ -83,7 +89,7 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(107, ids.Length);
+        Assert.Equal(117, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));

@@ -693,6 +693,157 @@ public sealed class StockControlTests(AuthenticationDatabaseFixture database) : 
         await AssertReconciledAsync(database, item.Material, 7, 0, physicalVersion: 4, version: 6);
     }
 
+    [Theory]
+    [InlineData("completeUnderConsumption", "completed")]
+    [InlineData("cancelWithIssuedMaterial", "cancelled")]
+    public async Task ExceptionalClosureRequiresExactEvidenceAndReleasesOnlyUnusedReservations(string variant, string outcome)
+    {
+        await using var host = database.CreateHost();
+        using var original = await AppointAsync(host, StaffRoles.FactoryManager, PermissionKeys.DirectorDecide);
+        await ChangeStaffAsync(host, original.Staff, async (users, user) =>
+            Assert.True((await users.AddToRoleAsync(user, StaffRoles.ManagementApprover)).Succeeded));
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager, original.Staff);
+        using var appointed = await AppointAsync(host, StaffRoles.ManagementApprover, PermissionKeys.DirectorDecide);
+        using var unappointed = await SignInAsync(host, StaffRoles.ManagementApprover);
+        using var viewer = await SignInAsync(host, StaffRoles.StaffViewer);
+        using var otherManager = await SignInAsync(host, StaffRoles.FactoryManager);
+        var item = await EstablishWithReceiptAsync(manager, appointed, 0, "0");
+        var (job, requirement) = await ActivateWithoutAllocationsAsync(manager, item, "3");
+        await PostResultAsync(manager, Delivery(item, "10"));
+        var reservation = ReservationId(await ReserveOkAsync(manager, job,
+            new ReserveBody("1", "2", [new ReserveLine(requirement, item.Material, "3")])));
+        var source = IssueId(await PostIssueOkAsync(manager,
+            new IssueBody([ReservedLine(job, requirement, item.Material, "1", new IssueAlloc(reservation, "1", "0"))])));
+        var collection = $"/api/v1/jobs/{job}/exceptional-closure-requests";
+        var basis = await GetAsync(manager, collection + "/basis");
+        Assert.Equal(2, Quantity(Assert.Single(basis.GetProperty("reservations").EnumerateArray()), "quantity"));
+        Assert.Contains(basis.GetProperty("activity").EnumerateArray(), row => Id(row) == source);
+        var line = new
+        {
+            requirementId = requirement, accountedQuantity = "1", evidenceReference = "Synthetic site record 102, line 1",
+            shortfallReason = outcome == "completed" ? "Verified site used only one unit" : null,
+            retentionReason = outcome == "cancelled" ? "Site custodian retained the installed material and cannot reclaim it" : null
+        };
+        var body = new { variant, reviewToken = basis.GetProperty("reviewToken").GetString(), reason = "Reconciled material at site",
+            lines = new[] { line }, confirmation = outcome == "completed" ? ClosureConfirmation : null };
+        using (var denied = await WriteAsync(viewer, HttpMethod.Post, collection, body))
+            await AssertProblemAsync(denied, HttpStatusCode.Forbidden, "auth.forbidden");
+        using (var wrong = await WriteAsync(manager, HttpMethod.Post, collection, body with { lines = new[] { line with { accountedQuantity = "2" } } }))
+            await AssertProblemAsync(wrong, HttpStatusCode.UnprocessableEntity, "job.invalidMaterialSettlement");
+
+        var request = await CreateJobExceptionAsync(manager, collection, body);
+        var path = $"{collection}/{Id(request)}";
+        using (var hidden = await otherManager.Client.GetAsync(path))
+            Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
+        var proof = new { reviewToken = (await GetAsync(appointed, path)).GetProperty("reviewToken").GetString(),
+            reason = "Checked quantities, custody and authorized release" };
+        using (var noAppointment = await WriteAsync(unappointed, HttpMethod.Post, path + "/approve", proof))
+            await AssertProblemAsync(noAppointment, HttpStatusCode.Forbidden, "auth.forbidden");
+        using (var self = await WriteAsync(manager, HttpMethod.Post, path + "/approve", proof))
+            await AssertProblemAsync(self, HttpStatusCode.Forbidden, "approval.selfApproval");
+
+        var key = Guid.NewGuid();
+        await database.ExecuteAsMigratorAsync("""
+            ALTER TABLE control.audit_events ADD CONSTRAINT test_reject_exceptional_closure
+                CHECK (action <> 'ApproveExceptionalJobClosure') NOT VALID
+            """);
+        try
+        {
+            using var failed = await WriteAsync(appointed, HttpMethod.Post, path + "/approve", proof, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+            await AssertNoReceiptAsync(database, key);
+            Assert.Equal("pending", (await GetAsync(manager, path)).GetProperty("status").GetString());
+            await AssertReconciledAsync(database, item.Material, 9, 2, physicalVersion: 2, version: 4);
+        }
+        finally
+        {
+            await database.ExecuteAsMigratorAsync("ALTER TABLE control.audit_events DROP CONSTRAINT test_reject_exceptional_closure");
+        }
+
+        using var approved = await WriteAsync(appointed, HttpMethod.Post, path + "/approve", proof, key);
+        var result = await RequireJsonAsync(approved, HttpStatusCode.OK);
+        Assert.Equal(outcome, result.GetProperty("closure").GetProperty("status").GetString());
+        Assert.Equal(2, Quantity(Assert.Single(result.GetProperty("releasedReservations").EnumerateArray()), "releasedQuantity"));
+        Assert.Equal("approved", (await GetAsync(manager, path)).GetProperty("status").GetString());
+        await AssertReconciledAsync(database, item.Material, 9, 0, physicalVersion: 2, version: 5);
+        using var replay = await WriteAsync(appointed, HttpMethod.Post, path + "/approve", proof, key);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues(IdempotentOperationContract.ReplayHeader)));
+        Assert.Equal(result.GetRawText(), (await RequireJsonAsync(replay, HttpStatusCode.OK)).GetRawText());
+    }
+
+    [Fact]
+    public async Task OverrunIsExactIndependentAndSeparateFromOrdinaryDemandBeforeSettlement()
+    {
+        await using var host = database.CreateHost();
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var director = await AppointAsync(host, StaffRoles.ManagementApprover, PermissionKeys.DirectorDecide);
+        var (item, job, _) = await IssueThreeAsync(manager, director);
+        var original = await ReadinessAsync(manager, job);
+        var requirement = Assert.Single(original.GetProperty("requirements").EnumerateArray()).GetProperty("requirementId").GetGuid();
+        var collection = $"/api/v1/jobs/{job}/overrun-requests";
+        var basis = await GetAsync(manager, $"{collection}/requirements/{requirement}");
+        Assert.True(basis.GetProperty("eligible").GetBoolean());
+        var input = new { requirementId = requirement, quantity = "1", expectedBasisToken = basis.GetProperty("basisToken").GetString(),
+            reason = "One extra unit consumed fitting the existing design" };
+        using (var tooMany = await WriteAsync(manager, HttpMethod.Post, collection, input with { quantity = "8" }))
+            await AssertProblemAsync(tooMany, HttpStatusCode.Conflict, "stock.insufficientAvailable");
+        var first = $"{collection}/{Id(await CreateJobExceptionAsync(manager, collection, input))}";
+        var second = $"{collection}/{Id(await CreateJobExceptionAsync(manager, collection, input))}";
+        var firstProof = new { reviewToken = (await GetAsync(director, first)).GetProperty("reviewToken").GetString(),
+            reason = "Independently verified the overrun and current stock" };
+        var secondProof = firstProof with { reviewToken = (await GetAsync(director, second)).GetProperty("reviewToken").GetString() };
+        using var posted = await WriteAsync(director, HttpMethod.Post, first + "/approve", firstProof);
+        var overrun = await RequireJsonAsync(posted, HttpStatusCode.OK);
+        var movement = overrun.GetProperty("decision").GetProperty("movementId").GetGuid();
+        using (var stale = await WriteAsync(director, HttpMethod.Post, second + "/approve", secondProof))
+            await AssertProblemAsync(stale, HttpStatusCode.Conflict, "control.staleReview");
+        using (var rejected = await WriteAsync(director, HttpMethod.Post, second + "/reject", new { reason = "Reviewed stock changed" }))
+            Assert.Equal("rejected", (await RequireJsonAsync(rejected, HttpStatusCode.OK)).GetProperty("status").GetString());
+        var after = await ReadinessAsync(manager, job);
+        Assert.Equal("2", after.GetProperty("currentApprovedRevision").GetString());
+        Assert.Equal("job.wasteSettlementRequired", after.GetProperty("completionBlocker").GetString());
+        var line = Assert.Single(after.GetProperty("requirements").EnumerateArray());
+        Assert.Equal(3, Quantity(line, "effectiveNetIssued"));
+        Assert.Equal(1, Quantity(line, "effectiveOverrun"));
+        await AssertReconciledAsync(database, item.Material, 6, 0, physicalVersion: 3, version: 5);
+
+        var closures = $"/api/v1/jobs/{job}/exceptional-closure-requests";
+        var closureBasis = await GetAsync(manager, closures + "/basis");
+        Assert.Contains(closureBasis.GetProperty("activity").EnumerateArray(), row => Id(row) == movement);
+        var queued = await CreateJobExceptionAsync(manager, closures, new
+        {
+            variant = "completeWithSettlement", reviewToken = closureBasis.GetProperty("reviewToken").GetString(),
+            reason = "Installed four verified units", confirmation = ClosureConfirmation,
+            lines = new[] { new { requirementId = requirement, accountedQuantity = "4", evidenceReference = "Synthetic install report line 1" } }
+        });
+        var closurePath = $"{closures}/{Id(queued)}";
+        var closureProof = new { reviewToken = (await GetAsync(director, closurePath)).GetProperty("reviewToken").GetString(),
+            reason = "Verified the EV installation evidence, including the exact overrun" };
+        using var close = await WriteAsync(director, HttpMethod.Post, closurePath + "/approve", closureProof);
+        Assert.Equal("completed", (await RequireJsonAsync(close, HttpStatusCode.OK)).GetProperty("closure").GetProperty("status").GetString());
+        await AssertReconciledAsync(database, item.Material, 6, 0, physicalVersion: 3, version: 5);
+        await ReturnOkAsync(manager, new ReturnBody([new ReturnLine(movement, "1")]));
+        var live = await ReadinessAsync(manager, job);
+        var liveLine = Assert.Single(live.GetProperty("requirements").EnumerateArray());
+        Assert.Equal(0, Quantity(liveLine, "effectiveOverrun"));
+        Assert.Equal(1, Quantity(liveLine, "executedOverrun"));
+        Assert.Equal(1, Quantity(Assert.Single((await GetAsync(manager, closurePath)).GetProperty("basis").GetProperty("materials").EnumerateArray()), "overrun"));
+    }
+
+    private static async Task<JsonElement> CreateJobExceptionAsync(SignedIn actor, string path, object input)
+    {
+        using var response = await WriteAsync(actor, HttpMethod.Post, path, input);
+        var row = await RequireJsonAsync(response, HttpStatusCode.Created);
+        Assert.EndsWith($"/{Id(row)}", response.Headers.Location?.OriginalString);
+        return row;
+    }
+
+    private static readonly object ClosureConfirmation = new
+    {
+        installationConfirmed = true, customerHandoverConfirmed = true, materialReconciliationConfirmed = true,
+        supervisorConfirmation = "Supervisor verified installation in the synthetic site log"
+    };
+
     private async Task<SignedIn> AppointAsync(InventoryTestHost host, string role, params string[] grants)
     {
         var staff = await CreateStaffAsync(host, role);

@@ -11,11 +11,11 @@ import {
   zSupplierDto, zUnitOfMeasureDto,
 } from "@/lib/api/generated/zod.gen"
 import {
-  canReadJobReduction, canReadWasteReplacement, canReadPostIssueWaste, canReadReceiptCorrections, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
+  canReadExceptionalClosure, canReadJobReduction, canReadWasteReplacement, canReadPostIssueWaste, canReadReceiptCorrections, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
 } from "@/lib/auth/permissions"
 import { protectedQueryKey, type IdentityScope, type SessionState } from "@/lib/auth/session"
 import { batchPath, movementPath, postingPath } from "@/lib/navigation/inventory-paths"
-import { jobPath, jobReductionPath, wasteReplacementPath } from "@/lib/navigation/job-paths"
+import { exceptionalClosurePath, jobOverrunPath, jobPath, jobReductionPath, wasteReplacementPath } from "@/lib/navigation/job-paths"
 import { adjustmentPath, countPath, receiptCorrectionPath, wasteRequestPath, writeOffPath } from "@/lib/navigation/reconciliation-paths"
 import { userPath } from "@/lib/navigation/user-paths"
 
@@ -129,6 +129,14 @@ export function referencePath(reference: OperationReference, session: SessionSta
   if (reference.type === "job_waste_replacement") {
     const job = related?.find((item) => item.type === "job")
     return job && canReadWasteReplacement(session.account) ? wasteReplacementPath(job.id, reference.id) : null
+  }
+  if (reference.type === "job_overrun") {
+    const job = related?.find((item) => item.type === "job")
+    return job && canReadWasteReplacement(session.account) ? jobOverrunPath(job.id, reference.id) : null
+  }
+  if (reference.type === "job_exceptional_closure") {
+    const job = related?.find((item) => item.type === "job")
+    return job && canReadExceptionalClosure(session.account) ? exceptionalClosurePath(job.id, reference.id) : null
   }
   if (reference.type === "job_requirement_reduction") {
     const job = related?.find((item) => item.type === "job")

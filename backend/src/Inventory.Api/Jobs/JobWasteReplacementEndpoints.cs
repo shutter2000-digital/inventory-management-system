@@ -108,7 +108,7 @@ internal sealed record WasteReplacementSourceDto(Guid WasteId, Guid JobId, Guid 
     DecimalString OrdinaryNetIssued, DecimalString OutstandingReserved, DecimalString WasteQuantity, DecimalString UnusedWasteQuantity,
     DecimalString EffectiveReplacements, DecimalString RemainingUsableDemand, DecimalString Available, bool Eligible, string BasisToken)
 {
-    internal static WasteReplacementSourceDto From(WasteReplacementBasis row) => new(row.WasteId, row.JobId, row.RequirementId,
+    internal static WasteReplacementSourceDto From(WasteReplacementBasis row) => new(row.WasteId!.Value, row.JobId, row.RequirementId,
         row.MaterialId, row.BaseUnitId, row.Precision, new(row.JobVersion), new(row.OriginalRevision), new(row.ApprovedRevision),
         new(row.RequirementVersion), new(row.StockVersion), new(row.PhysicalVersion), new(row.Approved), new(row.OrdinaryIssued),
         new(row.ReservedForRequirement), new(row.WasteQuantity), new(row.SourceRemaining), new(row.EffectiveReplacements),
@@ -130,7 +130,7 @@ internal sealed record WasteReplacementDto(Guid Id, Guid JobId, Guid WasteId, Gu
     {
         var row = view.Request;
         var decision = view.Decision;
-        return new(row.Id, row.JobId, row.WasteId, row.RequirementId, row.MaterialId, row.BaseUnitId,
+        return new(row.Id, row.JobId, row.WasteId!.Value, row.RequirementId, row.MaterialId, row.BaseUnitId,
             new(row.Quantity), new(row.ApprovedRevision), new(row.StockVersion), new(row.PhysicalVersion),
             new(row.ReviewedOnHand), new(row.ReviewedReserved), row.RequestedBy, row.RequestedAt, row.Reason,
             decision is null ? "pending" : decision.PostingId is null ? "rejected" : "posted", view.ReviewToken, view.ApprovalBlocker,

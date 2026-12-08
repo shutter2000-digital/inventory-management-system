@@ -44,7 +44,7 @@ public sealed class StockReturnUpgradeTests(AuthenticationDatabaseFixture databa
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(BeforeReturns);
         Assert.Equal(new[] { "20261206140859_StockReturns", "20261206155040_JobClosure", "20261206191202_AuditReadViews",
-                "20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement" },
+                "20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement", "20261208200000_ExceptionalJobClosures", "20261208201000_JobOverruns", "20261208202000_JobReductionReservationReleases" },
             await context.Database.GetPendingMigrationsAsync());
         await using (var owner = new NpgsqlConnection(database.Migration))
         {

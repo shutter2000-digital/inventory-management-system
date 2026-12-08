@@ -559,3 +559,73 @@ test("requests a waste replacement and posts only the independently approved qua
   expect(final.currentApprovedRevision).toBe(original.currentApprovedRevision);
   expect(final.requirements[0]).toMatchObject({ effectiveNetIssued: "3", effectiveWasteReplacement: "1" });
 });
+
+test("approves an exact overrun and settlement through the staff screens", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const name = "Synthetic overrun material " + tag;
+  const [item] = await materialSet(page, tag + "OVR", [{ name, quantity: "0", precision: 0 }], reviewer);
+  const job = await activateFixture(page, "OVERRUN-" + tag, item, "3");
+  await write(page, stock + "/receipts", { deliveryReference: "OVERRUN-" + tag, notes: "Verified synthetic delivery.",
+    lines: [{ materialId: item.id, quantity: "8" }] });
+  const readinessPath = "/api/v1/jobs/" + job + "/readiness";
+  const original = zGetJobReadinessResponse.parse(await read(page, readinessPath));
+  await write(page, stock + "/issues", {
+    lines: [{ kind: "unreservedJob", materialId: item.id, jobId: job, quantity: "3",
+      requirementId: original.requirements[0].requirementId, expectedJobVersion: original.jobVersion,
+      expectedApprovedRevision: original.currentApprovedRevision }],
+  });
+
+  await page.goto(jobPath(job));
+  await page.getByRole("link", { name: "Request overrun for " + name }).click();
+  await page.getByRole("textbox", { name: /Overrun quantity/ }).fill("1");
+  await page.getByRole("textbox", { name: "Additional consumption on existing scope" }).fill("One extra piece was needed to fit the existing design.");
+  await page.getByRole("button", { name: "Review overrun request" }).click();
+  await page.getByRole("button", { name: "Submit request" }).click();
+  await expect(page.getByRole("heading", { name: "Material overrun evidence" })).toBeVisible();
+  const overrun = new URL(page.url()).pathname;
+  await expect(page.getByRole("button", { name: "Approve overrun" })).toHaveCount(0);
+
+  await switchUser(page, "ims-e2e-viewer");
+  await page.goto(overrun);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  await switchUser(page, reviewer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(overrun);
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Verified independent exact overrun on approved scope.");
+  await page.getByRole("button", { name: "Approve overrun" }).click();
+  await page.getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByRole("link", { name: "View overrun movement" })).toBeVisible();
+  await expectStock(page, item, "4", "0", "4");
+
+  await switchUser(page, operator);
+  await page.goto(jobPath(job));
+  await page.getByRole("link", { name: "Request exceptional closure" }).click();
+  await page.getByLabel("Closure type").selectOption("completeWithSettlement");
+  await page.getByRole("textbox", { name: /Verified installed quantity/ }).fill("4");
+  await page.getByRole("textbox", { name: "Installation evidence reference" }).fill("Synthetic handover record 32, line 1");
+  await page.getByRole("checkbox", { name: "Installation is complete" }).check();
+  await page.getByRole("checkbox", { name: "Customer handover took place" }).check();
+  await page.getByRole("checkbox", { name: "Issued material, reusable returns and waste are reconciled" }).check();
+  await page.getByRole("textbox", { name: "Supervisor confirmation" }).fill("Supervisor verified four units at installation.");
+  await page.getByRole("textbox", { name: "Closure reason" }).fill("Finished installation and settled the issued material.");
+  await page.getByRole("button", { name: "Review closure request" }).click();
+  await page.getByRole("button", { name: "Submit request" }).click();
+  await expect(page.getByRole("heading", { name: "Exceptional closure evidence" })).toBeVisible();
+  const settlement = new URL(page.url()).pathname;
+  await expect(page.getByRole("button", { name: "Approve closure" })).toHaveCount(0);
+
+  await switchUser(page, reviewer);
+  await page.goto(settlement);
+  await expect(page.getByText("Synthetic handover record 32, line 1", { exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Verified four installed units and the original approvals.");
+  await page.getByRole("button", { name: "Approve closure" }).click();
+  await page.getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByRole("link", { name: "View closed job" })).toBeVisible();
+  await expectStock(page, item, "4", "0", "4");
+  expect(zGetJobReadinessResponse.parse(await read(page, readinessPath))).toMatchObject({
+    status: "completed", originalApprovedRevision: original.originalApprovedRevision,
+    currentApprovedRevision: original.currentApprovedRevision,
+  });
+});
+

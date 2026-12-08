@@ -23,6 +23,18 @@ export const newWasteReplacementPath = (jobId: string, wasteId: string) =>
 export const wasteReplacementPath = (jobId: string, requestId: string) =>
   `${jobPath(jobId)}/waste-replacements/${pathSegment(requestId)}`
 
+export const newJobOverrunPath = (jobId: string, requirementId: string) =>
+  `${jobPath(jobId)}/overruns/new/${pathSegment(requirementId)}`
+export const jobOverrunPath = (jobId: string, requestId: string) =>
+  `${jobPath(jobId)}/overruns/${pathSegment(requestId)}`
+export const newExceptionalClosurePath = (jobId: string) => `${jobPath(jobId)}/exceptional-closures/new`
+export const exceptionalClosurePath = (jobId: string, requestId: string) =>
+  `${jobPath(jobId)}/exceptional-closures/${pathSegment(requestId)}`
+
+export const jobExceptionRequestTypes = [
+  "job_requirement_reduction", "job_waste_replacement", "job_overrun", "job_exceptional_closure",
+]
+
 export function isJobRevision(value: string) {
   return zRevisionString.safeParse(value).success && value !== "0"
     && (value.length < 19 || value <= "9223372036854775807")
