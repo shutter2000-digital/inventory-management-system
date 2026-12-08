@@ -26,7 +26,8 @@ const closureQuantities = [
 const materialQuantities = [
   ...closureQuantities,
   ["effectivePostIssueWaste", "Recorded waste"],
-  ["nonWasteNetIssued", "Net issued excluding waste"],
+  ["nonWasteNetIssued", "Ordinary net issued excluding waste"],
+  ["effectiveWasteReplacement", "Effective replacement issued"],
   ["unallocatedDemand", "Unallocated demand"],
   ["remainingIssueDemand", "Remaining to issue"],
 ] as const satisfies readonly (readonly [keyof JobMaterialReadinessDto, string])[]
@@ -54,11 +55,13 @@ export function JobReadiness({ id }: { id: string }) {
 }
 
 function ReadinessTable({ view }: { view: JobReadinessDto }) {
+  const columns = materialQuantities.filter(([key]) => key !== "effectiveWasteReplacement"
+    || view.requirements.some((line) => line.effectiveWasteReplacement !== undefined))
   return <JobTable label="Readiness by material" className="min-w-270">
     <TableHeader className="bg-muted/50"><TableRow>
       <TableHead scope="col">Material</TableHead>
       <TableHead scope="col">Coverage and issuance</TableHead>
-      {materialQuantities.map(([key, label]) => <TableHead key={key} scope="col">{label}</TableHead>)}
+      {columns.map(([key, label]) => <TableHead key={key} scope="col">{label}</TableHead>)}
       {view.currentAvailabilityDisclosed && <>
         <TableHead scope="col">Free stock</TableHead><TableHead scope="col">Coverable shortage</TableHead>
       </>}
@@ -69,7 +72,7 @@ function ReadinessTable({ view }: { view: JobReadinessDto }) {
         {line.coverage && <Badge variant="outline">{coverageLabels[line.coverage]}</Badge>}
         <span className="text-xs text-muted-foreground">{line.fullyNetIssued ? "Fully net issued" : "Net issue incomplete"}</span>
       </div></TableCell>
-      {materialQuantities.map(([key]) => <TableCell key={key}><Quantity value={line[key]} unit={line.material.unitSymbol} /></TableCell>)}
+      {columns.map(([key]) => <TableCell key={key}><Quantity value={line[key] ?? null} unit={line.material.unitSymbol} /></TableCell>)}
       {view.currentAvailabilityDisclosed && <>
         <TableCell><Quantity value={line.currentAvailable} unit={line.material.unitSymbol} absent="Unavailable" /></TableCell>
         <TableCell><Quantity value={line.currentlyCoverableShortage} unit={line.material.unitSymbol} absent="Unavailable" /></TableCell>

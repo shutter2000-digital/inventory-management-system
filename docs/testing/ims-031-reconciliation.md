@@ -96,3 +96,11 @@ The Factory Manager opens an active job, selects a requirement, and submits a po
 Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the disposable PostgreSQL UI database. The reduction scenario tests precision, scope confirmation, recovery after a lost submission response, unauthorized evidence access, mobile approval, original and resulting revisions, and stale rejection. Reservation releases use the existing reservation workflow before submitting a fresh request.
 
 The local run passed all seven stock-control browser tests. The reduction scenario recovered the second request after the response was dropped, approved the first from a 390-pixel viewport, and verified the original quantity of 3 and the approved quantity of 2.25 in separate BOM revisions. Rejection of the stale request preserved revision 3.
+
+## Waste replacement screens
+
+An authorized requester starts from an approved waste disposition, reviews unused source quantity, remaining usable demand and current available stock, and submits a quantity with a reason. An appointed Director opens the shared link, reviews the exact issue and approves or rejects. The decision links to the committed posting and movement. A stale request can be rejected. The existing API provides individual request reads and the review starts from a request link.
+
+Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the disposable PostgreSQL UI database. The replacement scenario verifies capacity validation, denial of unauthorized access, mobile approval, the resulting issue, stale rejection, and the original and current BOM revisions.
+
+All eight stock-control browser scenarios passed locally. The replacement scenario posted one unit from a 390-pixel viewport, brought available stock from 5 to 4, preserved both BOM revision pointers, and recorded rejection of the stale request with no second issue.

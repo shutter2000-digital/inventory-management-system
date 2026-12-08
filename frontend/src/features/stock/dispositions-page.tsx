@@ -12,11 +12,11 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import { JobCard, JobTable, Quantity } from "@/features/jobs/job-values"
 import { isZeroQuantity } from "@/features/materials/quantity"
 import type { IssueDispositionsDto, StockMovementDto } from "@/lib/api/generated/types.gen"
-import { canRequestPostIssueWaste, canPostReturn, hasPermission, permissions } from "@/lib/auth/permissions"
+import { canRequestPostIssueWaste, canPostReturn, canRequestWasteReplacement, hasPermission, permissions } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { movementPath, movementsPath, postingPath, returnSourcePath } from "@/lib/navigation/inventory-paths"
 import { newWasteRequestPath } from "@/lib/navigation/reconciliation-paths"
-import { jobPath } from "@/lib/navigation/job-paths"
+import { jobPath, newWasteReplacementPath } from "@/lib/navigation/job-paths"
 import { dispositionsQuery, movementQuery } from "./api"
 import { canViewIssueDispositions, issueSourceLabel } from "./issue-values"
 
@@ -64,7 +64,10 @@ function SourceHistory({ id }: { id: string }) {
         <TableBody>{capacity.dispositions.items.map((row) => <TableRow key={row.id}>
           <TableCell>{row.returnMovementId
             ? <RecordLink to={movementPath(row.returnMovementId)}>Reusable return {row.eventNo}</RecordLink>
-            : "Post-issue waste"}</TableCell>
+            : <div className="space-y-1"><span>Post-issue waste</span>
+              {linkJob && row.kind === "post_issue_waste" && canRequestWasteReplacement(account) &&
+                <RecordLink to={newWasteReplacementPath(linkJob, row.id)}>Request replacement for waste {row.eventNo}</RecordLink>}
+            </div>}</TableCell>
           <TableCell><Quantity value={row.quantity} unit={capacity.unit.symbol} /></TableCell>
           <TableCell className="max-w-56 whitespace-pre-wrap wrap-break-word">{row.reason ?? "Approved waste"}</TableCell>
           <TableCell>{row.effectiveDate}</TableCell>

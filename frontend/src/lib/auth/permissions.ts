@@ -132,6 +132,25 @@ export function canReadJobReduction(account: SessionDto) {
   return canRequestJobReduction(account) || canDecideJobReduction(account)
 }
 
+export const wasteReplacementAccess = {
+  read: { any: [permissions.jobsExceptionRequest, permissions.jobsExceptionApprove] },
+  request: { all: [permissions.jobsRead, permissions.jobsExceptionRequest, ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+  decide: { all: [permissions.jobsRead, permissions.jobsExceptionApprove, permissions.directorDecide,
+    ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canRequestWasteReplacement(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, wasteReplacementAccess.request)
+}
+
+export function canDecideWasteReplacement(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, wasteReplacementAccess.decide)
+}
+
+export function canReadWasteReplacement(account: SessionDto) {
+  return canRequestWasteReplacement(account) || canDecideWasteReplacement(account)
+}
+
 export function canPreviewJobAllocation(account: SessionDto) {
   return meetsRequirement(account, jobAccess.preview) && canReadStockDetail(account)
 }

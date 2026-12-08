@@ -202,6 +202,10 @@ Open a receipt movement to request a verified deduction against it. **Receipt co
 
 On an active job, select **Request reduction** next to an approved requirement. Review the quantity and current commitments, then record the revised scope evidence and confirm the request. Copy its link for an appointed Director. The individual request screen shows the reviewed evidence, an independent decision, and links to the original and resulting approved BOM revisions. [Browser verification](../docs/testing/ims-031-reconciliation.md#job-requirement-reduction-screens)
 
+## Waste replacements (IMS-031)
+
+Open an approved post-issue waste record or the original issue's disposition history and select **Request replacement**. Check unused waste, remaining usable demand and current available stock before submitting. Share the individual request link with an appointed Director. The decision page links to the resulting replacement posting and movement. Job readiness lists effective replacement issues separately from ordinary demand. [Workflow verification](../docs/testing/ims-031-reconciliation.md#waste-replacement-screens)
+
 ## Audit viewers (IMS-037)
 
 | Route | Shows | Required access |

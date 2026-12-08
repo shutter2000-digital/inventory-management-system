@@ -8,8 +8,9 @@ import { PageHeader } from "@/components/shared/page-header"
 import { LoadingState } from "@/components/shared/states"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
-import { canRequestPostIssueWaste } from "@/lib/auth/permissions"
+import { canRequestPostIssueWaste, canRequestWasteReplacement } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
+import { newWasteReplacementPath } from "@/lib/navigation/job-paths"
 import { newWasteRequestPath, postIssueWastePath, wasteRequestPath } from "@/lib/navigation/reconciliation-paths"
 import { AdjustmentStatus, BackLink, EvidenceItem, recordedQuantity } from "./evidence"
 import { WasteCapacity, WasteSourceLinks } from "./post-issue-waste-evidence"
@@ -79,6 +80,10 @@ function WasteRecord({ record, refreshing, refresh }: {
         {effect && <section className="space-y-2 border-t pt-4">
           <h3 className="text-sm font-medium">Disposition capacity after approval</h3>
           <WasteCapacity capacity={effect.capacity} material={summary.material} />
+          {summary.status === "posted" && summary.job && canRequestWasteReplacement(account) &&
+            <Button asChild variant="outline"><Link to={newWasteReplacementPath(summary.job.id, effect.dispositionId)}>
+              Request replacement
+            </Link></Button>}
         </section>}
         {summary.status === "rejected" && reviewedBasis && own && canRequestPostIssueWaste(account) &&
           <Button asChild variant="outline">

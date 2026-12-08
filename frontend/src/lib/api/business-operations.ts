@@ -159,7 +159,7 @@ export function createBusinessOperations(scope: IdentityScope) {
     const reference = z.object({ id: z.uuid() }).safeParse(reply.data).data
       ?? z.object({ batch: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.batch
       ?? z.object({ job: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.job
-    const relatedJob = operation.referenceType === "job_requirement_reduction"
+    const relatedJob = operation.referenceType === "job_requirement_reduction" || operation.referenceType === "job_waste_replacement"
       ? z.object({ jobId: z.uuid() }).safeParse(reply.data).data?.jobId : undefined
     const references = z.object({ resultReferences: z.array(zOperationReference) }).safeParse(reply.data).data?.resultReferences
       ?? (reference && operation.referenceType ? [

@@ -11,11 +11,11 @@ import {
   zSupplierDto, zUnitOfMeasureDto,
 } from "@/lib/api/generated/zod.gen"
 import {
-  canReadJobReduction, canReadPostIssueWaste, canReadReceiptCorrections, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
+  canReadJobReduction, canReadWasteReplacement, canReadPostIssueWaste, canReadReceiptCorrections, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
 } from "@/lib/auth/permissions"
 import { protectedQueryKey, type IdentityScope, type SessionState } from "@/lib/auth/session"
 import { batchPath, movementPath, postingPath } from "@/lib/navigation/inventory-paths"
-import { jobPath, jobReductionPath } from "@/lib/navigation/job-paths"
+import { jobPath, jobReductionPath, wasteReplacementPath } from "@/lib/navigation/job-paths"
 import { adjustmentPath, countPath, receiptCorrectionPath, wasteRequestPath, writeOffPath } from "@/lib/navigation/reconciliation-paths"
 import { userPath } from "@/lib/navigation/user-paths"
 
@@ -126,6 +126,10 @@ export function referencePath(reference: OperationReference, session: SessionSta
   if (reference.type === "stock_movement") return canReadStockHistory(session.account) ? movementPath(reference.id) : null
   if (reference.type === "stock_count") return hasPermission(session.account, p.countsRead) ? countPath(reference.id) : null
   if (reference.type === "post_issue_waste_request") return canReadPostIssueWaste(session.account) ? wasteRequestPath(reference.id) : null
+  if (reference.type === "job_waste_replacement") {
+    const job = related?.find((item) => item.type === "job")
+    return job && canReadWasteReplacement(session.account) ? wasteReplacementPath(job.id, reference.id) : null
+  }
   if (reference.type === "job_requirement_reduction") {
     const job = related?.find((item) => item.type === "job")
     return job && canReadJobReduction(session.account) ? jobReductionPath(job.id, reference.id) : null

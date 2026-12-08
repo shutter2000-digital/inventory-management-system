@@ -470,3 +470,92 @@ test("requests and independently decides an exact job requirement reduction thro
   expect(current).toMatchObject({ originalApprovedRevision: "2", currentApprovedRevision: "3" });
   await expectStock(page, item, "0", "0", "0");
 });
+
+test("requests a waste replacement and posts only the independently approved quantity", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const [item] = await materialSet(page, tag + "RPL",
+    [{ name: "Synthetic replacement material " + tag, quantity: "0", precision: 0 }], reviewer);
+  const job = await activateFixture(page, "REPLACE-" + tag, item, "3");
+  await write(page, stock + "/receipts", {
+    deliveryReference: "REPLACE-" + tag, notes: "Synthetic verified delivery.", lines: [{ materialId: item.id, quantity: "8" }],
+  });
+  const readinessPath = "/api/v1/jobs/" + job + "/readiness";
+  const original = zGetJobReadinessResponse.parse(await read(page, readinessPath));
+  const issued = zPostStockIssueResponse.parse(await write(page, stock + "/issues", {
+    lines: [{ kind: "unreservedJob", materialId: item.id, jobId: job, quantity: "3",
+      requirementId: original.requirements[0].requirementId, expectedJobVersion: original.jobVersion,
+      expectedApprovedRevision: original.currentApprovedRevision }],
+  }));
+  const issue = issued.movementIds[0];
+  const context = zGetPostIssueWasteSourceContextResponse.parse(await read(page, waste + "/contexts/" + issue));
+  const recorded = zCreatePostIssueWasteRequestResponse.parse(await write(page, waste, {
+    issueMovementId: issue, quantity: "1", expectedSourceToken: context.sourceToken, expectedJobVersion: context.jobVersion,
+    verificationNote: "One synthetic piece was unusable after issue.", reason: "Verified damaged material.", evidence: inspection,
+  }));
+  const wasteDetail = waste + "/" + recorded.summary.id;
+  await switchUser(page, reviewer);
+  const wasteDecision = await postCommand(page, wasteDetail + "/approve",
+    approval(zGetPostIssueWasteRequestResponse.parse(await read(page, wasteDetail))));
+  expect(wasteDecision.status()).toBe(200);
+
+  await switchUser(page, operator);
+  const privateReason = "Verified replacement need " + tag;
+  async function request(checkCapacity: boolean) {
+    await page.goto(wasteRequestPath(recorded.summary.id));
+    await page.getByRole("link", { name: "Request replacement", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Request waste replacement" })).toBeVisible();
+    const amount = page.getByRole("textbox", { name: /Replacement quantity/ });
+    await amount.fill(checkCapacity ? "2" : "1");
+    await page.getByRole("textbox", { name: "Replacement reason" }).fill(privateReason);
+    const review = page.getByRole("button", { name: "Review replacement request" });
+    if (checkCapacity) {
+      await review.click();
+      await expect(page.getByText("The replacement exceeds unused waste capacity or remaining usable demand.")).toBeVisible();
+      await amount.fill("1");
+    }
+    await review.click();
+    await page.getByRole("button", { name: "Submit request" }).click();
+    await expect(page.getByRole("heading", { name: "Waste replacement evidence" })).toBeVisible();
+    await expect(page.getByText("Awaiting approval", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy request link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve replacement" })).toHaveCount(0);
+    return new URL(page.url()).pathname;
+  }
+  const first = await request(true);
+  const second = await request(false);
+  await expectStock(page, item, "5", "0", "5");
+
+  await switchUser(page, "ims-e2e-viewer");
+  await page.goto(first);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  await expect(page.getByText(privateReason, { exact: true })).toHaveCount(0);
+
+  await switchUser(page, reviewer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(first);
+  await expect(page.getByText(privateReason, { exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Independently verified the approved waste and available stock.");
+  await page.getByRole("button", { name: "Approve replacement" }).click();
+  await page.getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByText("Approved and posted", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "View replacement movement" }).click();
+  await expect(page.getByRole("heading", { name: "Movement details" })).toBeVisible();
+  await expectStock(page, item, "4", "0", "4");
+
+  await page.goto(second);
+  await expect(page.getByText("Approval blocked", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve replacement" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("The first decision used the reviewed waste capacity.");
+  await page.getByRole("button", { name: "Reject request" }).click();
+  await page.getByRole("button", { name: "Confirm rejection" }).click();
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+  await expectStock(page, item, "4", "0", "4");
+
+  await page.goto(jobPath(job));
+  await expect(page.getByRole("columnheader", { name: "Effective replacement issued" })).toBeVisible();
+  const final = zGetJobReadinessResponse.parse(await read(page, readinessPath));
+  expect(final.originalApprovedRevision).toBe(original.originalApprovedRevision);
+  expect(final.currentApprovedRevision).toBe(original.currentApprovedRevision);
+  expect(final.requirements[0]).toMatchObject({ effectiveNetIssued: "3", effectiveWasteReplacement: "1" });
+});
