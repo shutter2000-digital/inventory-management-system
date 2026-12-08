@@ -2952,6 +2952,9 @@
               }
             ]
           },
+          "postIssueWaste": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
           "reserved": {
             "$ref": "#/components/schemas/DecimalString"
           },
@@ -2977,6 +2980,7 @@
           "grossIssued",
           "reusableReturned",
           "netIssued",
+          "postIssueWaste",
           "reserved",
           "shortage"
         ],
@@ -5570,6 +5574,186 @@
           "expectedJobVersion",
           "expectedApprovedRevision",
           "lines"
+        ],
+        "type": "object"
+      },
+      "ReturnsWasteDto": {
+        "properties": {
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "effectiveDate": {
+            "format": "date",
+            "type": "string"
+          },
+          "id": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "issueMovementId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "jobReference": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "kind": {
+            "type": "string"
+          },
+          "materialCode": {
+            "type": "string"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "materialName": {
+            "type": "string"
+          },
+          "postingId": {
+            "format": "uuid",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "stockEffect": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "kind",
+          "stockEffect",
+          "effectiveDate",
+          "recordedAt",
+          "materialId",
+          "materialCode",
+          "materialName",
+          "baseUnitId",
+          "unit",
+          "quantity",
+          "jobId",
+          "jobReference",
+          "issueMovementId",
+          "postingId"
+        ],
+        "type": "object"
+      },
+      "ReturnsWasteReport": {
+        "properties": {
+          "basis": {
+            "type": "string"
+          },
+          "from": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "items": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnsWasteDto"
+            },
+            "type": "array"
+          },
+          "materialTotals": {
+            "items": {
+              "$ref": "#/components/schemas/ReturnsWasteTotalDto"
+            },
+            "type": "array"
+          },
+          "page": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "pageSize": {
+            "format": "int32",
+            "type": "integer"
+          },
+          "to": {
+            "format": "date",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "totalCount": {
+            "format": "int32",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "basis",
+          "from",
+          "to",
+          "items",
+          "page",
+          "pageSize",
+          "totalCount",
+          "materialTotals"
+        ],
+        "type": "object"
+      },
+      "ReturnsWasteTotalDto": {
+        "properties": {
+          "baseUnitId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "inStockWaste": {
+            "type": "string"
+          },
+          "materialCode": {
+            "type": "string"
+          },
+          "materialId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "postIssueWaste": {
+            "type": "string"
+          },
+          "reusableReturned": {
+            "type": "string"
+          },
+          "unit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "materialId",
+          "materialCode",
+          "baseUnitId",
+          "unit",
+          "reusableReturned",
+          "inStockWaste",
+          "postIssueWaste"
         ],
         "type": "object"
       },
@@ -16012,7 +16196,7 @@
     },
     "/api/v1/reports/job-usage": {
       "get": {
-        "description": "Current approved job commitments and committed usage. Shortages are actionable only on active jobs.",
+        "description": "Current approved job commitments and committed usage. Shortages are actionable only on active jobs. postIssueWaste is approved post-issue waste against the requirement\u0027s issues; it has no further stock movement and remains part of netIssued.",
         "operationId": "ReportJobUsage",
         "parameters": [
           {
@@ -16131,6 +16315,97 @@
           "permissionGroups": [
             {
               "keys": [
+                "reports.read",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/job-usage/export": {
+      "get": {
+        "description": "Excel-compatible UTF-8 CSV of job material usage. Accepts the filters and sorting of the job usage report; page and pageSize are ignored and every matching row is exported. More than 10,000 rows returns 422 report.exportTooLarge; narrow the filters. Text cells that a spreadsheet could run as a formula are prefixed with an apostrophe. Each export records a report.exported security audit event with the filters and row count before the file is returned. Proposed under Q-09c.",
+        "operationId": "ExportJobUsage",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.export",
                 "reports.read",
                 "jobs.read"
               ],
@@ -16338,6 +16613,357 @@
         }
       }
     },
+    "/api/v1/reports/movements/export": {
+      "get": {
+        "description": "Excel-compatible UTF-8 CSV of stock movements. Accepts the filters and sorting of the movement report; page and pageSize are ignored and every matching row is exported. More than 10,000 rows returns 422 report.exportTooLarge; narrow the filters. Text cells that a spreadsheet could run as a formula are prefixed with an apostrophe. Each export records a report.exported security audit event with the filters and row count before the file is returned. Proposed under Q-09c.",
+        "operationId": "ExportStockMovements",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.export",
+                "reports.read",
+                "stock.movements.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/returns-waste": {
+      "get": {
+        "description": "Committed reusable returns, approved in-stock write-offs (in_stock_waste) and approved post-issue waste filtered by inclusive Colombo effective dates. Returns and write-offs come from their physical movement; post-issue waste comes from its disposition and has no stock movement. materialTotals cover every matching row in each material\u0027s recorded base unit and never combine different units. This is a date-range view of events, not a historical balance.",
+        "operationId": "ReportReturnsWaste",
+        "parameters": [
+          {
+            "description": "Positive page with an offset of at most 100,000.",
+            "in": "query",
+            "name": "page",
+            "schema": {
+              "default": 1,
+              "maximum": 100001,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Page size from 1 to 100.",
+            "in": "query",
+            "name": "pageSize",
+            "schema": {
+              "default": 25,
+              "maximum": 100,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          {
+            "description": "Orders by effective date, then recorded timestamp and UUID.",
+            "in": "query",
+            "name": "sort",
+            "schema": {
+              "enum": [
+                "effectiveDate"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Defaults to descending.",
+            "in": "query",
+            "name": "direction",
+            "schema": {
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Exact material, including archived materials.",
+            "in": "query",
+            "name": "materialId",
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Only one returns or wastage kind.",
+            "in": "query",
+            "name": "type",
+            "schema": {
+              "enum": [
+                "reusable_return",
+                "in_stock_waste",
+                "post_issue_waste"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive lower Colombo effective-date bound.",
+            "in": "query",
+            "name": "from",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          },
+          {
+            "description": "Inclusive upper Colombo effective-date bound.",
+            "in": "query",
+            "name": "to",
+            "schema": {
+              "format": "date",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ReturnsWasteReport"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.read",
+                "stock.movements.read",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/returns-waste/export": {
+      "get": {
+        "description": "Excel-compatible UTF-8 CSV of returns and wastage. Accepts the filters and sorting of the returns and wastage report; page and pageSize are ignored and every matching row is exported. More than 10,000 rows returns 422 report.exportTooLarge; narrow the filters. Text cells that a spreadsheet could run as a formula are prefixed with an apostrophe. Each export records a report.exported security audit event with the filters and row count before the file is returned. Proposed under Q-09c.",
+        "operationId": "ExportReturnsWaste",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.export",
+                "reports.read",
+                "stock.movements.read",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
     "/api/v1/reports/stock-balances": {
       "get": {
         "description": "Current balances for Management and Factory Manager. Historical cutoffs are unavailable.",
@@ -16510,6 +17136,98 @@
           "permissionGroups": [
             {
               "keys": [
+                "reports.read",
+                "stock.balance.read",
+                "materials.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/reports/stock-balances/export": {
+      "get": {
+        "description": "Excel-compatible UTF-8 CSV of current stock balances. Accepts the filters and sorting of the stock balance report; page and pageSize are ignored and every matching row is exported. More than 10,000 rows returns 422 report.exportTooLarge; narrow the filters. Text cells that a spreadsheet could run as a formula are prefixed with an apostrophe. Each export records a report.exported security audit event with the filters and row count before the file is returned. Proposed under Q-09c.",
+        "operationId": "ExportStockBalances",
+        "responses": {
+          "200": {
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "description": "OK"
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Reporting"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": false,
+          "permissionGroups": [
+            {
+              "keys": [
+                "reports.export",
                 "reports.read",
                 "stock.balance.read",
                 "materials.read"

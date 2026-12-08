@@ -17,6 +17,14 @@ internal static class ReportingEndpoints
         ["materialId"] = static value => BusinessMutationTransport.TryUuid(value, out _),
         ["shortagesOnly"] = static value => value is "true" or "false"
     };
+    private static readonly HashSet<string> ReturnsWasteSorts = new(StringComparer.Ordinal) { StockQueries.MovementSort };
+    private static readonly Dictionary<string, Func<string, bool>> ReturnsWasteFilters = new(StringComparer.Ordinal)
+    {
+        ["materialId"] = static value => BusinessMutationTransport.TryUuid(value, out _),
+        ["type"] = static value => ReturnsWasteKinds.All.Contains(value, StringComparer.Ordinal),
+        ["from"] = static value => TransportDates.TryParseBusinessDate(value, out _),
+        ["to"] = static value => TransportDates.TryParseBusinessDate(value, out _)
+    };
 
     internal static void MapStockReports(this RouteGroupBuilder api)
     {
@@ -41,7 +49,9 @@ internal static class ReportingEndpoints
         reports.MapGet("/job-usage", JobUsageAsync).WithName("ReportJobUsage")
             .RequirePermissions(PermissionKeys.ReportsRead, PermissionKeys.JobsRead)
             .Produces<PageResponse<JobUsageDto>>().ProducesApiProblems(400, 401, 403)
-            .WithDescription("Current approved job commitments and committed usage. Shortages are actionable only on active jobs.")
+            .WithDescription("Current approved job commitments and committed usage. Shortages are actionable only on active jobs. " +
+                "postIssueWaste is approved post-issue waste against the requirement's issues; it has no further stock movement " +
+                "and remains part of netIssued.")
             .AddOpenApiOperationTransformer((operation, _, _) =>
             {
                 StockOpenApi.AddQuery(operation, "page", StockOpenApi.BoundedInteger(1, ListQuery.MaximumOffset + 1), "Page number.");
@@ -49,6 +59,25 @@ internal static class ReportingEndpoints
                 StockOpenApi.AddQuery(operation, "jobId", StockOpenApi.Uuid(), "Exact job.");
                 StockOpenApi.AddQuery(operation, "materialId", StockOpenApi.Uuid(), "Exact material.");
                 StockOpenApi.AddQuery(operation, "shortagesOnly", new() { Type = JsonSchemaType.Boolean }, "Only positive shortages on active jobs.");
+                return Task.CompletedTask;
+            });
+        reports.MapGet("/returns-waste", ReturnsWasteAsync).WithName("ReportReturnsWaste")
+            .RequirePermissions(PermissionKeys.ReportsRead, PermissionKeys.StockMovementsRead, PermissionKeys.JobsRead)
+            .Produces<ReturnsWasteReport>().ProducesApiProblems(400, 401, 403)
+            .WithDescription("Committed reusable returns, approved in-stock write-offs (in_stock_waste) and approved post-issue waste " +
+                "filtered by inclusive Colombo effective dates. Returns and write-offs come from their physical movement; post-issue waste " +
+                "comes from its disposition and has no stock movement. materialTotals cover every matching row in each material's " +
+                "recorded base unit and never combine different units. This is a date-range view of events, not a historical balance.")
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                StockOpenApi.AddQuery(operation, "page", StockOpenApi.BoundedInteger(1, ListQuery.MaximumOffset + 1), "Positive page with an offset of at most 100,000.");
+                StockOpenApi.AddQuery(operation, "pageSize", StockOpenApi.BoundedInteger(ListQuery.DefaultPageSize, ListQuery.MaximumPageSize), "Page size from 1 to 100.");
+                StockOpenApi.AddQuery(operation, "sort", StockOpenApi.Choices(StockQueries.MovementSort), "Orders by effective date, then recorded timestamp and UUID.");
+                StockOpenApi.AddQuery(operation, "direction", StockOpenApi.Choices("asc", "desc"), "Defaults to descending.");
+                StockOpenApi.AddQuery(operation, "materialId", StockOpenApi.Uuid(), "Exact material, including archived materials.");
+                StockOpenApi.AddQuery(operation, "type", StockOpenApi.Choices(ReturnsWasteKinds.All), "Only one returns or wastage kind.");
+                StockOpenApi.AddQuery(operation, "from", StockOpenApi.Date(), "Inclusive lower Colombo effective-date bound.");
+                StockOpenApi.AddQuery(operation, "to", StockOpenApi.Date(), "Inclusive upper Colombo effective-date bound.");
                 return Task.CompletedTask;
             });
         api.MapGet("/dashboard", DashboardAsync).WithName("GetReportingDashboard").WithTags("Reporting")
@@ -101,17 +130,52 @@ internal static class ReportingEndpoints
     {
         var decision = ReportingAccess.Check(auth.Actor);
         if (decision != AccessDecision.Allowed) return AuthorizationProblems.Denied(decision);
-        var parameters = http.Request.Query;
-        if (!ListQuery.TryRead(parameters, NoSort, JobFilters, out var list, out var errors))
+        if (ReadJobUsage(http.Request.Query, out var list, out var query) is { } failure) return failure;
+        var page = await reader.ReadAsync(query!, ct);
+        return Results.Ok(new PageResponse<JobUsageDto>(page.Items.Select(JobUsageDto.From).ToArray(),
+            list!.Page, list.PageSize, page.TotalCount));
+    }
+
+    internal static IResult? ReadJobUsage(IQueryCollection parameters, out ListQuery? list, out JobUsageQuery? query)
+    {
+        query = null;
+        if (!ListQuery.TryRead(parameters, NoSort, JobFilters, out list, out var errors))
             return ApiProblems.InvalidRequest(errors.ToArray());
         if (parameters.ContainsKey("search") || parameters.ContainsKey("direction"))
             return StockQueries.Invalid("query", "Use the supported job usage filters.");
         var filters = list!.Filters;
         Guid? Id(string name) => filters.TryGetValue(name, out var value) ? Guid.Parse(value) : null;
-        var page = await reader.ReadAsync(new(list.Offset, list.PageSize, Id("jobId"), Id("materialId"),
-            filters.GetValueOrDefault("shortagesOnly") == "true"), ct);
-        return Results.Ok(new PageResponse<JobUsageDto>(page.Items.Select(JobUsageDto.From).ToArray(),
-            list.Page, list.PageSize, page.TotalCount));
+        query = new JobUsageQuery(list.Offset, list.PageSize, Id("jobId"), Id("materialId"),
+            filters.GetValueOrDefault("shortagesOnly") == "true");
+        return null;
+    }
+
+    private static async Task<IResult> ReturnsWasteAsync(HttpContext http, StaffAuthorization auth,
+        IReturnsWasteReportReader reader, CancellationToken ct)
+    {
+        var decision = ReportingAccess.Check(auth.Actor);
+        if (decision != AccessDecision.Allowed) return AuthorizationProblems.Denied(decision);
+        if (!InventoryReadVisibility.StockHistory(auth.Actor)) return ApiProblems.ForStatus(403);
+        if (ReadReturnsWaste(http.Request.Query, out var list, out var query) is { } failure) return failure;
+        var report = await reader.ReadAsync(query!, ct);
+        return Results.Ok(new ReturnsWasteReport("range", query!.From, query.To,
+            report.Items.Select(ReturnsWasteDto.From).ToArray(), list!.Page, list.PageSize, report.TotalCount,
+            report.MaterialTotals.Select(ReturnsWasteTotalDto.From).ToArray()));
+    }
+
+    internal static IResult? ReadReturnsWaste(IQueryCollection source, out ListQuery? list, out ReturnsWasteQuery? query)
+    {
+        query = null;
+        if (!ListQuery.TryRead(source, ReturnsWasteSorts, ReturnsWasteFilters, out list, out var errors))
+            return ApiProblems.InvalidRequest(errors.ToArray());
+        if (source.ContainsKey("search")) return StockQueries.Invalid("search", "The returns and wastage report has no text search.");
+        var filters = list!.Filters;
+        if (!BusinessDateRange.TryParse(filters.GetValueOrDefault("from"), filters.GetValueOrDefault("to"), out var dates))
+            return StockQueries.Invalid("to", "Supply an effective date on or after from.");
+        query = new ReturnsWasteQuery(list.Offset, list.PageSize, list.Direction == SortDirection.Descending || !source.ContainsKey("direction"),
+            filters.TryGetValue("materialId", out var material) ? Guid.ParseExact(material, "D") : null,
+            filters.GetValueOrDefault("type"), dates!.From, dates.To);
+        return null;
     }
 
     private static async Task<IResult> DashboardAsync(HttpContext http, StaffAuthorization auth,
@@ -156,6 +220,7 @@ internal sealed record JobUsageDto(
     [property: JsonRequired] string GrossIssued,
     [property: JsonRequired] string ReusableReturned,
     [property: JsonRequired] DecimalString NetIssued,
+    [property: JsonRequired] DecimalString PostIssueWaste,
     [property: JsonRequired] DecimalString Reserved,
     [property: JsonRequired] DecimalString Shortage)
 {
@@ -164,7 +229,58 @@ internal sealed record JobUsageDto(
             row.OriginalApproved is decimal original ? new(original) : null,
             row.CurrentApproved is decimal approved ? new(approved) : null,
             ReportUnitTotal.Format(row.GrossIssued), ReportUnitTotal.Format(row.ReusableReturned),
-            new(row.NetIssued), new(row.Reserved), new(row.Shortage));
+            new(row.NetIssued), new(row.PostIssueWaste), new(row.Reserved), new(row.Shortage));
+}
+
+internal sealed record ReturnsWasteReport(
+    [property: JsonRequired] string Basis,
+    [property: JsonRequired] DateOnly? From,
+    [property: JsonRequired] DateOnly? To,
+    [property: JsonRequired] IReadOnlyList<ReturnsWasteDto> Items,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] int Page,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] int PageSize,
+    [property: JsonRequired, JsonNumberHandling(JsonNumberHandling.Strict)] int TotalCount,
+    [property: JsonRequired] IReadOnlyList<ReturnsWasteTotalDto> MaterialTotals);
+
+internal sealed record ReturnsWasteDto(
+    [property: JsonRequired] Guid Id,
+    [property: JsonRequired] string Kind,
+    [property: JsonRequired] string StockEffect,
+    [property: JsonRequired] DateOnly EffectiveDate,
+    [property: JsonRequired] DateTime RecordedAt,
+    [property: JsonRequired] Guid MaterialId,
+    [property: JsonRequired] string MaterialCode,
+    [property: JsonRequired] string MaterialName,
+    [property: JsonRequired] Guid BaseUnitId,
+    [property: JsonRequired] string Unit,
+    [property: JsonRequired] DecimalString Quantity,
+    [property: JsonRequired] Guid? JobId,
+    [property: JsonRequired] string? JobReference,
+    [property: JsonRequired] Guid? IssueMovementId,
+    [property: JsonRequired] Guid? PostingId)
+{
+    internal static ReturnsWasteDto From(ReturnsWasteRow row) =>
+        new(row.Id, row.Kind, row.Kind switch
+            {
+                ReturnsWasteKinds.ReusableReturn => "increase",
+                ReturnsWasteKinds.InStockWaste => "decrease",
+                _ => "none"
+            }, row.EffectiveDate, row.RecordedAt.UtcDateTime, row.MaterialId, row.MaterialCode, row.MaterialName,
+            row.BaseUnitId, row.Unit, new(row.Quantity), row.JobId, row.JobReference, row.IssueMovementId, row.PostingId);
+}
+
+internal sealed record ReturnsWasteTotalDto(
+    [property: JsonRequired] Guid MaterialId,
+    [property: JsonRequired] string MaterialCode,
+    [property: JsonRequired] Guid BaseUnitId,
+    [property: JsonRequired] string Unit,
+    [property: JsonRequired] string ReusableReturned,
+    [property: JsonRequired] string InStockWaste,
+    [property: JsonRequired] string PostIssueWaste)
+{
+    internal static ReturnsWasteTotalDto From(ReturnsWasteMaterialTotal row) =>
+        new(row.MaterialId, row.MaterialCode, row.BaseUnitId, row.Unit, ReportUnitTotal.Format(row.ReusableReturned),
+            ReportUnitTotal.Format(row.InStockWaste), ReportUnitTotal.Format(row.PostIssueWaste));
 }
 
 internal sealed record CurrentBalanceReport(

@@ -15,7 +15,8 @@ internal sealed class JobUsageReportReader(InventoryDbContext db) : IJobUsageRep
                 basis.original_approved_quantity AS "OriginalApproved", basis.approved_quantity AS "CurrentApproved",
                 ims.ordinary_job_gross_issued(basis.requirement_id) AS "GrossIssued",
                 ims.ordinary_job_gross_issued(basis.requirement_id) - basis.effective_net_issued AS "ReusableReturned",
-                basis.effective_net_issued AS "NetIssued", basis.outstanding_reserved AS "Reserved",
+                basis.effective_net_issued AS "NetIssued",
+                ims.effective_post_issue_waste(basis.requirement_id) AS "PostIssueWaste", basis.outstanding_reserved AS "Reserved",
                 CASE WHEN job.status = 'active' THEN greatest(0, coalesce(basis.approved_quantity, 0)
                     - basis.effective_net_issued - basis.outstanding_reserved) ELSE 0 END AS "Shortage"
             FROM ims.jobs job

@@ -154,6 +154,7 @@ export const zJobUsageDto = z.object({
     materialId: z.uuid(),
     netIssued: zDecimalString,
     originalApproved: zDecimalString.nullable(),
+    postIssueWaste: zDecimalString,
     reserved: zDecimalString,
     reusableReturned: z.string(),
     shortage: zDecimalString,
@@ -339,6 +340,45 @@ export const zReserveJobStockLineRequest = z.object({
     materialId: z.uuid(),
     quantity: zDecimalString,
     requirementId: z.uuid()
+});
+
+export const zReturnsWasteDto = z.object({
+    baseUnitId: z.uuid(),
+    effectiveDate: z.iso.date(),
+    id: z.uuid(),
+    issueMovementId: z.uuid().nullable(),
+    jobId: z.uuid().nullable(),
+    jobReference: z.string().nullable(),
+    kind: z.string(),
+    materialCode: z.string(),
+    materialId: z.uuid(),
+    materialName: z.string(),
+    postingId: z.uuid().nullable(),
+    quantity: zDecimalString,
+    recordedAt: z.iso.datetime({ offset: true }),
+    stockEffect: z.string(),
+    unit: z.string()
+});
+
+export const zReturnsWasteTotalDto = z.object({
+    baseUnitId: z.uuid(),
+    inStockWaste: z.string(),
+    materialCode: z.string(),
+    materialId: z.uuid(),
+    postIssueWaste: z.string(),
+    reusableReturned: z.string(),
+    unit: z.string()
+});
+
+export const zReturnsWasteReport = z.object({
+    basis: z.string(),
+    from: z.iso.date().nullable(),
+    items: z.array(zReturnsWasteDto),
+    materialTotals: z.array(zReturnsWasteTotalDto),
+    page: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    pageSize: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' }),
+    to: z.iso.date().nullable(),
+    totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
 /**
@@ -2596,6 +2636,11 @@ export const zReportJobUsageQuery = z.object({
  */
 export const zReportJobUsageResponse = zPageResponseOfJobUsageDto;
 
+/**
+ * OK
+ */
+export const zExportJobUsageResponse = z.string();
+
 export const zReportStockMovementsQuery = z.object({
     page: z.int().gte(1).lte(100001).optional().default(1),
     pageSize: z.int().gte(1).lte(100).optional().default(25),
@@ -2623,6 +2668,36 @@ export const zReportStockMovementsQuery = z.object({
  */
 export const zReportStockMovementsResponse = zPageResponseOfStockMovementDto;
 
+/**
+ * OK
+ */
+export const zExportStockMovementsResponse = z.string();
+
+export const zReportReturnsWasteQuery = z.object({
+    page: z.int().gte(1).lte(100001).optional().default(1),
+    pageSize: z.int().gte(1).lte(100).optional().default(25),
+    sort: z.enum(['effectiveDate']).optional(),
+    direction: z.enum(['asc', 'desc']).optional(),
+    materialId: z.uuid().optional(),
+    type: z.enum([
+        'reusable_return',
+        'in_stock_waste',
+        'post_issue_waste'
+    ]).optional(),
+    from: z.iso.date().optional(),
+    to: z.iso.date().optional()
+});
+
+/**
+ * OK
+ */
+export const zReportReturnsWasteResponse = zReturnsWasteReport;
+
+/**
+ * OK
+ */
+export const zExportReturnsWasteResponse = z.string();
+
 export const zReportStockBalancesQuery = z.object({
     page: z.int().gte(1).lte(100001).optional().default(1),
     pageSize: z.int().gte(1).lte(100).optional().default(25),
@@ -2648,6 +2723,11 @@ export const zReportStockBalancesQuery = z.object({
  * OK
  */
 export const zReportStockBalancesResponse = zCurrentBalanceReport;
+
+/**
+ * OK
+ */
+export const zExportStockBalancesResponse = z.string();
 
 /**
  * OK

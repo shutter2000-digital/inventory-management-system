@@ -110,11 +110,96 @@ it("shows a job's approved quantities and exact shortage only from the usage res
     ...empty, totalCount: 1, items: [{
       jobId: job, jobStatus: "active", materialId: pending.materialId, materialCode: pending.code, baseUnitId: pending.baseUnitId,
       unit: "m", originalApproved: "10", currentApproved: "12", grossIssued: "5.5", reusableReturned: "0.25",
-      netIssued: "5.25", reserved: "4", shortage: "2.75",
+      netIssued: "5.25", postIssueWaste: "0", reserved: "4", shortage: "2.75",
     }],
   }))
   const table = await screen.findByRole("table", { name: "Job material usage" }, first)
   expect(within(table).getByRole("cell", { name: "2.75 m" })).toBeVisible()
   expect(within(table).getByRole("link", { name: "Job 41f589d8" })).toHaveAttribute("href", "/app/jobs/" + job)
   expect(calls[0].searchParams.get("shortagesOnly")).toBe("true")
+})
+
+const wasteRow = {
+  id: "5c1f63e1-2d0f-4b47-9a10-6a3c39a2e001", kind: "post_issue_waste", stockEffect: "none", effectiveDate: "2026-12-07",
+  recordedAt: "2026-12-07T05:00:00Z", materialId: pending.materialId, materialCode: "RPT-MAT", materialName: "Synthetic material",
+  baseUnitId: pending.baseUnitId, unit: "m", quantity: "1.250", jobId: "7f6a9c50-3a8e-4b8f-9d2e-0c4f1e2a3b4c",
+  jobReference: "SYN-JOB-7", issueMovementId: "2b4d6f80-1a3c-4e5f-8a9b-0c1d2e3f4a5b", postingId: null,
+}
+
+it("lists returns and wastage with stock effect, job and per-material totals, sending date and type filters", async () => {
+  const { calls } = renderReport("/app/reports?view=returnsWaste&type=post_issue_waste&from=2026-12-01&to=2026-12-07", manager, () =>
+    Response.json({ ...empty, basis: "range", from: "2026-12-01", to: "2026-12-07", totalCount: 1, items: [wasteRow],
+      materialTotals: [{ materialId: pending.materialId, materialCode: "RPT-MAT", baseUnitId: pending.baseUnitId, unit: "m",
+        reusableReturned: "0", inStockWaste: "0", postIssueWaste: "1.250" }] }))
+  const table = await screen.findByRole("table", { name: "Returns and wastage" }, first)
+  expect(within(table).getByText("Post-issue waste")).toBeVisible()
+  expect(within(table).getByText("No stock change")).toBeVisible()
+  expect(within(table).getByRole("link", { name: "SYN-JOB-7" })).toBeVisible()
+  const totals = screen.getByRole("table", { name: "Returns and wastage totals by material" })
+  expect(within(totals).getByRole("rowheader", { name: "RPT-MAT" })).toBeVisible()
+  const request = calls.find((url) => url.pathname === "/api/v1/reports/returns-waste")!
+  expect(request.searchParams.get("type")).toBe("post_issue_waste")
+  expect(request.searchParams.get("from")).toBe("2026-12-01")
+  expect(request.searchParams.get("to")).toBe("2026-12-07")
+})
+
+it("shows post-issue waste in job usage and prints the current view with its filters", async () => {
+  const print = vi.fn()
+  vi.stubGlobal("print", print)
+  renderReport("/app/reports?view=jobs", manager, () => Response.json({ ...empty, totalCount: 1, items: [{
+    jobId: wasteRow.jobId, jobStatus: "active", materialId: pending.materialId, materialCode: "RPT-MAT", baseUnitId: pending.baseUnitId,
+    unit: "m", originalApproved: "5", currentApproved: "5", grossIssued: "3", reusableReturned: "1", netIssued: "2",
+    postIssueWaste: "1", reserved: "0", shortage: "3" }] }))
+  const table = await screen.findByRole("table", { name: "Job material usage" }, first)
+  expect(within(table).getByRole("columnheader", { name: "Post-issue waste" })).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Print" }))
+  expect(print).toHaveBeenCalledOnce()
+})
+
+it("hides the returns and wastage view without jobs.read", async () => {
+  const { calls } = renderReport("/app/reports?view=returnsWaste",
+    { ...manager, permissions: manager.permissions.filter((key) => key !== "jobs.read") }, () => Response.json(empty))
+  expect(await screen.findByText("Access denied", {}, first)).toBeVisible()
+  expect(screen.queryByRole("link", { name: "Returns and wastage" })).toBeNull()
+  expect(calls.some((url) => url.pathname === "/api/v1/reports/returns-waste")).toBe(false)
+})
+
+const exporter: SessionDto = { ...manager, permissions: [...manager.permissions, "reports.export"] }
+
+it("offers CSV download only with reports.export", async () => {
+  renderReport("/app/reports?view=returnsWaste", manager, () => Response.json({ ...empty, basis: "range", from: null, to: null, materialTotals: [] }))
+  await screen.findByText("There are no records in this report.", {}, first)
+  expect(screen.queryByRole("button", { name: "Download CSV" })).toBeNull()
+})
+
+it("downloads the filtered report as CSV without paging and names the file from the server", async () => {
+  const createObjectURL = vi.fn(() => "blob:synthetic")
+  Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() })
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.download).toBe("ims-stock-balances-20261208-0930.csv")
+  })
+  const { calls } = renderReport("/app/reports?lowStock=low&active=true", exporter,
+    (url) => url.pathname.endsWith("/export")
+      ? new Response("Code\r\n", { headers: { "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition": "attachment; filename=ims-stock-balances-20261208-0930.csv" } })
+      : Response.json({ ...empty, basis: "current", asOf: "2026-12-08T04:00:00Z", unitTotals: [] }))
+  fireEvent.click(await screen.findByRole("button", { name: "Download CSV" }, first))
+  await waitFor(() => expect(click).toHaveBeenCalledOnce())
+  const request = calls.find((url) => url.pathname === "/api/v1/reports/stock-balances/export")!
+  expect(request.searchParams.get("lowStock")).toBe("low")
+  expect(request.searchParams.get("active")).toBe("true")
+  expect(calls.find((url) => url.pathname === "/api/v1/reports/stock-balances")!.searchParams.has("page")).toBe(true)
+  expect(request.searchParams.has("page")).toBe(false)
+  expect(request.searchParams.has("pageSize")).toBe(false)
+  expect(createObjectURL).toHaveBeenCalledOnce()
+  click.mockRestore()
+})
+
+it("explains a refused export that is too large", async () => {
+  renderReport("/app/reports?view=jobs", exporter, (url) => url.pathname.endsWith("/export")
+    ? problem(422, "report.exportTooLarge")
+    : Response.json(empty))
+  await screen.findByText("There are no records in this report.", {}, first)
+  fireEvent.click(screen.getByRole("button", { name: "Download CSV" }))
+  expect(await screen.findByRole("alert")).toHaveTextContent(/at most 10,000/)
 })
