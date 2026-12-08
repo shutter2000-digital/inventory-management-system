@@ -70,11 +70,11 @@ public sealed class OpenApiContractTests
             "/api/v1/stock/write-off-requests/{id}/approve", "/api/v1/stock/write-off-requests/{id}/reject",
             "/api/v1/suppliers", "/api/v1/suppliers/{id}", "/api/v1/suppliers/{id}/archive",
             "/api/v1/units", "/api/v1/units/{id}", "/api/v1/units/{id}/archive",
-            "/api/v1/users", "/api/v1/users/{id}", "/health/live"
+            "/api/v1/users", "/api/v1/users/{id}", "/api/v1/users/{id}/set-status", "/health/live"
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(90, ids.Length);
+        Assert.Equal(92, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
@@ -191,7 +191,6 @@ public sealed class OpenApiContractTests
     {
         foreach (var path in new[] { "/api/v1/users", "/api/v1/users/{id}", "/api/v1/roles" })
         {
-            Assert.Equal("get", Assert.Single(paths.GetProperty(path).EnumerateObject()).Name);
             var read = paths.GetProperty(path).GetProperty("get");
             AssertAccess(read, cookieRequired: true, csrfRequired: false, pendingPasswordChange: false);
             var group = Assert.Single(read.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
@@ -211,6 +210,22 @@ public sealed class OpenApiContractTests
             list.GetProperty("parameters").EnumerateArray().Select(parameter => parameter.GetProperty("name").GetString()).Order());
         Assert.False(paths.TryGetProperty("/api/v1/auth/complete-recovery", out _));
         Assert.False(paths.TryGetProperty("/api/v1/users/{id}/password-reset", out _));
+        Assert.False(paths.TryGetProperty("/api/v1/users/{id}/roles", out _));
+        foreach (var (path, method, permission) in new[]
+        {
+            ("/api/v1/users", "post", PermissionKeys.UsersCreate),
+            ("/api/v1/users/{id}/set-status", "post", PermissionKeys.UsersStatusManage)
+        })
+        {
+            var write = paths.GetProperty(path).GetProperty(method);
+            AssertAccess(write, cookieRequired: true, csrfRequired: true, pendingPasswordChange: false);
+            var group = Assert.Single(write.GetProperty("x-ims-authorization").GetProperty("permissionGroups").EnumerateArray());
+            Assert.Equal("all", group.GetProperty("mode").GetString());
+            Assert.Equal(new[] { permission, PermissionKeys.UsersRead },
+                group.GetProperty("keys").EnumerateArray().Select(key => key.GetString()));
+            Assert.Contains(write.GetProperty("parameters").EnumerateArray(), parameter =>
+                parameter.GetProperty("name").GetString() == "Idempotency-Key" && parameter.GetProperty("required").GetBoolean());
+        }
     }
 
     private static void AssertAuditReads(JsonElement root, JsonElement paths)

@@ -36,6 +36,8 @@ export const permissions = {
   openingApprove: "opening.approve",
   businessAuditRead: "audit.business.read",
   usersRead: "users.read",
+  usersCreate: "users.create",
+  usersStatusManage: "users.status.manage",
   usersRolesAssign: "users.roles.assign",
   securityAuditRead: "audit.security.read",
 } as const satisfies Record<string, Permission>

@@ -303,6 +303,12 @@ export type CreatePostIssueWasteRequest = {
     verificationNote: string;
 };
 
+export type CreateStaffAccountRequest = {
+    displayName: string;
+    reason: string;
+    username: string;
+};
+
 export type CreateWriteOffRequest = {
     evidence: StockControlEvidenceDto;
     expectedPhysicalVersion: RevisionString;
@@ -1143,6 +1149,12 @@ export type SetJobRequirementRequest = {
     expectedRequirementVersion: null | RevisionString;
     reason: string;
     requiredQuantity: DecimalString;
+};
+
+export type SetStaffAccountStatusRequest = {
+    expectedVersion: RevisionString;
+    isActive: boolean;
+    reason: string;
 };
 
 export type StockAvailabilityDto = {
@@ -6825,6 +6837,77 @@ export type ListStaffAccountsResponses = {
 
 export type ListStaffAccountsResponse = ListStaffAccountsResponses[keyof ListStaffAccountsResponses];
 
+export type CreateStaffAccountData = {
+    body: CreateStaffAccountRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/users';
+};
+
+export type CreateStaffAccountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateStaffAccountError = CreateStaffAccountErrors[keyof CreateStaffAccountErrors];
+
+export type CreateStaffAccountResponses = {
+    /**
+     * Created
+     */
+    201: UserDto;
+};
+
+export type CreateStaffAccountResponse = CreateStaffAccountResponses[keyof CreateStaffAccountResponses];
+
 export type GetStaffAccountData = {
     body?: never;
     path: {
@@ -6867,6 +6950,79 @@ export type GetStaffAccountResponses = {
 };
 
 export type GetStaffAccountResponse = GetStaffAccountResponses[keyof GetStaffAccountResponses];
+
+export type SetStaffAccountStatusData = {
+    body: SetStaffAccountStatusRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/set-status';
+};
+
+export type SetStaffAccountStatusErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type SetStaffAccountStatusError = SetStaffAccountStatusErrors[keyof SetStaffAccountStatusErrors];
+
+export type SetStaffAccountStatusResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type SetStaffAccountStatusResponse = SetStaffAccountStatusResponses[keyof SetStaffAccountStatusResponses];
 
 export type GetLivenessData = {
     body?: never;

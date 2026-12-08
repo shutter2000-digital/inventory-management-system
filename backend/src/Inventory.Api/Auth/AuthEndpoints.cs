@@ -116,7 +116,7 @@ internal static class AuthEndpoints
         }
     }
 
-    private static async Task<T?> ReadCredentialsAsync<T>(HttpContext context) where T : class
+    internal static async Task<T?> ReadCredentialsAsync<T>(HttpContext context) where T : class
     {
         if (!context.Request.HasJsonContentType() || context.Request.ContentLength > CredentialRequestLimit)
         {
@@ -150,7 +150,7 @@ internal static class AuthEndpoints
         context.Response.Cookies.Delete(cookie.Name!, cookie.Build(context));
     }
 
-    private static async Task ClearCookiesAsync(HttpContext context)
+    internal static async Task ClearCookiesAsync(HttpContext context)
     {
         await context.SignOutAsync(AuthConfiguration.Scheme);
         RotateCsrf(context);
