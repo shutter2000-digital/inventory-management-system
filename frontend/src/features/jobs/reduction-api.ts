@@ -7,6 +7,7 @@ import {
   zGetJobRequirementReductionResponse, zRejectJobRequirementReductionResponse,
 } from "@/lib/api/generated/zod.gen"
 import { protectedQueryKey, type IdentityScope } from "@/lib/auth/session"
+import type { JobDecisionChoice } from "./job-exception-review"
 
 const reductionPath = (id: string) => `/api/v1/jobs/${pathSegment(id)}/requirement-reduction-requests` as const
 const requestPath = (jobId: string, requestId: string) => `${reductionPath(jobId)}/${pathSegment(requestId)}` as const
@@ -26,11 +27,7 @@ export function requestReduction(jobId: string, body: CreateJobReductionRequest)
     referenceType, body, response: zCreateJobRequirementReductionResponse, status: 201, retainResult: false }
 }
 
-export type ReductionChoice =
-  | { action: "approve"; reason: string; reviewToken: string }
-  | { action: "reject"; reason: string }
-
-export function decideReduction(jobId: string, id: string, choice: ReductionChoice): BusinessCommand<JobReductionRequestDto> {
+export function decideReduction(jobId: string, id: string, choice: JobDecisionChoice): BusinessCommand<JobReductionRequestDto> {
   const { action, ...body } = choice
   return {
     path: `${requestPath(jobId, id)}/${action}`, method: "POST", body, referenceType,

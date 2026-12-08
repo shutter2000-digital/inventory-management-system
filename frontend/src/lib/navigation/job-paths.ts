@@ -18,6 +18,11 @@ export const newJobReductionPath = (jobId: string, requirementId: string) =>
 export const jobReductionPath = (jobId: string, requestId: string) =>
   `${jobPath(jobId)}/reductions/${pathSegment(requestId)}`
 
+export const newWasteReplacementPath = (jobId: string, wasteId: string) =>
+  `${jobPath(jobId)}/waste-replacements/new/${pathSegment(wasteId)}`
+export const wasteReplacementPath = (jobId: string, requestId: string) =>
+  `${jobPath(jobId)}/waste-replacements/${pathSegment(requestId)}`
+
 export function isJobRevision(value: string) {
   return zRevisionString.safeParse(value).success && value !== "0"
     && (value.length < 19 || value <= "9223372036854775807")

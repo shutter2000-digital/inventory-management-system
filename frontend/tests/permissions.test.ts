@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { canDecideJobReduction, canReadJobReduction, canRequestJobReduction, canDecidePostIssueWaste, canDecideReceiptCorrection, canRequestReceiptCorrection, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
+import { canDecideWasteReplacement, canRequestWasteReplacement, canDecideJobReduction, canReadJobReduction, canRequestJobReduction, canDecidePostIssueWaste, canDecideReceiptCorrection, canRequestReceiptCorrection, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
 import { canVisit, isDeniedDestination, navigation, safeDestination, visibleNavigation } from "@/lib/navigation/registry"
 import { newReceiptCorrectionPath, receiptCorrectionPath, receiptCorrectionsPath, newWasteRequestPath, newWriteOffPath, postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "@/lib/navigation/reconciliation-paths"
-import { jobReductionPath, newJobReductionPath } from "@/lib/navigation/job-paths"
+import { jobReductionPath, newJobReductionPath, newWasteReplacementPath, wasteReplacementPath } from "@/lib/navigation/job-paths"
 import { administrator, operationalViewer } from "./fixtures/staff"
 
 function entry(id: string) {
@@ -120,6 +120,24 @@ describe("permission-aware presentation", () => {
     expect(safeDestination(newPath, director)).toBe("/app")
     expect(safeDestination(detail, director)).toBe(detail)
     expect(isDeniedDestination(management, detail)).toBe(true)
+  })
+
+  it("requires job and standard stock scope when opening replacement requests", () => {
+    const id = "33000000-0000-4000-8000-000000000002"
+    const stock = [p.jobsRead, p.materialsRead, p.stockBalanceRead, p.stockMovementsRead]
+    const manager = { ...operationalViewer, roles: ["FACTORY_MANAGER" as const], permissions: [...stock, p.jobsExceptionRequest] }
+    const director = { ...manager, roles: ["MANAGEMENT_APPROVER" as const], permissions: [...stock, p.jobsExceptionApprove, p.directorDecide] }
+    const withoutStock = { ...director, permissions: [p.jobsRead, p.jobsExceptionApprove, p.directorDecide] }
+    const newPath = newWasteReplacementPath(id, id)
+    const detail = wasteReplacementPath(id, id)
+    expect(canRequestWasteReplacement(manager)).toBe(true)
+    expect(canRequestWasteReplacement({ ...manager, roles: operationalViewer.roles })).toBe(false)
+    expect(canDecideWasteReplacement(director)).toBe(true)
+    expect(canDecideWasteReplacement(withoutStock)).toBe(false)
+    expect(safeDestination(newPath, manager)).toBe(newPath)
+    expect(safeDestination(newPath, director)).toBe("/app")
+    expect(safeDestination(detail, director)).toBe(detail)
+    expect(isDeniedDestination(withoutStock, detail)).toBe(true)
   })
 
   it("allows only available internal destinations and prioritizes mandatory password change", () => {

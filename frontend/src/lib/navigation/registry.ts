@@ -6,7 +6,7 @@ import {
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
-  canReadJobReduction, canRequestJobReduction,
+  canReadJobReduction, canRequestJobReduction, canReadWasteReplacement, canRequestWasteReplacement,
   canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, canRecordCount,
   hasPermission, hasStandardMaterialScope, issueAccess, jobAccess, meetsRequirement, openingAccess, permissions as p,
   receiptAccess, receiptCorrectionAccess, reconciliationAccess, postIssueWasteAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, writeOffAccess, type PermissionRequirement,
@@ -110,6 +110,8 @@ const returnSource = new RegExp(`^${returnsPath}/${recordId}$`)
 const openingDetail = new RegExp(`^/app/opening-stock/${recordId}$`)
 const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
 const jobRecord = new RegExp(`^${jobsPath}/${recordId}(?:/(.*))?$`)
+const replacementDetail = new RegExp(`^waste-replacements/${recordId}$`)
+const newReplacement = new RegExp(`^waste-replacements/new/${recordId}$`)
 const jobReductionDetail = new RegExp(`^reductions/${recordId}$`)
 const newJobReduction = new RegExp(`^reductions/new/${recordId}$`)
 const jobRequirement = new RegExp(`^requirements/(?:new|${recordId})$`)
@@ -156,6 +158,8 @@ function jobDetailAccess(account: SessionDto, path: string) {
   if (section === "allocation") return canPreviewJobAllocation(account)
   if (section === "issue") return meetsRequirement(account, jobAccess.read) && canPostIssue(account)
   if (section === "complete" || section === "cancel") return meetsRequirement(account, jobAccess.close)
+  if (newReplacement.test(section)) return canRequestWasteReplacement(account)
+  if (replacementDetail.test(section)) return canReadWasteReplacement(account)
   if (newJobReduction.test(section)) return canRequestJobReduction(account)
   if (jobReductionDetail.test(section)) return canReadJobReduction(account)
   if (jobRequirement.test(section)) return meetsRequirement(account, jobAccess.update)

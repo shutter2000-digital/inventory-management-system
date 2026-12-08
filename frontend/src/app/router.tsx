@@ -4,6 +4,7 @@ import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
   canReadJobReduction, canRequestJobReduction, jobReductionAccess,
+  canReadWasteReplacement, canRequestWasteReplacement, wasteReplacementAccess,
   canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
   postIssueWasteAccess, receiptCorrectionAccess, reconciliationAccess, userAccess, writeOffAccess,
@@ -116,6 +117,14 @@ export const routes: RouteObject[] = [
               ] },
               { path: ":jobId", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobRecordRoute }), children: [
                 { index: true, handle: "Job details", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobDetailPage }) },
+                { path: "waste-replacements/new/:wasteId", element: <PermissionRoute requirement={wasteReplacementAccess.request} scope={canRequestWasteReplacement} />, children: [
+                  { index: true, handle: "Request waste replacement",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/waste-replacement-request")).WasteReplacementRequestPage }) },
+                ] },
+                { path: "waste-replacements/:requestId", element: <PermissionRoute requirement={wasteReplacementAccess.read} scope={canReadWasteReplacement} />, children: [
+                  { index: true, handle: "Waste replacement evidence",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/waste-replacement-detail")).WasteReplacementDetailPage }) },
+                ] },
                 { path: "reductions/new/:requirementId", element: <PermissionRoute requirement={jobReductionAccess.request} scope={canRequestJobReduction} />, children: [
                   { index: true, handle: "Request requirement reduction",
                     lazy: async () => ({ Component: (await import("@/features/jobs/reduction-request")).JobReductionRequestPage }) },
