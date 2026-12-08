@@ -518,6 +518,25 @@
         ],
         "type": "object"
       },
+      "ApproveJobReductionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reviewToken": {
+            "pattern": "^[0-9a-f]{64}$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reviewToken",
+          "reason"
+        ],
+        "type": "object"
+      },
       "ApproveStockControlRequest": {
         "additionalProperties": false,
         "properties": {
@@ -2280,10 +2299,58 @@
         ],
         "type": "object"
       },
+      "JobReductionDecisionDto": {
+        "properties": {
+          "actorId": {
+            "format": "uuid",
+            "type": "string"
+          },
+          "approvedRevision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RevisionString"
+              }
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "recordedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actorId",
+          "recordedAt",
+          "reason",
+          "approvedRevision"
+        ],
+        "type": "object"
+      },
       "JobReductionRequestDto": {
         "properties": {
+          "approvalBlocker": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "approvedRevision": {
             "$ref": "#/components/schemas/RevisionString"
+          },
+          "decision": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/JobReductionDecisionDto"
+              }
+            ]
           },
           "effectiveNetIssued": {
             "$ref": "#/components/schemas/DecimalString"
@@ -2328,6 +2395,12 @@
           },
           "requirementVersion": {
             "$ref": "#/components/schemas/RevisionString"
+          },
+          "reviewToken": {
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "scopeReference": {
             "type": "string"
@@ -5039,6 +5112,20 @@
           "materialId",
           "observedQuantity",
           "expectedPhysicalVersion"
+        ],
+        "type": "object"
+      },
+      "RejectJobReductionRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "reason": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": [
+          "reason"
         ],
         "type": "object"
       },
@@ -10699,7 +10786,7 @@
     },
     "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}": {
       "get": {
-        "description": "Reads pending reduction evidence as its requester or an appointed Director.",
+        "description": "Reads reduction evidence and its recorded decision as the requester or an appointed Director.",
         "operationId": "GetJobRequirementReduction",
         "parameters": [
           {
@@ -10808,6 +10895,412 @@
                 "jobs.exception.approve"
               ],
               "mode": "any"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/approve": {
+      "post": {
+        "description": "Approves exactly the reviewed reduction and records one new approved BOM snapshot.",
+        "operationId": "ApproveJobRequirementReduction",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveJobReductionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReductionRequestDto"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.exception.approve",
+                "controls.director.decide",
+                "jobs.read"
+              ],
+              "mode": "all"
+            }
+          ]
+        }
+      }
+    },
+    "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/reject": {
+      "post": {
+        "description": "Records an independent rejection, including for stale requests.",
+        "operationId": "RejectJobRequirementReduction",
+        "parameters": [
+          {
+            "description": "Request token from the current antiforgery bootstrap.",
+            "in": "header",
+            "name": "X-CSRF-Token",
+            "required": true,
+            "schema": {
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "description": "UUID identifying this deliberate operation.",
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "minLength": 1,
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          },
+          {
+            "in": "path",
+            "name": "requestId",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectJobReductionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JobReductionRequestDto"
+                }
+              }
+            },
+            "description": "OK",
+            "headers": {
+              "Idempotency-Replayed": {
+                "description": "Present with value true when a committed outcome is replayed.",
+                "schema": {
+                  "enum": [
+                    "true"
+                  ],
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Bad Request"
+          },
+          "401": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unauthorized"
+          },
+          "403": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "413": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Payload Too Large"
+          },
+          "415": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unsupported Media Type"
+          },
+          "422": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Unprocessable Entity"
+          },
+          "500": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Internal Server Error"
+          },
+          "503": {
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiProblemDetails"
+                }
+              }
+            },
+            "description": "Service Unavailable"
+          }
+        },
+        "security": [
+          {
+            "staffCookie": []
+          }
+        ],
+        "tags": [
+          "Jobs"
+        ],
+        "x-ims-authorization": {
+          "allowsPendingPasswordChange": false,
+          "cookieRequired": true,
+          "csrfRequired": true,
+          "permissionGroups": [
+            {
+              "keys": [
+                "jobs.exception.approve",
+                "controls.director.decide",
+                "jobs.read"
+              ],
+              "mode": "all"
             }
           ]
         }

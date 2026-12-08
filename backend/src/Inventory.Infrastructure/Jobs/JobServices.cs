@@ -17,6 +17,8 @@ public static class JobServices
         .AddScoped<IJobReductionStore, JobReductionStore>()
         .AddScoped<JobRequirementReductions>()
         .AddSingleton(JobRequirementReductions.CreateAction)
+        .AddSingleton(JobRequirementReductions.ApproveAction)
+        .AddSingleton(JobRequirementReductions.RejectAction)
         .AddSingleton(JobCommands.CreateAction)
         .AddSingleton(JobCommands.SetRequirementAction)
         .AddSingleton(JobReservationCommands.ReserveAction)

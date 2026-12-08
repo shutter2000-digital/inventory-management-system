@@ -35,7 +35,40 @@ internal static class JobReductionEndpoints
             {
                 DescribePath(operation, "id");
                 DescribePath(operation, "requestId");
-                operation.Description = "Reads pending reduction evidence as its requester or an appointed Director.";
+                operation.Description = "Reads reduction evidence and its recorded decision as the requester or an appointed Director.";
+                return Task.CompletedTask;
+            });
+        MapDecision<ApproveJobReductionRequest>(group, "/{requestId}/approve", JobRequirementReductions.ApproveAction,
+            (reductions, id, requestId, key, body, ct) => reductions.DecideAsync(id, requestId, key, body.Reason, body.ReviewToken, true, ct),
+            "Approves exactly the reviewed reduction and records one new approved BOM snapshot.");
+        MapDecision<RejectJobReductionRequest>(group, "/{requestId}/reject", JobRequirementReductions.RejectAction,
+            (reductions, id, requestId, key, body, ct) => reductions.DecideAsync(id, requestId, key, body.Reason, null, false, ct),
+            "Records an independent rejection, including for stale requests.");
+    }
+
+    private static void MapDecision<T>(RouteGroupBuilder group, string path, BusinessAction action,
+        Func<JobRequirementReductions, Guid, Guid, Guid, T, CancellationToken, Task<BusinessResult<JobReductionReview>>> decide,
+        string description) where T : class
+    {
+        group.MapPost(path, async (HttpContext http, JobRequirementReductions reductions, CancellationToken ct) =>
+        {
+            if (http.Request.Query.Count != 0)
+                return ApiProblems.InvalidRequest(new ApiFieldError("query", ApiErrorCodes.InvalidRequest, "This endpoint does not accept query parameters."));
+            if (!BusinessMutationTransport.TryUuid(http.Request.RouteValues["requestId"] as string, out var requestId))
+                return BusinessMutationTransport.InvalidId();
+            var (id, key, body, failure) = await BusinessMutationTransport.ReadAsync<T>(http,
+                create: false, 16_384, "reduction decision", ct);
+            return failure ?? BusinessMutationTransport.Write(http, await decide(reductions, id, requestId, key, body!, ct),
+                JobReductionRequestDto.FromReview);
+        }).WithName(action.Name)
+            .RequirePermissions([action.Permission, .. action.AdditionalPermissions!])
+            .WithMetadata(new IdempotentOperationContract()).Accepts<T>("application/json")
+            .Produces<JobReductionRequestDto>().ProducesApiProblems(400, 401, 403, 404, 409, 413, 415, 422, 503)
+            .AddOpenApiOperationTransformer((operation, _, _) =>
+            {
+                DescribePath(operation, "id");
+                DescribePath(operation, "requestId");
+                operation.Description = description;
                 return Task.CompletedTask;
             });
     }
@@ -60,7 +93,7 @@ internal static class JobReductionEndpoints
         if (!BusinessMutationTransport.TryUuid(id, out var jobId) || !BusinessMutationTransport.TryUuid(requestId, out var reductionId))
             return BusinessMutationTransport.InvalidId();
         return await reductions.ReadAsync(jobId, reductionId, ct) is { } request
-            ? Results.Ok(JobReductionRequestDto.From(request)) : ApiProblems.ForStatus(404);
+            ? Results.Ok(JobReductionRequestDto.FromReview(request)) : ApiProblems.ForStatus(404);
     }
 
     private static void DescribePath(OpenApiOperation operation, string name) =>
@@ -83,12 +116,42 @@ internal sealed record CreateJobReductionRequest(
         ExpectedRequirementVersion.Value, ReviewToken, ProposedApprovedQuantity.Value, ConfirmScopeRevision, ScopeReference, Reason);
 }
 
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ApproveJobReductionRequest(
+    [property: JsonRequired, RegularExpression(JobClosureCommands.ReviewTokenPattern)] string ReviewToken,
+    [property: JsonRequired, StringLength(CatalogueText.NotesLength, MinimumLength = 1)] string Reason);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record RejectJobReductionRequest(
+    [property: JsonRequired, StringLength(CatalogueText.NotesLength, MinimumLength = 1)] string Reason);
+
+internal sealed record JobReductionDecisionDto(Guid ActorId, DateTimeOffset RecordedAt, string Reason,
+    [property: JsonRequired] RevisionString? ApprovedRevision);
+
 internal sealed record JobReductionRequestDto(
     Guid Id, Guid JobId, Guid RequirementId, RevisionString JobVersion, RevisionString OriginalApprovedRevision,
     RevisionString ApprovedRevision, RevisionString RequirementVersion, DecimalString PreviousQuantity,
     DecimalString ProposedQuantity, DecimalString EffectiveNetIssued, DecimalString OutstandingReserved,
     string ScopeReference, string Reason, Guid RequestedBy, DateTimeOffset RequestedAt, [property: JsonRequired] string Status)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public JobReductionDecisionDto? Decision { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ReviewToken { get; init; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ApprovalBlocker { get; init; }
+
+    internal static JobReductionRequestDto FromReview(JobReductionReview review) => From(review.Request) with
+    {
+        Status = review.Decision is null ? "pending" : review.Decision.ApprovedRevision.HasValue ? "approved" : "rejected",
+        Decision = review.Decision is { } decision ? new JobReductionDecisionDto(decision.ActorId, decision.RecordedAt,
+            decision.Reason, decision.ApprovedRevision is long revision ? new RevisionString(revision) : null) : null,
+        ReviewToken = review.ReviewToken,
+        ApprovalBlocker = review.ApprovalBlocker
+    };
+
     internal static JobReductionRequestDto From(JobReductionRequest row) => new(row.Id, row.JobId, row.RequirementId,
         new(row.JobVersion), new(row.OriginalApprovedRevision), new(row.ApprovedRevision), new(row.RequirementVersion),
         new(row.PreviousQuantity), new(row.ProposedQuantity), new(row.EffectiveNetIssued), new(row.OutstandingReserved),

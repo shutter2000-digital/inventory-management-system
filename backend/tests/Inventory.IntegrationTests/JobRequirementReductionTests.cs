@@ -5,6 +5,7 @@ using Inventory.Application.Authorization;
 using Xunit;
 using static Inventory.IntegrationTests.AuthenticationTests;
 using static Inventory.IntegrationTests.CatalogueTests;
+using static Inventory.IntegrationTests.JobDraftTestSupport;
 using static Inventory.IntegrationTests.JobReservationTestSupport;
 using static Inventory.IntegrationTests.OpeningTestSupport;
 using static Inventory.IntegrationTests.StockIssueTests;
@@ -22,12 +23,7 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
         using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
         using var other = await SignInAsync(host, StaffRoles.FactoryManager);
         using var management = await SignInAsync(host, StaffRoles.ManagementApprover);
-        var namedDirector = await CreateStaffAsync(host, StaffRoles.ManagementApprover);
-        await database.ExecuteAsMigratorAsync("""
-            INSERT INTO identity.stock_control_appointments (id, user_id, permission_key, authority_reference, appointed_at)
-            VALUES (gen_random_uuid(), $1, 'controls.director.decide', 'Synthetic IMS-030 appointment', statement_timestamp())
-            """, namedDirector.Id);
-        using var director = await SignInAsync(host, StaffRoles.ManagementApprover, namedDirector);
+        using var director = await AppointAsync(host);
         var item = await EstablishWithReceiptAsync(manager, management, 2, "0");
         var (job, requirement) = await ActivateWithoutAllocationsAsync(manager, item, "3");
         var readiness = await GetAsync(manager, $"/api/v1/jobs/{job}/readiness");
@@ -47,7 +43,9 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
         Assert.Equal(2.25m, Quantity(response, "proposedQuantity"));
         Assert.Equal("Synthetic amended drawing", response.GetProperty("scopeReference").GetString());
         Assert.Equal(response.GetRawText(), (await GetAsync(manager, detail)).GetRawText());
-        Assert.Equal(response.GetRawText(), (await GetAsync(director, detail)).GetRawText());
+        var review = await GetAsync(director, detail);
+        Assert.Equal(id, Id(review));
+        Assert.NotNull(review.GetProperty("reviewToken").GetString());
         using (var hidden = await other.Client.GetAsync(detail))
             Assert.Equal(HttpStatusCode.NotFound, hidden.StatusCode);
         using (var forbidden = await management.Client.GetAsync(detail))
@@ -97,6 +95,129 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
             """, job));
     }
 
+    [Fact]
+    public async Task ApprovalRollsBackWithAuditFailureThenAppliesOneExactRevisionAndCanBeReplayed()
+    {
+        await using var host = database.CreateHost();
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var unappointed = await SignInAsync(host, StaffRoles.ManagementApprover);
+        using var director = await AppointAsync(host);
+        var item = await EstablishWithReceiptAsync(manager, unappointed, 2, "0");
+        var other = await EstablishWithReceiptAsync(manager, unappointed, 0, "0");
+        var draft = await CreateDraftAsync(manager, NewDraft(new DraftLine(item.Material, "3"), new DraftLine(other.Material, "4")));
+        var job = JobId(draft);
+        var requirement = Id(LineFor(Snapshot(draft), item.Material));
+        await ActivateFromPreviewAsync(manager, job);
+        var readiness = $"/api/v1/jobs/{job}/readiness";
+        var path = await SubmitAsync(manager, job, requirement, await GetAsync(manager, readiness), "2.25");
+        var input = await ApprovalAsync(director, path);
+        using (var forbidden = await WriteAsync(unappointed, HttpMethod.Post, path + "/approve", input))
+            await AssertProblemAsync(forbidden, HttpStatusCode.Forbidden, "auth.forbidden");
+
+        var key = Guid.NewGuid();
+        await database.ExecuteAsMigratorAsync("""
+            ALTER TABLE control.audit_events ADD CONSTRAINT test_reject_reduction_audit
+                CHECK (action <> 'ApproveJobRequirementReduction') NOT VALID
+            """);
+        try
+        {
+            using var failed = await WriteAsync(director, HttpMethod.Post, path + "/approve", input, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, failed.StatusCode);
+            Assert.Equal("pending", (await GetAsync(manager, path)).GetProperty("status").GetString());
+            Assert.Equal("2", (await GetAsync(manager, readiness)).GetProperty("currentApprovedRevision").GetString());
+            Assert.False(await database.ReadScalarAsMigratorAsync<bool>(
+                "SELECT EXISTS(SELECT 1 FROM control.operation_receipts WHERE client_operation_id = $1)", key));
+        }
+        finally
+        {
+            await database.ExecuteAsMigratorAsync("ALTER TABLE control.audit_events DROP CONSTRAINT test_reject_reduction_audit");
+        }
+
+        using var approved = await WriteAsync(director, HttpMethod.Post, path + "/approve", input, key);
+        var response = await RequireJsonAsync(approved, HttpStatusCode.OK);
+        Assert.Equal("approved", response.GetProperty("status").GetString());
+        Assert.Equal("3", response.GetProperty("decision").GetProperty("approvedRevision").GetString());
+        using var replay = await WriteAsync(director, HttpMethod.Post, path + "/approve", input, key);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues(IdempotentOperationContract.ReplayHeader)));
+        Assert.Equal(response.GetRawText(), (await RequireJsonAsync(replay, HttpStatusCode.OK)).GetRawText());
+        using var repeated = await WriteAsync(director, HttpMethod.Post, path + "/approve", input);
+        await AssertProblemAsync(repeated, HttpStatusCode.Conflict, "job.reductionAlreadyDecided");
+
+        var original = await GetAsync(manager, Revision(job, 2));
+        var final = await GetAsync(manager, Revision(job, 3));
+        Assert.Equal(3m, Quantity(LineFor(original, item.Material), "requiredQuantity"));
+        Assert.Equal(2.25m, Quantity(LineFor(final, item.Material), "requiredQuantity"));
+        Assert.Equal("3", LineFor(final, item.Material).GetProperty("version").GetString());
+        Assert.Equal(LineFor(original, other.Material).GetRawText(), LineFor(final, other.Material).GetRawText());
+        var updated = await GetAsync(manager, readiness);
+        Assert.Equal("2", updated.GetProperty("originalApprovedRevision").GetString());
+        Assert.Equal("3", updated.GetProperty("currentApprovedRevision").GetString());
+        await AssertJobEvidenceAsync(database, key, job, "ApproveJobRequirementReduction", "Requirement reduction approved");
+        await AssertReconciledAsync(database, item.Material, 0m, 0m, 0, 1);
+    }
+
+    [Fact]
+    public async Task IndependentDecisionsRejectSelfDecisionAndAConcurrentStaleApproval()
+    {
+        await using var host = database.CreateHost();
+        using var manager = await AppointAsync(host, alsoManager: true);
+        using var director = await AppointAsync(host);
+        using var independent = await AppointAsync(host);
+        var item = await EstablishWithReceiptAsync(manager, director, 2, "0");
+        var (job, requirement) = await ActivateWithoutAllocationsAsync(manager, item, "3");
+        var readinessPath = $"/api/v1/jobs/{job}/readiness";
+        var before = await GetAsync(manager, readinessPath);
+        var first = await SubmitAsync(manager, job, requirement, before, "2.5");
+        var second = await SubmitAsync(manager, job, requirement, before, "2.25");
+        Assert.False((await GetAsync(manager, first)).TryGetProperty("reviewToken", out _));
+        using (var self = await WriteAsync(manager, HttpMethod.Post, first + "/reject", new { reason = "Synthetic self-decision." }))
+            await AssertProblemAsync(self, HttpStatusCode.Forbidden, "approval.selfApproval");
+
+        var firstReview = await ApprovalAsync(director, first);
+        var secondReview = await ApprovalAsync(independent, second);
+        var results = await Task.WhenAll(WriteAsync(director, HttpMethod.Post, first + "/approve", firstReview),
+            WriteAsync(independent, HttpMethod.Post, second + "/approve", secondReview));
+        using var result1 = results[0];
+        using var result2 = results[1];
+        Assert.Single(results, response => response.StatusCode == HttpStatusCode.OK);
+        await AssertProblemAsync(Assert.Single(results, response => response.StatusCode == HttpStatusCode.Conflict),
+            HttpStatusCode.Conflict, "control.staleReview");
+
+        var stale = result1.IsSuccessStatusCode ? second : first;
+        var detail = await GetAsync(director, stale);
+        Assert.Equal("control.staleReview", detail.GetProperty("approvalBlocker").GetString());
+        Assert.False(detail.TryGetProperty("reviewToken", out _));
+        using var rejected = await WriteAsync(director, HttpMethod.Post, stale + "/reject", new { reason = "The approved revision changed." });
+        Assert.Equal("rejected", (await RequireJsonAsync(rejected, HttpStatusCode.OK)).GetProperty("status").GetString());
+        Assert.Equal("3", (await GetAsync(manager, readinessPath)).GetProperty("currentApprovedRevision").GetString());
+    }
+
+    private async Task<SignedIn> AppointAsync(InventoryTestHost host, bool alsoManager = false)
+    {
+        var staff = await CreateStaffAsync(host, StaffRoles.ManagementApprover);
+        if (alsoManager)
+        {
+            await ChangeStaffAsync(host, staff, async (users, user) =>
+                Assert.True((await users.AddToRoleAsync(user, StaffRoles.FactoryManager)).Succeeded));
+        }
+        await database.ExecuteAsMigratorAsync("""
+            INSERT INTO identity.stock_control_appointments (id, user_id, permission_key, authority_reference, appointed_at)
+            VALUES (gen_random_uuid(), $1, 'controls.director.decide', 'Synthetic IMS-030 appointment', statement_timestamp())
+            """, staff.Id);
+        return await SignInAsync(host, StaffRoles.ManagementApprover, staff);
+    }
+
+    private static async Task<string> SubmitAsync(SignedIn manager, Guid job, Guid requirement, JsonElement readiness, string quantity)
+    {
+        var path = RequestPath(job);
+        using var submitted = await WriteAsync(manager, HttpMethod.Post, path, Body(requirement, readiness, quantity));
+        return $"{path}/{Id(await RequireJsonAsync(submitted, HttpStatusCode.Created))}";
+    }
+
+    private static async Task<object> ApprovalAsync(SignedIn director, string path) =>
+        new { reviewToken = (await GetAsync(director, path)).GetProperty("reviewToken").GetString(),
+            reason = "Verified amended dimensions and current commitments." };
+
     private static string RequestPath(Guid job) => $"/api/v1/jobs/{job}/requirement-reduction-requests";
 
     private static object Body(Guid requirement, JsonElement readiness, string quantity) => new
@@ -104,8 +225,8 @@ public sealed class JobRequirementReductionTests(AuthenticationDatabaseFixture d
         requirementId = requirement,
         expectedJobVersion = readiness.GetProperty("jobVersion").GetString(),
         expectedApprovedRevision = readiness.GetProperty("currentApprovedRevision").GetString(),
-        expectedRequirementVersion = Assert.Single(readiness.GetProperty("requirements").EnumerateArray())
-            .GetProperty("requirementVersion").GetString(),
+        expectedRequirementVersion = Assert.Single(readiness.GetProperty("requirements").EnumerateArray(),
+            row => row.GetProperty("requirementId").GetGuid() == requirement).GetProperty("requirementVersion").GetString(),
         reviewToken = readiness.GetProperty("reviewToken").GetString(),
         proposedApprovedQuantity = quantity,
         confirmScopeRevision = true,
