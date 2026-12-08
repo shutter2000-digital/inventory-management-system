@@ -74,6 +74,7 @@ internal static class JobEndpoints
 
         jobs.MapJobReservations();
         jobs.MapJobClosure();
+        jobs.MapJobReductions();
     }
 
     private static async Task<IResult> ListAsync(HttpContext http, IJobStore jobs, CancellationToken ct)

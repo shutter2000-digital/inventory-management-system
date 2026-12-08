@@ -286,6 +286,18 @@ export type CreateAdjustmentRequest = {
     reason: string;
 };
 
+export type CreateJobReductionRequest = {
+    confirmScopeRevision: boolean;
+    expectedApprovedRevision: RevisionString;
+    expectedJobVersion: RevisionString;
+    expectedRequirementVersion: RevisionString;
+    proposedApprovedQuantity: DecimalString;
+    reason: string;
+    requirementId: string;
+    reviewToken: string;
+    scopeReference: string;
+};
+
 export type CreateJobRequest = {
     jobCardReference: string;
     requirements: Array<JobLineRequest>;
@@ -495,6 +507,25 @@ export type JobReallocationOperationDto = {
     resultReferences: Array<OperationReference>;
     sourceJobId: string;
     sourceJobVersion: RevisionString;
+};
+
+export type JobReductionRequestDto = {
+    approvedRevision: RevisionString;
+    effectiveNetIssued: DecimalString;
+    id: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    originalApprovedRevision: RevisionString;
+    outstandingReserved: DecimalString;
+    previousQuantity: DecimalString;
+    proposedQuantity: DecimalString;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    scopeReference: string;
+    status: string;
 };
 
 export type JobRequirementCommitmentDto = {
@@ -1221,7 +1252,7 @@ export type SecurityAuditEventDto = {
 export type SessionDto = {
     displayName: string;
     mustChangePassword: boolean;
-    permissions: Array<'users.read' | 'users.create' | 'users.status.manage' | 'users.roles.assign' | 'users.password.reset' | 'audit.security.read' | 'materials.read' | 'materials.create' | 'materials.update' | 'materials.archive' | 'catalogue.configure' | 'suppliers.read' | 'suppliers.create' | 'suppliers.update' | 'suppliers.archive' | 'stock.balance.read' | 'stock.movements.read' | 'stock.receipt.post' | 'stock.issue.post' | 'stock.return.post' | 'stock.waste.post' | 'stock.writeoff.request' | 'stock.postissuewaste.request' | 'controls.director.decide' | 'stock.correction.request' | 'stock.correction.approve' | 'jobs.read' | 'jobs.create' | 'jobs.update' | 'jobs.activate' | 'jobs.reserve' | 'jobs.release' | 'jobs.close' | 'jobs.exception.approve' | 'counts.read' | 'counts.record' | 'adjustments.read' | 'adjustments.request' | 'adjustments.approve' | 'opening.prepare' | 'opening.approve' | 'reports.read' | 'reports.export' | 'audit.business.read'>;
+    permissions: Array<'users.read' | 'users.create' | 'users.status.manage' | 'users.roles.assign' | 'users.password.reset' | 'audit.security.read' | 'materials.read' | 'materials.create' | 'materials.update' | 'materials.archive' | 'catalogue.configure' | 'suppliers.read' | 'suppliers.create' | 'suppliers.update' | 'suppliers.archive' | 'stock.balance.read' | 'stock.movements.read' | 'stock.receipt.post' | 'stock.issue.post' | 'stock.return.post' | 'stock.waste.post' | 'stock.writeoff.request' | 'stock.postissuewaste.request' | 'controls.director.decide' | 'stock.correction.request' | 'stock.correction.approve' | 'jobs.read' | 'jobs.create' | 'jobs.update' | 'jobs.activate' | 'jobs.reserve' | 'jobs.release' | 'jobs.close' | 'jobs.exception.request' | 'jobs.exception.approve' | 'counts.read' | 'counts.record' | 'adjustments.read' | 'adjustments.request' | 'adjustments.approve' | 'opening.prepare' | 'opening.approve' | 'reports.read' | 'reports.export' | 'audit.business.read'>;
     roles: Array<'MANAGEMENT_APPROVER' | 'FACTORY_MANAGER' | 'STAFF_VIEWER' | 'OPERATIONAL_VIEWER' | 'SYSTEM_ADMIN'>;
     userId: string;
     username: string;
@@ -2866,6 +2897,123 @@ export type GetJobReadinessResponses = {
 };
 
 export type GetJobReadinessResponse = GetJobReadinessResponses[keyof GetJobReadinessResponses];
+
+export type CreateJobRequirementReductionData = {
+    body: CreateJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests';
+};
+
+export type CreateJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobRequirementReductionError = CreateJobRequirementReductionErrors[keyof CreateJobRequirementReductionErrors];
+
+export type CreateJobRequirementReductionResponses = {
+    /**
+     * Created
+     */
+    201: JobReductionRequestDto;
+};
+
+export type CreateJobRequirementReductionResponse = CreateJobRequirementReductionResponses[keyof CreateJobRequirementReductionResponses];
+
+export type GetJobRequirementReductionData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}';
+};
+
+export type GetJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobRequirementReductionError = GetJobRequirementReductionErrors[keyof GetJobRequirementReductionErrors];
+
+export type GetJobRequirementReductionResponses = {
+    /**
+     * OK
+     */
+    200: JobReductionRequestDto;
+};
+
+export type GetJobRequirementReductionResponse = GetJobRequirementReductionResponses[keyof GetJobRequirementReductionResponses];
 
 export type GetJobRequirementRevisionData = {
     body?: never;

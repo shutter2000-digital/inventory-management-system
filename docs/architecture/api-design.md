@@ -295,6 +295,10 @@ Closure uses named staff authentication, CSRF and a UUID `Idempotency-Key`. The 
 
 Active BOM changes require an attributable approved revision that preserves the original approval. IMS-030 applies the IMS-028 contract to job decisions.
 
+The first IMS-030 increment accepts a Factory Manager's endorsed reduction through `POST /api/v1/jobs/{id}/requirement-reduction-requests`. Send an idempotency key, the requirement ID, current job, approved revision and requirement versions, and the current job-readiness review token. Include a positive `proposedApprovedQuantity` decimal string, `confirmScopeRevision: true`, a revised drawing or scope reference and a reason. The server locks the job, compares the reviewed commitments and requires a strict reduction that still covers effective net issues and outstanding reservations. Unsettled waste and reductions that would require a reservation release return a conflict.
+
+The response is `201 Created` with a pending request and a Location header. The requester and appointed Directors can read the frozen evidence at `GET /api/v1/jobs/{id}/requirement-reduction-requests/{requestId}`. A successful request commits its audit and operation receipt. The job version, BOM and inventory remain unchanged. Approval, rejection, and the resulting approved BOM revision belong to the next increment.
+
 IMS-028 proposes `/jobs/{jobId}/exception-requests` for each typed reduction, scope change, closure, replacement or overrun. Each proposal binds the job, material, revision, quantity and reason to one decision. Approval executes the exact reviewed effect with conflict guards and audit. Exception authority and reviewer scope, including the Director-approved write-off and post-issue waste rules, await company and technical review under Q-06d. [Bound operation DTOs](exception-correction-proposal.md#common-request-and-decisions)
 
 ## 8. Counts, adjustment and correction (UC-05, UC-13)
