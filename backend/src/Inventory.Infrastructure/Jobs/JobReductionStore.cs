@@ -30,4 +30,18 @@ internal sealed class JobReductionStore(InventoryDbContext db) : IJobReductionSt
                 {row.EffectiveNetIssued}, {row.OutstandingReserved}, {row.ReviewToken}, {row.ScopeReference},
                 {row.Reason}, {row.RequestedBy}, {row.RequestedAt}, {receiptId})
             """, ct);
+
+    public Task<JobReductionDecision?> ReadDecisionAsync(Guid requestId, CancellationToken ct) =>
+        db.Database.SqlQuery<JobReductionDecision>($"""
+            SELECT actor_id AS "ActorId", recorded_at AS "RecordedAt", reason AS "Reason", approved_revision AS "ApprovedRevision"
+            FROM ims.job_requirement_reduction_decisions WHERE request_id = {requestId}
+            """).SingleOrDefaultAsync(ct);
+
+    public Task InsertDecisionAsync(JobReductionRequest request, JobReductionDecision decision, Guid receiptId, CancellationToken ct) =>
+        db.Database.ExecuteSqlInterpolatedAsync($"""
+            INSERT INTO ims.job_requirement_reduction_decisions
+                (request_id, job_id, actor_id, recorded_at, reason, approved_revision, operation_receipt_id)
+            VALUES ({request.Id}, {request.JobId}, {decision.ActorId}, {decision.RecordedAt},
+                {decision.Reason}, {decision.ApprovedRevision}, {receiptId})
+            """, ct);
 }

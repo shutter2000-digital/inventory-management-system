@@ -15,10 +15,17 @@ public sealed record JobReductionRequest(Guid Id, Guid JobId, Guid RequirementId
     decimal ProposedQuantity, decimal EffectiveNetIssued, decimal OutstandingReserved, string ReviewToken,
     string ScopeReference, string Reason, Guid RequestedBy, DateTimeOffset RequestedAt);
 
+public sealed record JobReductionDecision(Guid ActorId, DateTimeOffset RecordedAt, string Reason, long? ApprovedRevision);
+
+public sealed record JobReductionReview(JobReductionRequest Request, JobReductionDecision? Decision,
+    string? ReviewToken = null, string? ApprovalBlocker = null);
+
 public interface IJobReductionStore
 {
     Task<JobReductionRequest?> ReadAsync(Guid jobId, Guid requestId, Guid? requesterId, CancellationToken ct);
     Task InsertAsync(JobReductionRequest request, Guid receiptId, CancellationToken ct);
+    Task<JobReductionDecision?> ReadDecisionAsync(Guid requestId, CancellationToken ct);
+    Task InsertDecisionAsync(JobReductionRequest request, JobReductionDecision decision, Guid receiptId, CancellationToken ct);
 }
 
 public sealed class JobRequirementReductions(IBusinessOperations operations, IStockWriter stock,
@@ -29,23 +36,104 @@ public sealed class JobRequirementReductions(IBusinessOperations operations, ISt
     public static readonly BusinessAction CreateAction = new(Create, PermissionKeys.JobsExceptionRequest, Target,
         BusinessResponseScope.FactoryManagerJob, [PermissionKeys.JobsActivate, PermissionKeys.JobsRead]);
 
-    private static readonly BusinessAction ReviewAccess = new("ReviewJobRequirementReduction", PermissionKeys.JobsExceptionApprove,
-        Target, BusinessResponseScope.StandardJob, [PermissionKeys.DirectorDecide]);
+    public const string Approve = "ApproveJobRequirementReduction";
+    public const string RejectDecision = "RejectJobRequirementReduction";
+    public static readonly BusinessAction ApproveAction = new(Approve, PermissionKeys.JobsExceptionApprove,
+        JobCommands.Target, BusinessResponseScope.StandardJob, [PermissionKeys.DirectorDecide, PermissionKeys.JobsRead]);
+    public static readonly BusinessAction RejectAction = ApproveAction with { Name = RejectDecision };
 
-    public AccessDecision ReadAccess => ReviewAccess.Check(authorization.Actor) == AccessDecision.Allowed
+    public AccessDecision ReadAccess => ApproveAction.Check(authorization.Actor) == AccessDecision.Allowed
         ? AccessDecision.Allowed : CreateAction.Check(authorization.Actor);
 
-    public Task<JobReductionRequest?> ReadAsync(Guid jobId, Guid requestId, CancellationToken ct) =>
-        reductions.ReadAsync(jobId, requestId, ReviewAccess.Check(authorization.Actor) == AccessDecision.Allowed
-            ? null : authorization.Actor!.UserId, ct);
+    public async Task<JobReductionReview?> ReadAsync(Guid jobId, Guid requestId, CancellationToken ct)
+    {
+        var reviewer = ApproveAction.Check(authorization.Actor) == AccessDecision.Allowed;
+        var actor = authorization.Actor!;
+        var request = await reductions.ReadAsync(jobId, requestId, reviewer ? null : actor.UserId, ct);
+        if (request is null) return null;
+        var decision = await reductions.ReadDecisionAsync(requestId, ct);
+        if (decision is not null || !reviewer || request.RequestedBy == actor.UserId) return new(request, decision);
+
+        var latest = await readiness.ReadAsync(jobId, discloseAvailability: false, ct);
+        return latest is not null && HasCurrentBasis(request, latest.Job, latest.Materials)
+            ? new(request, null, DecisionToken(request, actor.UserId))
+            : new(request, null, ApprovalBlocker: Stale.Code);
+    }
+
+    public Task<BusinessResult<JobReductionReview>> DecideAsync(Guid jobId, Guid requestId, Guid key, string reason,
+        string? proof, bool approve, CancellationToken ct)
+    {
+        var action = approve ? ApproveAction : RejectAction;
+        var access = action.Check(authorization.Actor);
+        if (access != AccessDecision.Allowed)
+            return Task.FromResult(BusinessResult<JobReductionReview>.Reject(BusinessFailure.Denied(access)));
+        if (!Meaningful(reason))
+            return Task.FromResult(BusinessResult<JobReductionReview>.Reject(
+                BusinessFailure.Invalid("reason", "Supply a meaningful decision reason of up to 1000 characters.")));
+        if (approve && !ValidToken(proof))
+            return Task.FromResult(BusinessResult<JobReductionReview>.Reject(
+                BusinessFailure.Invalid("reviewToken", "Supply the current Director review token.")));
+
+        var normalizedReason = reason.Trim();
+        return operations.ExecuteAsync(new BusinessOperation(key, action.Name, jobId), new { requestId, normalizedReason, proof },
+            (tx, token) => StageDecisionAsync(jobId, requestId, normalizedReason, proof, approve, tx, token), ct);
+    }
+
+    private async Task<BusinessResult<JobReductionReview>> StageDecisionAsync(Guid jobId, Guid requestId, string reason,
+        string? proof, bool approve, BusinessTransaction tx, CancellationToken ct)
+    {
+        var locked = await stock.LockAsync(new StockLockPlan([], [jobId]), ct);
+        if (locked.Failure is { } failure) return BusinessResult<JobReductionReview>.Reject(failure);
+        var job = locked.Jobs.Single();
+        var request = await reductions.ReadAsync(jobId, requestId, null, ct);
+        if (request is null) return BusinessResult<JobReductionReview>.Reject(BusinessFailure.NotFound);
+
+        var access = IndependentApproval.Check(tx.Actor, ApprovalKind.JobException, request.RequestedBy);
+        if (access != AccessDecision.Allowed) return BusinessResult<JobReductionReview>.Reject(BusinessFailure.Denied(access));
+        if (await reductions.ReadDecisionAsync(requestId, ct) is not null)
+            return BusinessResult<JobReductionReview>.Reject(new(409, "job.reductionAlreadyDecided", "This request already has a decision."));
+
+        long? approvedRevision = null;
+        if (approve)
+        {
+            var facts = await readiness.ReadMaterialsAsync(job, discloseAvailability: false, ct);
+            if (!HasCurrentBasis(request, job, facts) || proof != DecisionToken(request, tx.Actor.UserId))
+                return BusinessResult<JobReductionReview>.Reject(Stale);
+            approvedRevision = checked(job.CurrentRequirementRevision + 1);
+        }
+
+        var decision = new JobReductionDecision(tx.Actor.UserId, tx.RecordedAt, reason, approvedRevision);
+        await reductions.InsertDecisionAsync(request, decision, tx.ReceiptId, ct);
+
+        var status = approve ? "approved" : "rejected";
+        var before = new { requestId, status = "pending", request.RequirementId, revision = job.CurrentApprovedRevision };
+        var after = new { requestId, status, request.RequirementId,
+            revision = approvedRevision ?? job.CurrentApprovedRevision, quantity = approve ? (decimal?)request.ProposedQuantity : null };
+        return BusinessResult<JobReductionReview>.Change(new(request, decision),
+            new BusinessAudit(JobCommands.Target, jobId, before, after, $"Requirement reduction {status}",
+                [new(Target, requestId)]));
+    }
+
+    private static bool HasCurrentBasis(JobReductionRequest request, Job job, IReadOnlyList<JobMaterialFacts> facts) =>
+        job.Status == JobStatus.Active && job.Version == request.JobVersion
+        && job.OriginalApprovedRevision == request.OriginalApprovedRevision && job.CurrentApprovedRevision == request.ApprovedRevision
+        && JobReadiness.ReviewToken(job, facts) == request.ReviewToken;
+
+    private static string DecisionToken(JobReductionRequest request, Guid reviewerId) =>
+        OperationFingerprint.Compute("ReviewJobRequirementReduction", request.Id, new { reviewerId, request.ReviewToken });
+
+    private static bool ValidToken(string? value) =>
+        value is { Length: 64 } && value.All(c => c is >= '0' and <= '9' or >= 'a' and <= 'f');
+
+    private static bool Meaningful(string? reason) =>
+        !string.IsNullOrWhiteSpace(reason) && CatalogueText.ValidText(reason, CatalogueText.NotesLength) && reason.Any(char.IsLetterOrDigit);
 
     public Task<BusinessResult<JobReductionRequest>> CreateAsync(Guid jobId, Guid key, CreateJobReductionInput input, CancellationToken ct)
     {
         var access = CreateAction.Check(authorization.Actor);
         if (access != AccessDecision.Allowed) return Task.FromResult(Reject(BusinessFailure.Denied(access)));
         if (input.RequirementId == Guid.Empty || input.ExpectedJobVersion < 0 || input.ExpectedApprovedRevision <= 0
-            || input.ExpectedRequirementVersion < 0 || input.ReviewToken is not { Length: 64 }
-            || input.ReviewToken.Any(c => c is not (>= '0' and <= '9' or >= 'a' and <= 'f')))
+            || input.ExpectedRequirementVersion < 0 || !ValidToken(input.ReviewToken))
             return Task.FromResult(Reject(BusinessFailure.Invalid("reviewToken", "Supply the current approved requirement and job review basis.")));
         if (!JobRequirement.IsPositiveQuantity(input.ProposedApprovedQuantity)
             || !QuantityLimits.FitsPrecision(input.ProposedApprovedQuantity, QuantityLimits.MaximumPrecision))
@@ -55,8 +143,7 @@ public sealed class JobRequirementReductions(IBusinessOperations operations, ISt
         if (!CatalogueText.TryCreate(input.ScopeReference, Reservation.SignOffReferenceLength, out var scope)
             || !scope.Display.Any(char.IsLetterOrDigit) || scope.Display.Any(char.IsControl))
             return Task.FromResult(Reject(BusinessFailure.Invalid("scopeReference", "Supply a single-line reference to the revised scope or drawing.")));
-        if (string.IsNullOrWhiteSpace(input.Reason) || !CatalogueText.ValidText(input.Reason, CatalogueText.NotesLength)
-            || !input.Reason.Any(char.IsLetterOrDigit))
+        if (!Meaningful(input.Reason))
             return Task.FromResult(Reject(BusinessFailure.Invalid("reason", "Supply a meaningful reason of up to 1000 characters.")));
 
         var normalized = input with { ScopeReference = scope.Display, Reason = input.Reason.Trim() };

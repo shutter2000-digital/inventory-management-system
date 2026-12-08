@@ -50,6 +50,7 @@ public sealed class PostgreSqlMigrationTests
     [InlineData("20261207200209_ControlledStockDispositions", 18)]
     [InlineData("20261208120000_StaffAccountReceipts", 19)]
     [InlineData("20261208143000_ReceiptCorrections", 20)]
+    [InlineData("20261208154000_JobRequirementReductionRequests", 21)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -106,8 +107,8 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(21, reader.GetInt64(2));
-            Assert.Equal(29, reader.GetInt64(3));
+            Assert.Equal(22, reader.GetInt64(2));
+            Assert.Equal(30, reader.GetInt64(3));
             Assert.Equal(12, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
@@ -168,6 +169,9 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE ims.job_requirement_reduction_requests SET reason = 'changed'",
             "DELETE FROM ims.job_requirement_reduction_requests",
             "TRUNCATE TABLE ims.job_requirement_reduction_requests",
+            "UPDATE ims.job_requirement_reduction_decisions SET reason = 'changed'",
+            "DELETE FROM ims.job_requirement_reduction_decisions",
+            "TRUNCATE TABLE ims.job_requirement_reduction_decisions",
             "DELETE FROM ims.reservations",
             "TRUNCATE TABLE ims.reservations",
             "UPDATE ims.reservations SET allocated_quantity = 99",

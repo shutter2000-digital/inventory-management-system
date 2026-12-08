@@ -33,7 +33,7 @@ The table describes the company target. Authority still depends on the implement
 
 Combine legitimate role grants and enforce resource scope and independent actors on the resulting action. Shared workstations use distinct named accounts. Clear account-specific state on sign-out or switching. Any approved physical performer field remains separate from the authenticated posting actor.
 
-IMS-030 requirement reduction submission requires the Factory Manager role plus `jobs.exception.request`, `jobs.activate` and `jobs.read`. A requester can read their own evidence. A Director with `jobs.exception.approve`, `controls.director.decide` and `jobs.read` can read evidence for independent review. This stage exposes submission and evidence reads.
+IMS-030 requirement reduction submission requires the Factory Manager role plus `jobs.exception.request`, `jobs.activate` and `jobs.read`. A requester can read their own evidence. A Director with `jobs.exception.approve`, `controls.director.decide` and `jobs.read` can read the evidence and decide a request submitted by another staff member. These grants also apply when recovering or replaying a decision.
 
 ## 4. Permission catalogue and role matrix
 

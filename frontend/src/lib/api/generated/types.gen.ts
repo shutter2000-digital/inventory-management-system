@@ -120,6 +120,11 @@ export type ApiProblemDetails = {
     type: string;
 };
 
+export type ApproveJobReductionRequest = {
+    reason: string;
+    reviewToken: string;
+};
+
 export type ApproveStockControlRequest = {
     expectedVersion: RevisionString;
     reason: string;
@@ -509,8 +514,17 @@ export type JobReallocationOperationDto = {
     sourceJobVersion: RevisionString;
 };
 
+export type JobReductionDecisionDto = {
+    actorId: string;
+    approvedRevision: null | RevisionString;
+    reason: string;
+    recordedAt: string;
+};
+
 export type JobReductionRequestDto = {
+    approvalBlocker?: null | string;
     approvedRevision: RevisionString;
+    decision?: null | JobReductionDecisionDto;
     effectiveNetIssued: DecimalString;
     id: string;
     jobId: string;
@@ -524,6 +538,7 @@ export type JobReductionRequestDto = {
     requestedBy: string;
     requirementId: string;
     requirementVersion: RevisionString;
+    reviewToken?: null | string;
     scopeReference: string;
     status: string;
 };
@@ -1129,6 +1144,10 @@ export type RecordStockCountRequest = {
     materialId: string;
     notes?: null | string;
     observedQuantity: DecimalString;
+};
+
+export type RejectJobReductionRequest = {
+    reason: string;
 };
 
 export type RejectStockControlRequest = {
@@ -3014,6 +3033,154 @@ export type GetJobRequirementReductionResponses = {
 };
 
 export type GetJobRequirementReductionResponse = GetJobRequirementReductionResponses[keyof GetJobRequirementReductionResponses];
+
+export type ApproveJobRequirementReductionData = {
+    body: ApproveJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/approve';
+};
+
+export type ApproveJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveJobRequirementReductionError = ApproveJobRequirementReductionErrors[keyof ApproveJobRequirementReductionErrors];
+
+export type ApproveJobRequirementReductionResponses = {
+    /**
+     * OK
+     */
+    200: JobReductionRequestDto;
+};
+
+export type ApproveJobRequirementReductionResponse = ApproveJobRequirementReductionResponses[keyof ApproveJobRequirementReductionResponses];
+
+export type RejectJobRequirementReductionData = {
+    body: RejectJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/reject';
+};
+
+export type RejectJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectJobRequirementReductionError = RejectJobRequirementReductionErrors[keyof RejectJobRequirementReductionErrors];
+
+export type RejectJobRequirementReductionResponses = {
+    /**
+     * OK
+     */
+    200: JobReductionRequestDto;
+};
+
+export type RejectJobRequirementReductionResponse = RejectJobRequirementReductionResponses[keyof RejectJobRequirementReductionResponses];
 
 export type GetJobRequirementRevisionData = {
     body?: never;
