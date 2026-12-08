@@ -17,7 +17,7 @@ import { AdjustmentStatus, MaterialLabel, useMaterialIdentity } from "@/features
 import { MovementKind, movementLabels, SignedQuantity } from "@/features/stock/movement-values"
 import type { AdjustmentDto, JobUsageDto, ReportBalanceRow, StockCountDto, StockMovementDto } from "@/lib/api/generated/types.gen"
 import { zReportJobUsageResponse, zReportStockBalancesResponse, zReportStockCountsResponse,
-  zReportStockDiscrepanciesResponse, zReportStockMovementsResponse } from "@/lib/api/generated/zod.gen"
+  zReportStockDiscrepanciesResponse, zReportStockMovementsResponse, zStockMovementDto } from "@/lib/api/generated/zod.gen"
 import { hasPermission, hasStandardMaterialScope, meetsRequirement, permissions as p } from "@/lib/auth/permissions"
 import { reportingAccess, type ReportView } from "@/lib/auth/reporting-access"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
@@ -168,7 +168,7 @@ function BalancesReport() {
   </>
 }
 
-const movementKinds = z.enum(["opening", "receipt", "issue", "in_stock_waste", "reusable_return", "adjustment"])
+const movementKinds = zStockMovementDto.shape.kind
 const movementChoices = [["all", "All movement types"], ...Object.entries(movementLabels)] as const
 const movementColumns: InventoryColumn<StockMovementDto>[] = [
   { accessorKey: "effectiveDate", header: "Effective date", cell: ({ row }) => <RecordLink to={movementPath(row.original.id)}>{row.original.effectiveDate}</RecordLink> },

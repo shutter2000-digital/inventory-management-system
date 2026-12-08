@@ -877,6 +877,13 @@ export type PageResponseOfOpeningBatchSummaryDto = {
     totalCount: number;
 };
 
+export type PageResponseOfReceiptCorrectionSummaryDto = {
+    items: Array<ReceiptCorrectionSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfReservationEventDto = {
     items: Array<ReservationEventDto>;
     page: number;
@@ -988,6 +995,82 @@ export type ReallocateJobStockRequest = {
     lines: Array<ReallocateJobStockLineRequest>;
     reason: string;
     sourceJobId: string;
+};
+
+export type ReceiptCorrectionCreateDto = {
+    evidence: ReceiptCorrectionEvidenceDto;
+    lines: Array<ReceiptCorrectionLineDto>;
+    reason: string;
+};
+
+export type ReceiptCorrectionDecisionDto = {
+    actorId: string;
+    availableAfter: null | DecimalString;
+    movementId: null | string;
+    onHandAfter: null | DecimalString;
+    postingId: null | string;
+    quantityDelta: null | DecimalString;
+    reason: string;
+    recordedAt: string;
+    reservedAfter: null | DecimalString;
+};
+
+export type ReceiptCorrectionDto = {
+    approvalBlocker: null | string;
+    baseUnitId: string;
+    currentTarget: null | ReceiptCorrectionTargetDto;
+    decision: null | ReceiptCorrectionDecisionDto;
+    evidence: ReceiptCorrectionEvidenceDto;
+    reason: string;
+    reconciliationReference: string;
+    reviewToken: null | string;
+    reviewedOnHand: DecimalString;
+    reviewedPhysicalVersion: RevisionString;
+    reviewedReserved: DecimalString;
+    reviewedStockVersion: RevisionString;
+    summary: ReceiptCorrectionSummaryDto;
+    version: RevisionString;
+};
+
+export type ReceiptCorrectionEvidenceDto = {
+    kind: string;
+    reference: string;
+};
+
+export type ReceiptCorrectionLineDto = {
+    expectedPhysicalVersion: RevisionString;
+    expectedStockVersion: RevisionString;
+    expectedTargetToken: string;
+    quantity: DecimalString;
+    reconciliationReference: string;
+    reservationTreatment: string;
+    targetMovementId: string;
+};
+
+export type ReceiptCorrectionSummaryDto = {
+    id: string;
+    materialId: string;
+    movementId: string;
+    quantity: DecimalString;
+    requestedAt: string;
+    requestedBy: string;
+    status: string;
+};
+
+export type ReceiptCorrectionTargetDto = {
+    available: DecimalString;
+    baseUnitId: string;
+    eligible: boolean;
+    laterDeduction: boolean;
+    materialId: string;
+    movementId: string;
+    physicalVersion: RevisionString;
+    postingId: string;
+    precision: number | string;
+    receivedQuantity: DecimalString;
+    remainingCorrectionQuantity: DecimalString;
+    stockVersion: RevisionString;
+    targetToken: string;
 };
 
 export type ReceiptLineRequest = {
@@ -1342,7 +1425,7 @@ export type StockMovementDto = {
     issueSource?: null | 'reserved' | 'unreserved_job' | 'non_job';
     jobCardReference?: null | string;
     jobId?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
     lineNo: number;
     materialCode: string;
     materialId: string;
@@ -1367,7 +1450,7 @@ export type StockPostingDto = {
     effectiveDate: string;
     id: string;
     issueReference?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
     movements: Array<StockMovementDto>;
     openingBatchId: null | string;
     reason: null | string;
@@ -4255,7 +4338,7 @@ export type ReportStockMovementsData = {
         /**
          * Filter by physical movement kind.
          */
-        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
         /**
          * Inclusive lower effective-date bound.
          */
@@ -4832,6 +4915,351 @@ export type GetStockBalanceResponses = {
 
 export type GetStockBalanceResponse = GetStockBalanceResponses[keyof GetStockBalanceResponses];
 
+export type ListCorrectionRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        scope?: 'mine' | 'review';
+        status?: 'pending' | 'posted' | 'rejected';
+    };
+    url: '/api/v1/stock/corrections';
+};
+
+export type ListCorrectionRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListCorrectionRequestsError = ListCorrectionRequestsErrors[keyof ListCorrectionRequestsErrors];
+
+export type ListCorrectionRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfReceiptCorrectionSummaryDto;
+};
+
+export type ListCorrectionRequestsResponse = ListCorrectionRequestsResponses[keyof ListCorrectionRequestsResponses];
+
+export type CreateCorrectionRequestData = {
+    body: ReceiptCorrectionCreateDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/corrections';
+};
+
+export type CreateCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateCorrectionRequestError = CreateCorrectionRequestErrors[keyof CreateCorrectionRequestErrors];
+
+export type CreateCorrectionRequestResponses = {
+    /**
+     * Created
+     */
+    201: ReceiptCorrectionDto;
+};
+
+export type CreateCorrectionRequestResponse = CreateCorrectionRequestResponses[keyof CreateCorrectionRequestResponses];
+
+export type GetReceiptCorrectionTargetData = {
+    body?: never;
+    path: {
+        movementId: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/targets/movements/{movementId}';
+};
+
+export type GetReceiptCorrectionTargetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetReceiptCorrectionTargetError = GetReceiptCorrectionTargetErrors[keyof GetReceiptCorrectionTargetErrors];
+
+export type GetReceiptCorrectionTargetResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionTargetDto;
+};
+
+export type GetReceiptCorrectionTargetResponse = GetReceiptCorrectionTargetResponses[keyof GetReceiptCorrectionTargetResponses];
+
+export type GetCorrectionRequestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/{id}';
+};
+
+export type GetCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetCorrectionRequestError = GetCorrectionRequestErrors[keyof GetCorrectionRequestErrors];
+
+export type GetCorrectionRequestResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionDto;
+};
+
+export type GetCorrectionRequestResponse = GetCorrectionRequestResponses[keyof GetCorrectionRequestResponses];
+
+export type ApproveCorrectionRequestData = {
+    body: ApproveStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/{id}/approve';
+};
+
+export type ApproveCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveCorrectionRequestError = ApproveCorrectionRequestErrors[keyof ApproveCorrectionRequestErrors];
+
+export type ApproveCorrectionRequestResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionDto;
+};
+
+export type ApproveCorrectionRequestResponse = ApproveCorrectionRequestResponses[keyof ApproveCorrectionRequestResponses];
+
+export type RejectCorrectionRequestData = {
+    body: RejectStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/{id}/reject';
+};
+
+export type RejectCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectCorrectionRequestError = RejectCorrectionRequestErrors[keyof RejectCorrectionRequestErrors];
+
+export type RejectCorrectionRequestResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionDto;
+};
+
+export type RejectCorrectionRequestResponse = RejectCorrectionRequestResponses[keyof RejectCorrectionRequestResponses];
+
 export type ListStockCountsData = {
     body?: never;
     path?: never;
@@ -5199,7 +5627,7 @@ export type ListStockMovementsData = {
         /**
          * Filter by physical movement kind.
          */
-        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment';
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
         /**
          * Inclusive lower effective-date bound.
          */
