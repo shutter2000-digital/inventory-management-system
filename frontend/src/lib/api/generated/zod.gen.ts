@@ -62,6 +62,13 @@ export const zChangePasswordRequest = z.object({
     newPassword: z.string().min(1).max(1024)
 });
 
+export const zClosureActivity = z.object({
+    id: z.uuid(),
+    kind: z.string(),
+    requirementId: z.uuid(),
+    sourceIssueId: z.uuid().nullish()
+});
+
 export const zCreateAdjustmentRequest = z.object({
     countId: z.uuid(),
     reason: z.string().min(1).max(1000)
@@ -96,11 +103,70 @@ export const zClosureMaterialDto = z.object({
     unitSymbol: z.string()
 });
 
+export const zCreateJobOverrunDto = z.object({
+    expectedBasisToken: z.string().regex(/^[0-9a-f]{64}$/),
+    quantity: zDecimalString,
+    reason: z.string().min(1).max(1000),
+    requirementId: z.uuid()
+});
+
 export const zCreateWasteReplacementDto = z.object({
     expectedBasisToken: z.string().regex(/^[0-9a-f]{64}$/),
     quantity: zDecimalString,
     reason: z.string().min(1).max(1000),
     wasteId: z.uuid()
+});
+
+export const zExceptionalClosureConfirmationDto = z.object({
+    customerHandoverConfirmed: z.boolean(),
+    externalHandoverReference: z.string().nullish(),
+    installationConfirmed: z.boolean(),
+    materialReconciliationConfirmed: z.boolean(),
+    supervisorConfirmation: z.string()
+});
+
+export const zExceptionalClosureDecision = z.object({
+    actorId: z.uuid(),
+    approved: z.boolean(),
+    reason: z.string(),
+    recordedAt: z.iso.datetime({ offset: true })
+});
+
+export const zExceptionalClosureLineDto = z.object({
+    accountedQuantity: z.string().regex(/^(0|[1-9][0-9]{0,21})([.][0-9]{1,6})?$/),
+    evidenceReference: z.string(),
+    requirementId: z.uuid(),
+    retentionReason: z.string().nullish(),
+    shortfallReason: z.string().nullish()
+});
+
+export const zCreateExceptionalClosureRequest = z.object({
+    confirmation: zExceptionalClosureConfirmationDto.nullish(),
+    lines: z.array(zExceptionalClosureLineDto),
+    reason: z.string(),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/),
+    variant: z.string()
+});
+
+export const zExceptionalClosureMaterialDto = z.object({
+    approved: zDecimalString,
+    installationTarget: z.string(),
+    issued: z.string(),
+    materialCode: z.string(),
+    materialName: z.string(),
+    ordinaryGrossIssued: z.string(),
+    ordinaryIssued: zDecimalString,
+    overrun: z.string(),
+    precision: z.union([
+        z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+        z.string().regex(/^-?(?:0|[1-9]\d*)$/)
+    ]),
+    replacement: zDecimalString,
+    requirementId: z.uuid(),
+    reserved: zDecimalString,
+    returned: z.string(),
+    unit: z.string(),
+    waste: zDecimalString
 });
 
 export const zHealthResponse = z.object({
@@ -112,6 +178,14 @@ export const zIssueDispositionCapacityDto = z.object({
     effectiveReturnedQuantity: zDecimalString,
     issuedQuantity: zDecimalString,
     remainingDispositionCapacity: zDecimalString
+});
+
+export const zJobHandoverConfirmation = z.object({
+    customerHandoverConfirmed: z.boolean(),
+    externalHandoverReference: z.string().nullable(),
+    installationConfirmed: z.boolean(),
+    materialReconciliationConfirmed: z.boolean(),
+    supervisorConfirmation: z.string()
 });
 
 export const zJobHandoverConfirmationDto = z.object({
@@ -600,6 +674,40 @@ export const zDecideAdjustmentRequest = z.object({
     reason: z.string().min(1).max(1000)
 });
 
+export const zExceptionalClosureReservationDto = z.object({
+    id: z.uuid(),
+    quantity: zDecimalString,
+    requirementId: z.uuid(),
+    version: zRevisionString
+});
+
+export const zExceptionalClosureBasisDto = z.object({
+    activity: z.array(zClosureActivity),
+    approvedRevision: zRevisionString,
+    jobId: z.uuid(),
+    jobVersion: zRevisionString,
+    materials: z.array(zExceptionalClosureMaterialDto),
+    originalRevision: zRevisionString,
+    reservations: z.array(zExceptionalClosureReservationDto),
+    reviewToken: z.string()
+});
+
+export const zExceptionalClosureRequestDto = z.object({
+    approvalBlocker: z.string().nullable(),
+    basis: zExceptionalClosureBasisDto,
+    confirmation: zJobHandoverConfirmation.nullable(),
+    decision: zExceptionalClosureDecision.nullable(),
+    id: z.uuid(),
+    jobId: z.uuid(),
+    lines: z.array(zExceptionalClosureLineDto),
+    reason: z.string(),
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: z.uuid(),
+    reviewToken: z.string().nullable(),
+    status: z.string(),
+    variant: z.string()
+});
+
 export const zJobClosureEvidenceDto = z.object({
     actorId: z.uuid(),
     approvedRevision: zRevisionString.nullable(),
@@ -635,8 +743,10 @@ export const zJobMaterialReadinessDto = z.object({
     currentAvailable: zDecimalString.nullable(),
     currentlyCoverableShortage: zDecimalString.nullable(),
     effectiveNetIssued: zDecimalString,
+    effectiveOverrun: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/).nullish(),
     effectivePostIssueWaste: zDecimalString,
     effectiveWasteReplacement: z.string().regex(/^-?(0|[1-9][0-9]{0,11})([.][0-9]{1,6})?$/).optional(),
+    executedOverrun: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/).nullish(),
     fullyNetIssued: z.boolean(),
     grossIssued: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
     material: zJobMaterialDto,
@@ -650,6 +760,31 @@ export const zJobMaterialReadinessDto = z.object({
     stockPhysicalVersion: zRevisionString.nullable(),
     stockVersion: zRevisionString.nullable(),
     unallocatedDemand: zDecimalString
+});
+
+export const zJobOverrunBasisDto = z.object({
+    approvedQuantity: zDecimalString,
+    approvedRevision: zRevisionString,
+    available: zDecimalString,
+    baseUnitId: z.uuid(),
+    basisToken: z.string(),
+    effectiveOverrun: z.string(),
+    eligible: z.boolean(),
+    executedOverrun: z.string(),
+    jobId: z.uuid(),
+    jobVersion: zRevisionString,
+    materialId: z.uuid(),
+    ordinaryNetIssued: zDecimalString,
+    originalApprovedRevision: zRevisionString,
+    outstandingReserved: zDecimalString,
+    physicalVersion: zRevisionString,
+    precision: z.union([
+        z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+        z.string().regex(/^-?(?:0|[1-9]\d*)$/)
+    ]),
+    requirementId: z.uuid(),
+    requirementVersion: zRevisionString,
+    stockVersion: zRevisionString
 });
 
 export const zJobReadinessDto = z.object({
@@ -1799,6 +1934,27 @@ export const zWasteReplacementDecisionDto = z.object({
     recordedAt: z.iso.datetime({ offset: true })
 });
 
+export const zJobOverrunDto = z.object({
+    approvalBlocker: z.string().nullable(),
+    approvedRevision: zRevisionString,
+    baseUnitId: z.uuid(),
+    decision: zWasteReplacementDecisionDto.nullable(),
+    id: z.uuid(),
+    jobId: z.uuid(),
+    materialId: z.uuid(),
+    quantity: zDecimalString,
+    reason: z.string(),
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: z.uuid(),
+    requirementId: z.uuid(),
+    reviewToken: z.string().nullable(),
+    reviewedOnHand: zDecimalString,
+    reviewedPhysicalVersion: zRevisionString,
+    reviewedReserved: zDecimalString,
+    reviewedStockVersion: zRevisionString,
+    status: z.string()
+});
+
 export const zWasteReplacementDto = z.object({
     approvalBlocker: z.string().nullable(),
     approvedRevision: zRevisionString,
@@ -2151,6 +2307,145 @@ export const zCompleteJobPath = z.object({
  * OK
  */
 export const zCompleteJobResponse = zJobClosureResultDto;
+
+export const zCreateExceptionalJobClosureBody = zCreateExceptionalClosureRequest;
+
+export const zCreateExceptionalJobClosureHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zCreateExceptionalJobClosurePath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * Created
+ */
+export const zCreateExceptionalJobClosureResponse = zExceptionalClosureRequestDto;
+
+export const zGetExceptionalJobClosureBasisPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetExceptionalJobClosureBasisResponse = zExceptionalClosureBasisDto;
+
+export const zGetExceptionalJobClosurePath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetExceptionalJobClosureResponse = zExceptionalClosureRequestDto;
+
+export const zApproveExceptionalJobClosureBody = zApproveJobReductionRequest;
+
+export const zApproveExceptionalJobClosureHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApproveExceptionalJobClosurePath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApproveExceptionalJobClosureResponse = zJobClosureResultDto;
+
+export const zRejectExceptionalJobClosureBody = zRejectJobReductionRequest;
+
+export const zRejectExceptionalJobClosureHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectExceptionalJobClosurePath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectExceptionalJobClosureResponse = zExceptionalClosureRequestDto;
+
+export const zCreateJobOverrunBody = zCreateJobOverrunDto;
+
+export const zCreateJobOverrunHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zCreateJobOverrunPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * Created
+ */
+export const zCreateJobOverrunResponse = zJobOverrunDto;
+
+export const zGetJobOverrunBasisPath = z.object({
+    id: z.uuid(),
+    requirementId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetJobOverrunBasisResponse = zJobOverrunBasisDto;
+
+export const zGetJobOverrunPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetJobOverrunResponse = zJobOverrunDto;
+
+export const zApproveJobOverrunBody = zApproveWasteReplacementDto;
+
+export const zApproveJobOverrunHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApproveJobOverrunPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApproveJobOverrunResponse = zJobOverrunDto;
+
+export const zRejectJobOverrunBody = zRejectWasteReplacementDto;
+
+export const zRejectJobOverrunHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectJobOverrunPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectJobOverrunResponse = zJobOverrunDto;
 
 export const zGetJobReadinessPath = z.object({
     id: z.uuid()

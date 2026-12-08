@@ -9,6 +9,7 @@ import {
 import { Button } from "@/components/ui/button"
 import { useBusinessOperation } from "@/lib/api/use-business-operation"
 import { useAuthSession } from "@/lib/auth/use-session"
+import { jobExceptionRequestTypes } from "@/lib/navigation/job-paths"
 import { receivePath } from "@/lib/navigation/inventory-paths"
 import { CopyOperationReference } from "./copy-operation-reference"
 
@@ -33,7 +34,7 @@ export function OperationStatusPanel() {
     if (!references?.length || !operationId) return
     let active = true
     void import("@/features/catalogue/api").then(({ referencePath }) => {
-      const jobRequest = references.find((reference) => reference.type === "job_requirement_reduction" || reference.type === "job_waste_replacement")
+      const jobRequest = references.find((reference) => jobExceptionRequestTypes.includes(reference.type))
       const targets = reallocation ? references.filter((reference) => reference.type === "job")
         : jobRequest ? [jobRequest, ...references.filter((reference) => reference !== jobRequest)] : references
       const paths = targets.flatMap((reference, index) => {

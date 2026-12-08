@@ -61,7 +61,7 @@ public sealed class StockControlUpgradeTests(AuthenticationDatabaseFixture datab
             .UseNpgsql(database.Migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(Previous);
-        Assert.Equal([Current, "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement"], await context.Database.GetPendingMigrationsAsync());
+        Assert.Equal([Current, "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement", "20261208200000_ExceptionalJobClosures", "20261208201000_JobOverruns", "20261208202000_JobReductionReservationReleases"], await context.Database.GetPendingMigrationsAsync());
         await using (var owner = new NpgsqlConnection(database.Migration))
         {
             await owner.OpenAsync();

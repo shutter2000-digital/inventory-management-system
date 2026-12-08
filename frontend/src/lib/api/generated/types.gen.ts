@@ -197,6 +197,13 @@ export type ChangePasswordRequest = {
     newPassword: string;
 };
 
+export type ClosureActivity = {
+    id: string;
+    kind: string;
+    requirementId: string;
+    sourceIssueId?: null | string;
+};
+
 export type ClosureMaterialDto = {
     approvedQuantity: null | DecimalString;
     baseUnitId: string;
@@ -296,6 +303,21 @@ export type CreateAdjustmentRequest = {
     reason: string;
 };
 
+export type CreateExceptionalClosureRequest = {
+    confirmation?: null | ExceptionalClosureConfirmationDto;
+    lines: Array<ExceptionalClosureLineDto>;
+    reason: string;
+    reviewToken: string;
+    variant: string;
+};
+
+export type CreateJobOverrunDto = {
+    expectedBasisToken: string;
+    quantity: DecimalString;
+    reason: string;
+    requirementId: string;
+};
+
 export type CreateJobReductionRequest = {
     confirmScopeRevision: boolean;
     expectedApprovedRevision: RevisionString;
@@ -373,6 +395,81 @@ export type DecideAdjustmentRequest = {
  */
 export type DecimalString = string;
 
+export type ExceptionalClosureBasisDto = {
+    activity: Array<ClosureActivity>;
+    approvedRevision: RevisionString;
+    jobId: string;
+    jobVersion: RevisionString;
+    materials: Array<ExceptionalClosureMaterialDto>;
+    originalRevision: RevisionString;
+    reservations: Array<ExceptionalClosureReservationDto>;
+    reviewToken: string;
+};
+
+export type ExceptionalClosureConfirmationDto = {
+    customerHandoverConfirmed: boolean;
+    externalHandoverReference?: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    supervisorConfirmation: string;
+};
+
+export type ExceptionalClosureDecision = {
+    actorId: string;
+    approved: boolean;
+    reason: string;
+    recordedAt: string;
+};
+
+export type ExceptionalClosureLineDto = {
+    accountedQuantity: string;
+    evidenceReference: string;
+    requirementId: string;
+    retentionReason?: null | string;
+    shortfallReason?: null | string;
+};
+
+export type ExceptionalClosureMaterialDto = {
+    approved: DecimalString;
+    installationTarget: string;
+    issued: string;
+    materialCode: string;
+    materialName: string;
+    ordinaryGrossIssued: string;
+    ordinaryIssued: DecimalString;
+    overrun: string;
+    precision: number | string;
+    replacement: DecimalString;
+    requirementId: string;
+    reserved: DecimalString;
+    returned: string;
+    unit: string;
+    waste: DecimalString;
+};
+
+export type ExceptionalClosureRequestDto = {
+    approvalBlocker: null | string;
+    basis: ExceptionalClosureBasisDto;
+    confirmation: null | JobHandoverConfirmation;
+    decision: null | ExceptionalClosureDecision;
+    id: string;
+    jobId: string;
+    lines: Array<ExceptionalClosureLineDto>;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    reviewToken: null | string;
+    status: string;
+    variant: string;
+};
+
+export type ExceptionalClosureReservationDto = {
+    id: string;
+    quantity: DecimalString;
+    requirementId: string;
+    version: RevisionString;
+};
+
 export type HealthResponse = {
     status: string;
 };
@@ -440,6 +537,14 @@ export type JobDetailDto = {
     requirementRevision: JobRequirementRevisionDto;
 };
 
+export type JobHandoverConfirmation = {
+    customerHandoverConfirmed: boolean;
+    externalHandoverReference: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    supervisorConfirmation: string;
+};
+
 export type JobHandoverConfirmationDto = {
     customerHandoverConfirmed: boolean;
     externalHandoverReference: null | string;
@@ -470,11 +575,13 @@ export type JobMaterialReadinessDto = {
     currentAvailable: null | DecimalString;
     currentlyCoverableShortage: null | DecimalString;
     effectiveNetIssued: DecimalString;
+    effectiveOverrun?: null | string;
     effectivePostIssueWaste: DecimalString;
     /**
      * Exact signed decimal with at most 12 integer and six fractional digits.
      */
     effectiveWasteReplacement?: string;
+    executedOverrun?: null | string;
     fullyNetIssued: boolean;
     grossIssued: string;
     material: JobMaterialDto;
@@ -488,6 +595,49 @@ export type JobMaterialReadinessDto = {
     stockPhysicalVersion: null | RevisionString;
     stockVersion: null | RevisionString;
     unallocatedDemand: DecimalString;
+};
+
+export type JobOverrunBasisDto = {
+    approvedQuantity: DecimalString;
+    approvedRevision: RevisionString;
+    available: DecimalString;
+    baseUnitId: string;
+    basisToken: string;
+    effectiveOverrun: string;
+    eligible: boolean;
+    executedOverrun: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    materialId: string;
+    ordinaryNetIssued: DecimalString;
+    originalApprovedRevision: RevisionString;
+    outstandingReserved: DecimalString;
+    physicalVersion: RevisionString;
+    precision: number | string;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    stockVersion: RevisionString;
+};
+
+export type JobOverrunDto = {
+    approvalBlocker: null | string;
+    approvedRevision: RevisionString;
+    baseUnitId: string;
+    decision: null | WasteReplacementDecisionDto;
+    id: string;
+    jobId: string;
+    materialId: string;
+    quantity: DecimalString;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    requirementId: string;
+    reviewToken: null | string;
+    reviewedOnHand: DecimalString;
+    reviewedPhysicalVersion: RevisionString;
+    reviewedReserved: DecimalString;
+    reviewedStockVersion: RevisionString;
+    status: string;
 };
 
 export type JobReadinessDto = {
@@ -2988,6 +3138,623 @@ export type CompleteJobResponses = {
 };
 
 export type CompleteJobResponse = CompleteJobResponses[keyof CompleteJobResponses];
+
+export type CreateExceptionalJobClosureData = {
+    body: CreateExceptionalClosureRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests';
+};
+
+export type CreateExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateExceptionalJobClosureError = CreateExceptionalJobClosureErrors[keyof CreateExceptionalJobClosureErrors];
+
+export type CreateExceptionalJobClosureResponses = {
+    /**
+     * Created
+     */
+    201: ExceptionalClosureRequestDto;
+};
+
+export type CreateExceptionalJobClosureResponse = CreateExceptionalJobClosureResponses[keyof CreateExceptionalJobClosureResponses];
+
+export type GetExceptionalJobClosureBasisData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/basis';
+};
+
+export type GetExceptionalJobClosureBasisErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetExceptionalJobClosureBasisError = GetExceptionalJobClosureBasisErrors[keyof GetExceptionalJobClosureBasisErrors];
+
+export type GetExceptionalJobClosureBasisResponses = {
+    /**
+     * OK
+     */
+    200: ExceptionalClosureBasisDto;
+};
+
+export type GetExceptionalJobClosureBasisResponse = GetExceptionalJobClosureBasisResponses[keyof GetExceptionalJobClosureBasisResponses];
+
+export type GetExceptionalJobClosureData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}';
+};
+
+export type GetExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetExceptionalJobClosureError = GetExceptionalJobClosureErrors[keyof GetExceptionalJobClosureErrors];
+
+export type GetExceptionalJobClosureResponses = {
+    /**
+     * OK
+     */
+    200: ExceptionalClosureRequestDto;
+};
+
+export type GetExceptionalJobClosureResponse = GetExceptionalJobClosureResponses[keyof GetExceptionalJobClosureResponses];
+
+export type ApproveExceptionalJobClosureData = {
+    body: ApproveJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}/approve';
+};
+
+export type ApproveExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveExceptionalJobClosureError = ApproveExceptionalJobClosureErrors[keyof ApproveExceptionalJobClosureErrors];
+
+export type ApproveExceptionalJobClosureResponses = {
+    /**
+     * OK
+     */
+    200: JobClosureResultDto;
+};
+
+export type ApproveExceptionalJobClosureResponse = ApproveExceptionalJobClosureResponses[keyof ApproveExceptionalJobClosureResponses];
+
+export type RejectExceptionalJobClosureData = {
+    body: RejectJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}/reject';
+};
+
+export type RejectExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectExceptionalJobClosureError = RejectExceptionalJobClosureErrors[keyof RejectExceptionalJobClosureErrors];
+
+export type RejectExceptionalJobClosureResponses = {
+    /**
+     * OK
+     */
+    200: ExceptionalClosureRequestDto;
+};
+
+export type RejectExceptionalJobClosureResponse = RejectExceptionalJobClosureResponses[keyof RejectExceptionalJobClosureResponses];
+
+export type CreateJobOverrunData = {
+    body: CreateJobOverrunDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests';
+};
+
+export type CreateJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobOverrunError = CreateJobOverrunErrors[keyof CreateJobOverrunErrors];
+
+export type CreateJobOverrunResponses = {
+    /**
+     * Created
+     */
+    201: JobOverrunDto;
+};
+
+export type CreateJobOverrunResponse = CreateJobOverrunResponses[keyof CreateJobOverrunResponses];
+
+export type GetJobOverrunBasisData = {
+    body?: never;
+    path: {
+        id: string;
+        requirementId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/requirements/{requirementId}';
+};
+
+export type GetJobOverrunBasisErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobOverrunBasisError = GetJobOverrunBasisErrors[keyof GetJobOverrunBasisErrors];
+
+export type GetJobOverrunBasisResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunBasisDto;
+};
+
+export type GetJobOverrunBasisResponse = GetJobOverrunBasisResponses[keyof GetJobOverrunBasisResponses];
+
+export type GetJobOverrunData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/{requestId}';
+};
+
+export type GetJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobOverrunError = GetJobOverrunErrors[keyof GetJobOverrunErrors];
+
+export type GetJobOverrunResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunDto;
+};
+
+export type GetJobOverrunResponse = GetJobOverrunResponses[keyof GetJobOverrunResponses];
+
+export type ApproveJobOverrunData = {
+    body: ApproveWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/{requestId}/approve';
+};
+
+export type ApproveJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveJobOverrunError = ApproveJobOverrunErrors[keyof ApproveJobOverrunErrors];
+
+export type ApproveJobOverrunResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunDto;
+};
+
+export type ApproveJobOverrunResponse = ApproveJobOverrunResponses[keyof ApproveJobOverrunResponses];
+
+export type RejectJobOverrunData = {
+    body: RejectWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/{requestId}/reject';
+};
+
+export type RejectJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectJobOverrunError = RejectJobOverrunErrors[keyof RejectJobOverrunErrors];
+
+export type RejectJobOverrunResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunDto;
+};
+
+export type RejectJobOverrunResponse = RejectJobOverrunResponses[keyof RejectJobOverrunResponses];
 
 export type GetJobReadinessData = {
     body?: never;

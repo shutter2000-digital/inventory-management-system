@@ -87,8 +87,14 @@ public sealed class JobClosureCommands(IBusinessOperations operations, IStockWri
             (transaction, token) => StageAsync(id, normalized, outcome, transaction, token), ct);
     }
 
+    internal Task<BusinessResult<JobClosureResultView>> StageExceptionalAsync(Guid id, CloseJobInput input, JobStatus outcome,
+        BusinessTransaction transaction, Guid requestId,
+        Func<Job, IReadOnlyList<JobMaterialFacts>, IReadOnlyList<Reservation>, CancellationToken, Task<BusinessFailure?>> verify, CancellationToken ct) =>
+        StageAsync(id, input, outcome, transaction, ct, requestId, verify);
+
     private async Task<BusinessResult<JobClosureResultView>> StageAsync(Guid id, CloseJobInput input, JobStatus outcome,
-        BusinessTransaction transaction, CancellationToken ct)
+        BusinessTransaction transaction, CancellationToken ct, Guid? exceptionalRequestId = null,
+        Func<Job, IReadOnlyList<JobMaterialFacts>, IReadOnlyList<Reservation>, CancellationToken, Task<BusinessFailure?>>? verify = null)
     {
         Guid[] jobIds = [id];
         var plan = new StockLockPlan(await reservations.DiscoverJobMaterialsAsync(jobIds, ct), jobIds);
@@ -109,10 +115,14 @@ public sealed class JobClosureCommands(IBusinessOperations operations, IStockWri
         var materialFacts = await readiness.ReadMaterialsAsync(job, discloseAvailability: false, ct);
         if (JobReadiness.ReviewToken(job, materialFacts) != input.ReviewToken)
             return Reject(StaleReview);
-        if (JobReadiness.ClosureBlocker(job, outcome, materialFacts) is { } blocker)
+        if (verify is not null)
+        {
+            if (await verify(job, materialFacts, owned, ct) is { } invalid) return Reject(invalid);
+        }
+        else if (JobReadiness.ClosureBlocker(job, outcome, materialFacts) is { } blocker)
         {
             return Reject(new BusinessFailure(409, blocker, blocker == "job.wasteSettlementRequired"
-                ? "Recorded waste requires an authorized exceptional settlement before this job can close."
+                ? "Recorded waste or an outstanding overrun requires an authorized exceptional settlement before this job can close."
                 : outcome == JobStatus.Completed
                     ? "Ordinary completion requires reconciled net issues equal to the approved BOM."
                     : "Ordinary cancellation requires all issued stock to be reconciled through verified returns."));
@@ -169,6 +179,7 @@ public sealed class JobClosureCommands(IBusinessOperations operations, IStockWri
         OperationReference[] related =
         [
             new("job_closure", evidence.Id),
+            .. (exceptionalRequestId is { } request ? new OperationReference[] { new(ExceptionalJobClosures.Target, request) } : []),
             .. evidence.ReviewedMaterials.Select(line => new OperationReference("job_requirement", line.RequirementId)),
             .. released.Select(line => new OperationReference("reservation", line.ReservationId)),
             .. released.Select(line => new OperationReference("reservation_event", line.EventId))

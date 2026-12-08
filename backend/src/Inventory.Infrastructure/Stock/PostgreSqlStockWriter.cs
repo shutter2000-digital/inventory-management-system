@@ -343,15 +343,15 @@ internal sealed class PostgreSqlStockWriter(InventoryDbContext db, PostgreSqlSto
             throw new InvalidOperationException("Issue staging requires one complete lock set in the active transaction.");
         }
 
-        var replacement = draft.WasteReplacementRequestId.HasValue;
-        var access = replacement ? JobWasteReplacements.ApproveAction.Check(transaction.Actor)
+        var exceptionalIssue = draft.JobExceptionRequestId.HasValue;
+        var access = exceptionalIssue ? JobWasteReplacements.ApproveAction.Check(transaction.Actor)
             : StaffAuthorization.Check(transaction.Actor, [PermissionKeys.StockIssuePost]);
         if (access != AccessDecision.Allowed)
         {
             return new IssueStageResult(Failure: BusinessFailure.Denied(access));
         }
-        if (replacement && (draft.Lines.Count != 1 || draft.Lines[0].Mode != IssueSourceMode.UnreservedJob))
-            return new IssueStageResult(Failure: BusinessFailure.Invalid("lines", "A replacement requires one unreserved job issue."));
+        if (exceptionalIssue && (draft.Lines.Count != 1 || draft.Lines[0].Mode != IssueSourceMode.UnreservedJob))
+            return new IssueStageResult(Failure: BusinessFailure.Invalid("lines", "An exceptional issue requires exactly one unreserved job issue."));
 
         var today = StockBusinessDate.At(transaction.RecordedAt);
         if (draft.EffectiveDate is { } requested && requested != today)

@@ -40,6 +40,7 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
                 basis.approved_quantity AS "ApprovedQuantity", ims.ordinary_job_gross_issued(basis.requirement_id) AS "GrossIssued",
                 ims.effective_post_issue_waste(basis.requirement_id) AS "EffectivePostIssueWaste",
                 (SELECT effective FROM ims.job_waste_replacement_totals(basis.requirement_id, NULL)) AS "EffectiveWasteReplacement",
+                overrun.effective AS "EffectiveOverrun", overrun.used AS "ExecutedOverrun",
                 basis.effective_net_issued AS "EffectiveNetIssued", basis.outstanding_reserved AS "OutstandingReserved",
                 basis.reservation_change_count AS "ReservationChangeCount",
                 CASE WHEN {discloseAvailability} AND material.is_active AND position.opening_established
@@ -47,6 +48,7 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
                 CASE WHEN {discloseAvailability} THEN position.version END AS "StockVersion",
                 CASE WHEN {discloseAvailability} THEN position.physical_version END AS "StockPhysicalVersion"
             FROM ims.job_material_commitments({job.Id}, {job.OriginalApprovedRevision}, {approved}) AS basis
+            CROSS JOIN LATERAL ims.job_overrun_totals(basis.requirement_id) AS overrun
             JOIN ims.materials AS material ON material.id = basis.material_id
             JOIN ims.units_of_measure AS unit ON unit.id = basis.base_unit_id
             JOIN ims.stock_positions AS position ON position.material_id = material.id
@@ -58,7 +60,7 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
             new JobMaterialView(row.MaterialId, row.Code, row.Name, row.BaseUnitId, row.UnitSymbol, row.QuantityPrecision,
                 row.Active, row.OpeningEstablished), row.OriginalApprovedQuantity, row.ApprovedQuantity, row.GrossIssued,
             row.EffectiveNetIssued, row.OutstandingReserved, row.ReservationChangeCount, row.CurrentAvailable,
-            row.StockVersion, row.StockPhysicalVersion, row.EffectivePostIssueWaste, row.EffectiveWasteReplacement)).ToArray();
+            row.StockVersion, row.StockPhysicalVersion, row.EffectivePostIssueWaste, row.EffectiveWasteReplacement, row.EffectiveOverrun, row.ExecutedOverrun)).ToArray();
     }
 
     public async Task StageClosureEvidenceAsync(JobClosureEvidenceView evidence, BusinessTransaction transaction, CancellationToken ct)
@@ -100,5 +102,5 @@ internal sealed class JobReadinessRepository(InventoryDbContext db, TimeProvider
         string Name, Guid BaseUnitId, string UnitSymbol, short QuantityPrecision, bool Active, bool OpeningEstablished,
         decimal? OriginalApprovedQuantity, decimal? ApprovedQuantity, decimal GrossIssued, decimal EffectiveNetIssued,
         decimal OutstandingReserved, decimal ReservationChangeCount, decimal? CurrentAvailable,
-        long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste, decimal EffectiveWasteReplacement);
+        long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste, decimal EffectiveWasteReplacement, decimal EffectiveOverrun, decimal ExecutedOverrun);
 }

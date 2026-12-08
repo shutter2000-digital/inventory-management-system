@@ -242,6 +242,152 @@ public sealed class JobWasteReplacement : Migration
             """);
     }
 
+    internal static void ApplyIssueGuards(MigrationBuilder migrationBuilder, bool overrunEnabled)
+    {
+        var excludeOverrun = overrunEnabled ? " AND request.waste_id IS NOT NULL" : string.Empty;
+        var noOverrun = overrunEnabled ? " AND ims.job_overrun_used(basis.requirement_id) = 0" : string.Empty;
+        var overrunBasis = overrunEnabled ? """
+            IF request.waste_id IS NULL THEN
+                IF NOT EXISTS (
+                    SELECT 1 FROM ims.job_exception_stock_basis(request.job_id, request.requirement_id, true) AS basis
+                    WHERE basis.eligible AND basis.material_id = request.material_id AND basis.base_unit_id = request.base_unit_id
+                        AND basis.approved_revision = request.approved_revision AND basis.stock_version = request.stock_version
+                        AND basis.physical_version = request.physical_version AND basis.on_hand = request.reviewed_on_hand
+                        AND basis.reserved = request.reviewed_reserved AND basis.approved = basis.ordinary_issued
+                        AND basis.reserved_for_requirement = 0 AND scale(request.quantity) <= basis.quantity_precision
+                        AND request.quantity <= basis.on_hand - basis.reserved
+                ) THEN
+                    RAISE EXCEPTION 'An overrun requires fulfilled ordinary demand and reviewed free stock' USING ERRCODE = '23514';
+                END IF;
+                RETURN;
+            END IF;
+            """ : string.Empty;
+        var create = overrunEnabled ? "CASE WHEN NEW.waste_id IS NULL THEN 'CreateJobOverrun' ELSE 'CreateJobWasteReplacement' END"
+            : "'CreateJobWasteReplacement'";
+        var requester = overrunEnabled ? """
+             OR (NEW.waste_id IS NULL AND (
+                    SELECT count(DISTINCT capability.permission_key)
+                    FROM identity.user_roles AS member
+                    JOIN identity.role_permissions AS capability ON capability.role_id = member.role_id
+                    WHERE member.user_id = NEW.requested_by AND capability.permission_key IN ('jobs.read', 'jobs.exception.request')
+                ) <> 2)
+            """ : string.Empty;
+        const string existing = "CASE WHEN NEW.posting_id IS NULL THEN 'RejectJobWasteReplacement' ELSE 'ApproveJobWasteReplacement' END";
+        var decision = overrunEnabled ? $"""
+            CASE WHEN request.waste_id IS NULL THEN
+                CASE WHEN NEW.posting_id IS NULL THEN 'RejectJobOverrun' ELSE 'ApproveJobOverrun' END
+            ELSE {existing} END
+            """ : existing;
+        var approvals = overrunEnabled ? "'ApproveJobWasteReplacement', 'ApproveJobOverrun'" : "'ApproveJobWasteReplacement'";
+
+        migrationBuilder.Sql($$"""
+            CREATE OR REPLACE FUNCTION ims.job_waste_replacement_totals(requirement uuid, waste uuid)
+            RETURNS TABLE (used numeric, effective numeric)
+            LANGUAGE sql STABLE SET search_path = pg_catalog AS $totals$
+                SELECT coalesce(sum(request.quantity) FILTER (WHERE request.waste_id = waste), 0),
+                    coalesce(sum(request.quantity - coalesce(returns.quantity, 0)), 0)
+                FROM ims.job_waste_replacement_requests AS request
+                JOIN ims.job_waste_replacement_decisions AS decision ON decision.request_id = request.id AND decision.movement_id IS NOT NULL
+                LEFT JOIN LATERAL (
+                    SELECT sum(disposition.quantity_delta) AS quantity FROM ims.issue_dispositions AS disposition
+                    WHERE disposition.issue_movement_id = decision.movement_id AND disposition.kind = 'reusable_return'
+                ) AS returns ON true
+                WHERE request.requirement_id = requirement{{excludeOverrun}};
+            $totals$;
+
+            CREATE OR REPLACE FUNCTION ims.require_job_waste_replacement_basis(request ims.job_waste_replacement_requests) RETURNS void
+            LANGUAGE plpgsql SET search_path = pg_catalog AS $guard$
+            BEGIN
+                PERFORM 1 FROM ims.jobs WHERE id = request.job_id FOR NO KEY UPDATE;
+                PERFORM 1 FROM ims.stock_positions WHERE material_id = request.material_id FOR NO KEY UPDATE;
+                {{overrunBasis}}
+                IF NOT EXISTS (
+                    SELECT 1 FROM ims.job_waste_replacement_basis(request.job_id, request.waste_id) AS basis
+                    WHERE basis.eligible{{noOverrun}} AND basis.requirement_id = request.requirement_id
+                        AND basis.material_id = request.material_id AND basis.base_unit_id = request.base_unit_id
+                        AND basis.approved_revision = request.approved_revision
+                        AND basis.stock_version = request.stock_version AND basis.physical_version = request.physical_version
+                        AND basis.on_hand = request.reviewed_on_hand AND basis.reserved = request.reviewed_reserved
+                        AND basis.approved = basis.ordinary_issued AND basis.reserved_for_requirement = 0
+                        AND scale(request.quantity) <= basis.quantity_precision
+                        AND request.quantity <= basis.waste_quantity - basis.waste_used
+                        AND request.quantity <= basis.approved - (basis.ordinary_issued + basis.effective_replacements - basis.total_waste)
+                ) THEN
+                    RAISE EXCEPTION 'A replacement requires current eligible unused waste and stock' USING ERRCODE = '23514';
+                END IF;
+            END;
+            $guard$;
+
+            CREATE OR REPLACE FUNCTION ims.check_job_waste_replacement_request() RETURNS trigger
+            LANGUAGE plpgsql SET search_path = pg_catalog AS $guard$
+            BEGIN
+                IF NOT EXISTS (
+                    SELECT 1 FROM control.operation_receipts WHERE id = NEW.operation_receipt_id
+                        AND actor_id = NEW.requested_by AND created_at = NEW.requested_at AND committed_at IS NULL
+                        AND action = ({{create}})
+                ){{requester}} THEN
+                    RAISE EXCEPTION 'A replacement request requires a pending submission receipt' USING ERRCODE = '23514';
+                END IF;
+                PERFORM ims.require_job_waste_replacement_basis(NEW);
+                RETURN NEW;
+            END;
+            $guard$;
+
+            CREATE OR REPLACE FUNCTION ims.check_job_waste_replacement_decision() RETURNS trigger
+            LANGUAGE plpgsql SET search_path = pg_catalog AS $guard$
+            DECLARE request ims.job_waste_replacement_requests%ROWTYPE;
+            BEGIN
+                SELECT * INTO request FROM ims.job_waste_replacement_requests WHERE id = NEW.request_id;
+                IF request.id IS NULL OR NEW.actor_id = request.requested_by OR NEW.recorded_at < request.requested_at
+                    OR NOT ims.stock_control_has_appointment(NEW.actor_id, 'controls.director.decide')
+                    OR (
+                        SELECT count(DISTINCT capability.permission_key)
+                        FROM identity.user_roles AS member
+                        JOIN identity.role_permissions AS capability ON capability.role_id = member.role_id
+                        WHERE member.user_id = NEW.actor_id AND capability.permission_key IN ('jobs.read', 'jobs.exception.approve')
+                    ) <> 2
+                    OR NOT EXISTS (
+                        SELECT 1 FROM control.operation_receipts WHERE id = NEW.operation_receipt_id
+                            AND actor_id = NEW.actor_id AND created_at = NEW.recorded_at AND committed_at IS NULL
+                            AND action = ({{decision}})
+                    ) THEN
+                    RAISE EXCEPTION 'Replacement requires an independent decision and pending receipt' USING ERRCODE = '23514';
+                END IF;
+                IF NEW.posting_id IS NOT NULL THEN
+                    PERFORM ims.require_job_waste_replacement_basis(request);
+                END IF;
+                RETURN NEW;
+            END;
+            $guard$;
+
+            CREATE OR REPLACE FUNCTION ims.require_job_waste_replacement_effect() RETURNS trigger
+            LANGUAGE plpgsql SET search_path = pg_catalog AS $effect$
+            BEGIN
+                IF EXISTS (SELECT 1 FROM control.operation_receipts
+                    WHERE id = NEW.operation_receipt_id AND action IN ({{approvals}}))
+                    AND NOT EXISTS (
+                        SELECT 1 FROM ims.job_waste_replacement_decisions AS decision
+                        JOIN ims.job_waste_replacement_requests AS req ON req.id = decision.request_id
+                        JOIN ims.stock_movements AS movement ON movement.id = decision.movement_id AND movement.posting_id = NEW.id
+                        JOIN ims.stock_positions AS position ON position.material_id = req.material_id
+                        WHERE decision.posting_id = NEW.id AND decision.actor_id = NEW.actor_id
+                            AND decision.operation_receipt_id = NEW.operation_receipt_id AND decision.recorded_at = NEW.recorded_at
+                            AND NEW.kind = 'issue' AND movement.kind = 'issue' AND movement.issue_source = 'unreserved_job'
+                            AND movement.requirement_id = req.requirement_id AND movement.material_id = req.material_id
+                            AND movement.base_unit_id = req.base_unit_id AND movement.quantity_delta = -req.quantity
+                            AND movement.line_no = 1 AND movement.position_physical_version = req.physical_version + 1
+                            AND position.physical_version = req.physical_version + 1 AND position.version = req.stock_version + 1
+                            AND position.on_hand = req.reviewed_on_hand - req.quantity AND position.reserved = req.reviewed_reserved
+                            AND (SELECT count(*) FROM ims.stock_movements WHERE posting_id = NEW.id) = 1
+                    ) THEN
+                    RAISE EXCEPTION 'A replacement posting requires its exact single approved issue' USING ERRCODE = '23514';
+                END IF;
+                RETURN NULL;
+            END;
+            $effect$;
+            """);
+    }
+
     protected override void Down(MigrationBuilder migrationBuilder)
     {
         migrationBuilder.Sql("""

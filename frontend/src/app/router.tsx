@@ -5,6 +5,7 @@ import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, Protect
 import {
   canReadJobReduction, canRequestJobReduction, jobReductionAccess,
   canReadWasteReplacement, canRequestWasteReplacement, wasteReplacementAccess,
+  canReadExceptionalClosure, canRequestExceptionalClosure, exceptionalClosureAccess,
   canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
   postIssueWasteAccess, receiptCorrectionAccess, reconciliationAccess, userAccess, writeOffAccess,
@@ -117,6 +118,22 @@ export const routes: RouteObject[] = [
               ] },
               { path: ":jobId", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobRecordRoute }), children: [
                 { index: true, handle: "Job details", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobDetailPage }) },
+                { path: "exceptional-closures/new", element: <PermissionRoute requirement={exceptionalClosureAccess.request} scope={canRequestExceptionalClosure} />, children: [
+                  { index: true, handle: "Request exceptional closure",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/exceptional-closure-request")).ExceptionalClosureRequestPage }) },
+                ] },
+                { path: "exceptional-closures/:requestId", element: <PermissionRoute requirement={exceptionalClosureAccess.read} scope={canReadExceptionalClosure} />, children: [
+                  { index: true, handle: "Exceptional closure evidence",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/exceptional-closure-detail")).ExceptionalClosureDetailPage }) },
+                ] },
+                { path: "overruns/new/:requirementId", element: <PermissionRoute requirement={wasteReplacementAccess.request} scope={canRequestWasteReplacement} />, children: [
+                  { index: true, handle: "Request material overrun",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/waste-replacement-request")).JobOverrunRequestPage }) },
+                ] },
+                { path: "overruns/:requestId", element: <PermissionRoute requirement={wasteReplacementAccess.read} scope={canReadWasteReplacement} />, children: [
+                  { index: true, handle: "Material overrun evidence",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/waste-replacement-detail")).JobOverrunDetailPage }) },
+                ] },
                 { path: "waste-replacements/new/:wasteId", element: <PermissionRoute requirement={wasteReplacementAccess.request} scope={canRequestWasteReplacement} />, children: [
                   { index: true, handle: "Request waste replacement",
                     lazy: async () => ({ Component: (await import("@/features/jobs/waste-replacement-request")).WasteReplacementRequestPage }) },

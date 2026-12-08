@@ -152,6 +152,20 @@ export function canReadWasteReplacement(account: SessionDto) {
   return canRequestWasteReplacement(account) || canDecideWasteReplacement(account)
 }
 
+export const exceptionalClosureAccess = {
+  read: jobReductionAccess.read,
+  request: { all: [permissions.jobsRead, permissions.jobsClose, permissions.jobsExceptionRequest] },
+  decide: jobReductionAccess.decide,
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canRequestExceptionalClosure(account: SessionDto) {
+  return account.roles.includes("FACTORY_MANAGER") && meetsRequirement(account, exceptionalClosureAccess.request)
+}
+
+export function canReadExceptionalClosure(account: SessionDto) {
+  return canRequestExceptionalClosure(account) || meetsRequirement(account, exceptionalClosureAccess.decide)
+}
+
 export function canPreviewJobAllocation(account: SessionDto) {
   return meetsRequirement(account, jobAccess.preview) && canReadStockDetail(account)
 }
