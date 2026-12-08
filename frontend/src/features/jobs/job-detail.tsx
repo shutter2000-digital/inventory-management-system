@@ -13,11 +13,11 @@ import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/compon
 import type { JobRequirementRevisionDto, JobSummaryDto } from "@/lib/api/generated/types.gen"
 import { zGetJobPath } from "@/lib/api/generated/zod.gen"
 import {
-  canPostIssue, canPreviewJobAllocation, canReadStockDetail, hasStandardMaterialScope, jobAccess, meetsRequirement,
+  canPostIssue, canRequestJobReduction, canPreviewJobAllocation, canReadStockDetail, hasStandardMaterialScope, jobAccess, meetsRequirement,
 } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { balancePath } from "@/lib/navigation/inventory-paths"
-import { isJobRevision, jobAllocationPath, jobIssuePath, jobRequirementPath, jobRevisionPath } from "@/lib/navigation/job-paths"
+import { isJobRevision, jobAllocationPath, jobIssuePath, jobRequirementPath, jobRevisionPath, newJobReductionPath } from "@/lib/navigation/job-paths"
 import { jobDetail, jobRevision } from "./api"
 import { JobReadiness } from "./job-readiness"
 import { BackToJobs, JobCard, JobNavigation, JobStatus, JobTable, MaterialName, Quantity } from "./job-values"
@@ -53,7 +53,8 @@ export function JobDetailPage() {
           <Button variant="outline" asChild><Link to={jobRequirementPath(id)}>Add requirement</Link></Button>}
       </div>}>
       <RevisionEvidence revision={requirementRevision} />
-      <RequirementTable revision={requirementRevision} editable={editable} />
+      <RequirementTable revision={requirementRevision} editable={editable}
+        allowReduction={job.status === "active" && canRequestJobReduction(account)} />
     </JobCard>
     <JobReadiness id={id} />
     <JobCard title="Requirement revisions">
@@ -135,8 +136,8 @@ function RevisionEvidence({ revision }: { revision: JobRequirementRevisionDto })
   </dl>
 }
 
-function RequirementTable({ revision, editable = false, historical = false }: {
-  revision: JobRequirementRevisionDto; editable?: boolean; historical?: boolean
+function RequirementTable({ revision, editable = false, historical = false, allowReduction = false }: {
+  revision: JobRequirementRevisionDto; editable?: boolean; historical?: boolean; allowReduction?: boolean
 }) {
   const { account } = useVerifiedStaff()
   const stock = canReadStockDetail(account) && !historical
@@ -145,14 +146,17 @@ function RequirementTable({ revision, editable = false, historical = false }: {
     <TableHeader className="bg-muted/50"><TableRow>
       <TableHead scope="col">Material</TableHead><TableHead scope="col">Required</TableHead>
       {editable && <TableHead scope="col">Opening</TableHead>}
-      {(editable || stock) && <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>}
+      {(editable || stock || allowReduction) && <TableHead scope="col"><span className="sr-only">Actions</span></TableHead>}
     </TableRow></TableHeader>
     <TableBody>{revision.lines.map((line) => <TableRow key={line.id}>
       <TableCell><MaterialName material={line.material} /></TableCell>
       <TableCell><Quantity value={line.requiredQuantity} unit={line.material.unitSymbol} /></TableCell>
       {editable && <TableCell><OpeningBadge established={line.material.openingEstablished} />
         {!line.material.active && <span className="mt-1 block text-xs text-warning">Inactive material</span>}</TableCell>}
-      {(editable || stock) && <TableCell><div className="flex flex-wrap justify-end gap-x-3">
+      {(editable || stock || allowReduction) && <TableCell><div className="flex flex-wrap justify-end gap-x-3">
+        {allowReduction && <RecordLink to={newJobReductionPath(revision.jobId, line.id)}>
+          <span aria-label={`Request reduction for ${line.material.name}`}>Request reduction</span>
+        </RecordLink>}
         {stock && <RecordLink to={balancePath(line.material.materialId)}>Stock balance</RecordLink>}
         {editable && line.material.active && <RecordLink to={jobRequirementPath(revision.jobId, line.material.materialId)}>
           <span aria-label={`Update ${line.material.name}`}>Update quantity</span>

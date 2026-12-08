@@ -11,11 +11,11 @@ import {
   zSupplierDto, zUnitOfMeasureDto,
 } from "@/lib/api/generated/zod.gen"
 import {
-  canReadPostIssueWaste, canReadReceiptCorrections, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
+  canReadJobReduction, canReadPostIssueWaste, canReadReceiptCorrections, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
 } from "@/lib/auth/permissions"
 import { protectedQueryKey, type IdentityScope, type SessionState } from "@/lib/auth/session"
 import { batchPath, movementPath, postingPath } from "@/lib/navigation/inventory-paths"
-import { jobPath } from "@/lib/navigation/job-paths"
+import { jobPath, jobReductionPath } from "@/lib/navigation/job-paths"
 import { adjustmentPath, countPath, receiptCorrectionPath, wasteRequestPath, writeOffPath } from "@/lib/navigation/reconciliation-paths"
 import { userPath } from "@/lib/navigation/user-paths"
 
@@ -117,7 +117,7 @@ export function catalogueReference(reference: OperationReference) {
   return Object.hasOwn(referenceKinds, reference.type) ? referenceKinds[reference.type as keyof typeof referenceKinds] : null
 }
 
-export function referencePath(reference: OperationReference, session: SessionState) {
+export function referencePath(reference: OperationReference, session: SessionState, related?: readonly OperationReference[]) {
   if (session.status !== "authenticated") return null
   if (reference.type === "staff_account") return hasPermission(session.account, p.usersRead) ? userPath(reference.id) : null
   if (reference.type === "job") return hasPermission(session.account, p.jobsRead) ? jobPath(reference.id) : null
@@ -126,6 +126,10 @@ export function referencePath(reference: OperationReference, session: SessionSta
   if (reference.type === "stock_movement") return canReadStockHistory(session.account) ? movementPath(reference.id) : null
   if (reference.type === "stock_count") return hasPermission(session.account, p.countsRead) ? countPath(reference.id) : null
   if (reference.type === "post_issue_waste_request") return canReadPostIssueWaste(session.account) ? wasteRequestPath(reference.id) : null
+  if (reference.type === "job_requirement_reduction") {
+    const job = related?.find((item) => item.type === "job")
+    return job && canReadJobReduction(session.account) ? jobReductionPath(job.id, reference.id) : null
+  }
   if (reference.type === "correction_request") return canReadReceiptCorrections(session.account) ? receiptCorrectionPath(reference.id) : null
   if (reference.type === "write_off_request") return canReadWriteOffs(session.account) ? writeOffPath(reference.id) : null
   if (reference.type === "adjustment_request") return hasPermission(session.account, p.adjustmentsRead) ? adjustmentPath(reference.id) : null

@@ -33,9 +33,11 @@ export function OperationStatusPanel() {
     if (!references?.length || !operationId) return
     let active = true
     void import("@/features/catalogue/api").then(({ referencePath }) => {
-      const targets = reallocation ? references.filter((reference) => reference.type === "job") : references
+      const reduction = references.find((reference) => reference.type === "job_requirement_reduction")
+      const targets = reallocation ? references.filter((reference) => reference.type === "job")
+        : reduction ? [reduction, ...references.filter((reference) => reference !== reduction)] : references
       const paths = targets.flatMap((reference, index) => {
-        const path = referencePath(reference, session)
+        const path = referencePath(reference, session, references)
         if (!path) return []
         const label = reallocation ? index === 0 ? "View source job" : "View destination job" : "View current record"
         return [{ path, label }]

@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest"
-import { canDecidePostIssueWaste, canDecideReceiptCorrection, canRequestReceiptCorrection, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
+import { canDecideJobReduction, canReadJobReduction, canRequestJobReduction, canDecidePostIssueWaste, canDecideReceiptCorrection, canRequestReceiptCorrection, canDecideWriteOff, canRequestPostIssueWaste, canRequestWriteOff, hasAllPermissions, hasAnyPermission, hasOperationalLookupScope, hasPermission, permissions as p } from "@/lib/auth/permissions"
 import { canVisit, isDeniedDestination, navigation, safeDestination, visibleNavigation } from "@/lib/navigation/registry"
 import { newReceiptCorrectionPath, receiptCorrectionPath, receiptCorrectionsPath, newWasteRequestPath, newWriteOffPath, postIssueWastePath, wasteRequestPath, writeOffPath, writeOffsPath } from "@/lib/navigation/reconciliation-paths"
+import { jobReductionPath, newJobReductionPath } from "@/lib/navigation/job-paths"
 import { administrator, operationalViewer } from "./fixtures/staff"
 
 function entry(id: string) {
@@ -101,6 +102,24 @@ describe("permission-aware presentation", () => {
     expect(safeDestination(newReceiptCorrectionPath(id), director)).toBe("/app")
     expect(safeDestination(receiptCorrectionPath(id), director)).toBe(receiptCorrectionPath(id))
     expect(isDeniedDestination(operationalViewer, receiptCorrectionPath(id))).toBe(true)
+  })
+
+  it("scopes reduction routes to the Factory Manager and appointed Director", () => {
+    const id = "33000000-0000-4000-8000-000000000002"
+    const requestGrants = [p.jobsRead, p.jobsActivate, p.jobsExceptionRequest]
+    const manager = { ...operationalViewer, roles: ["FACTORY_MANAGER" as const], permissions: requestGrants }
+    const management = { ...manager, roles: ["MANAGEMENT_APPROVER" as const], permissions: [p.jobsRead, p.jobsExceptionApprove] }
+    const director = { ...management, permissions: [...management.permissions, p.directorDecide] }
+    const newPath = newJobReductionPath(id, id)
+    const detail = jobReductionPath(id, id)
+    expect(canRequestJobReduction(manager)).toBe(true)
+    expect(canRequestJobReduction({ ...management, permissions: requestGrants })).toBe(false)
+    expect(canReadJobReduction(management)).toBe(false)
+    expect(canDecideJobReduction(director)).toBe(true)
+    expect(safeDestination(newPath, manager)).toBe(newPath)
+    expect(safeDestination(newPath, director)).toBe("/app")
+    expect(safeDestination(detail, director)).toBe(detail)
+    expect(isDeniedDestination(management, detail)).toBe(true)
   })
 
   it("allows only available internal destinations and prioritizes mandatory password change", () => {

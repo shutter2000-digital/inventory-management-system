@@ -392,3 +392,81 @@ test("submits receipt corrections and independently decides them without changin
   const unchanged = await expectStock(page, item, "6", "0", "6");
   expect(unchanged.physicalVersion).toBe(corrected.physicalVersion);
 });
+
+test("requests and independently decides an exact job requirement reduction through the staff screens", async ({ page }) => {
+  test.setTimeout(90_000);
+  await signIn(page, operator);
+  const name = "Synthetic reduction material " + tag;
+  const [item] = await materialSet(page, tag + "RED", [{ name, quantity: "0", precision: 2 }], reviewer);
+  const job = await activateFixture(page, "REDUCE-" + tag, item, "3.00");
+  const evidence = "PRIVATE-REDUCE-" + tag;
+
+  async function submit(quantity: string, checkPrecision = false) {
+    await page.goto(jobPath(job));
+    await page.getByRole("link", { name: "Request reduction for " + name }).click();
+    await expect(page.getByRole("heading", { name: "Request requirement reduction" })).toBeVisible();
+    const amount = page.getByRole("textbox", { name: /New approved quantity/ });
+    await amount.fill(checkPrecision ? "2.125" : quantity);
+    await page.getByRole("textbox", { name: "Revised scope or drawing reference" }).fill(evidence);
+    await page.getByRole("textbox", { name: "Request reason" }).fill("Verified new workshop dimensions.");
+    const review = page.getByRole("button", { name: "Review reduction request" });
+    if (checkPrecision) {
+      await review.click();
+      await expect(page.getByText("Use at most 2 decimal places for this material.")).toBeVisible();
+      await amount.fill(quantity);
+      await review.click();
+      await expect(page.getByText("Confirm the documented change in scope.", { exact: true })).toBeVisible();
+    }
+    await page.getByRole("checkbox", { name: "I confirm the documented change in scope." }).check();
+    await review.click();
+    if (!checkPrecision) {
+      await page.route("**/api/v1/jobs/" + job + "/requirement-reduction-requests", async (route) => {
+        const committed = await route.fetch();
+        expect(committed.status()).toBe(201);
+        await route.abort();
+      }, { times: 1 });
+    }
+    await page.getByRole("button", { name: "Submit request" }).click();
+    if (!checkPrecision) {
+      await page.getByRole("button", { name: "Check operation status" }).click();
+      await page.getByRole("link", { name: "View current record" }).click();
+    }
+    await expect(page.getByRole("heading", { name: "Requirement reduction evidence" })).toBeVisible();
+    await expect(page.getByText("Awaiting approval", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Copy request link" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Approve reduction" })).toHaveCount(0);
+    return new URL(page.url()).pathname;
+  }
+
+  const first = await submit("2.25", true);
+  const second = await submit("2.00");
+  await switchUser(page, "ims-e2e-viewer");
+  await page.goto(first);
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
+  await expect(page.getByText(evidence, { exact: true })).toHaveCount(0);
+
+  await switchUser(page, reviewer);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(first);
+  await expect(page.getByText(evidence, { exact: true })).toBeVisible();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("Verified the revised scope and exact commitments.");
+  await page.getByRole("button", { name: "Approve reduction" }).click();
+  await page.getByRole("button", { name: "Confirm approval" }).click();
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Approved BOM revision 3" }).click();
+  await expect(page.getByRole("table", { name: "Recorded requirements" }).getByRole("cell").last()).toHaveText(/^2\.25\s/);
+  await page.goto(first);
+  await page.getByRole("link", { name: "Original BOM revision 2" }).click();
+  await expect(page.getByRole("table", { name: "Recorded requirements" }).getByRole("cell").last()).toHaveText(/^3(?:\.0+)?\s/);
+
+  await page.goto(second);
+  await expect(page.getByText("Approval blocked", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Approve reduction" })).toBeDisabled();
+  await page.getByRole("textbox", { name: "Decision reason" }).fill("An independent approval already changed the BOM.");
+  await page.getByRole("button", { name: "Reject request" }).click();
+  await page.getByRole("button", { name: "Confirm rejection" }).click();
+  await expect(page.getByText("Rejected", { exact: true })).toBeVisible();
+  const current = zGetJobReadinessResponse.parse(await read(page, "/api/v1/jobs/" + job + "/readiness"));
+  expect(current).toMatchObject({ originalApprovedRevision: "2", currentApprovedRevision: "3" });
+  await expectStock(page, item, "0", "0", "0");
+});

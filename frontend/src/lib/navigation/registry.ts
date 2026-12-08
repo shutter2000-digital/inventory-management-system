@@ -6,6 +6,7 @@ import {
 import { matchPath } from "react-router"
 import type { SessionDto } from "@/lib/api/generated/types.gen"
 import {
+  canReadJobReduction, canRequestJobReduction,
   canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory, canRecordCount,
   hasPermission, hasStandardMaterialScope, issueAccess, jobAccess, meetsRequirement, openingAccess, permissions as p,
   receiptAccess, receiptCorrectionAccess, reconciliationAccess, postIssueWasteAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, userAccess, writeOffAccess, type PermissionRequirement,
@@ -109,6 +110,8 @@ const returnSource = new RegExp(`^${returnsPath}/${recordId}$`)
 const openingDetail = new RegExp(`^/app/opening-stock/${recordId}$`)
 const openingEdit = new RegExp(`^/app/opening-stock/(?:new|${recordId}/edit)$`)
 const jobRecord = new RegExp(`^${jobsPath}/${recordId}(?:/(.*))?$`)
+const jobReductionDetail = new RegExp(`^reductions/${recordId}$`)
+const newJobReduction = new RegExp(`^reductions/new/${recordId}$`)
 const jobRequirement = new RegExp(`^requirements/(?:new|${recordId})$`)
 const userDetail = new RegExp(`^${usersPath}/${recordId}$`)
 const countDetail = new RegExp(`^${countsPath}/${recordId}$`)
@@ -153,6 +156,8 @@ function jobDetailAccess(account: SessionDto, path: string) {
   if (section === "allocation") return canPreviewJobAllocation(account)
   if (section === "issue") return meetsRequirement(account, jobAccess.read) && canPostIssue(account)
   if (section === "complete" || section === "cancel") return meetsRequirement(account, jobAccess.close)
+  if (newJobReduction.test(section)) return canRequestJobReduction(account)
+  if (jobReductionDetail.test(section)) return canReadJobReduction(account)
   if (jobRequirement.test(section)) return meetsRequirement(account, jobAccess.update)
   if (section.startsWith("revisions/") && isJobRevision(section.slice("revisions/".length))) {
     return meetsRequirement(account, jobAccess.read)

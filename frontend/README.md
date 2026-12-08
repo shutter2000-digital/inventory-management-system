@@ -198,6 +198,10 @@ The opt-in local demo adds password links and independently approved role editin
 
 Open a receipt movement to request a verified deduction against it. **Receipt corrections** lists the requester's own records or the appointed Director's review queue. Detailed evidence, posting links, and decision records use the existing C1 API. Approval is blocked when the receipt or stock basis changes. [Workflow and browser verification](../docs/testing/ims-031-reconciliation.md#receipt-correction-screens-c1)
 
+## Job requirement reductions (IMS-031)
+
+On an active job, select **Request reduction** next to an approved requirement. Review the quantity and current commitments, then record the revised scope evidence and confirm the request. Copy its link for an appointed Director. The individual request screen shows the reviewed evidence, an independent decision, and links to the original and resulting approved BOM revisions. [Browser verification](../docs/testing/ims-031-reconciliation.md#job-requirement-reduction-screens)
+
 ## Audit viewers (IMS-037)
 
 | Route | Shows | Required access |
