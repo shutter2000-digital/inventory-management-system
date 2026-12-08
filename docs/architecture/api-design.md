@@ -303,6 +303,14 @@ The appointed Director posts a reason and the token to `/{requestId}/approve`, o
 
 IMS-028 proposes `/jobs/{jobId}/exception-requests` for each typed reduction, scope change, closure, replacement or overrun. Each proposal binds the job, material, revision, quantity and reason to one decision. Approval executes the exact reviewed effect with conflict guards and audit. Exception authority and reviewer scope, including the Director-approved write-off and post-issue waste rules, await company and technical review under Q-06d. [Bound operation DTOs](exception-correction-proposal.md#common-request-and-decisions)
 
+### Waste replacement requests (IMS-030)
+
+Use `GET /api/v1/jobs/{id}/waste-replacement-requests/sources/{wasteId}` for the approved post-issue waste disposition. The basis supplies exact unused waste, free stock and remaining usable demand for the same active job and requirement. Submit `{ wasteId, quantity, expectedBasisToken, reason }` to the request collection. Submission requires `jobs.exception.request`, job visibility, and standard stock scope.
+
+The requester and appointed Directors can open individual requests. A distinct Director with `jobs.exception.approve`, `controls.director.decide`, job visibility, and standard stock scope can approve with the actor-bound review token and reason, or reject with a reason. Mutations require idempotency keys. Approval revalidates the basis and commits one job-linked, unreserved issue together with the decision and audit. The original BOM, approved waste and reservations are preserved.
+
+Job readiness measures ordinary demand separately from effective waste replacements. Returning a replacement restores stock and reduces its effective quantity. It does not replenish the source waste budget. Existing movement history includes the approved replacement issue and applicable returns. Ordinary completion still requires waste settlement.
+
 ## 8. Counts, adjustment and correction (UC-05, UC-13)
 
 IMS-027 implements the count and adjustment routes below. The separate IMS-028 proposal describes the scoped correction API.

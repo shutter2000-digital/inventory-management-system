@@ -13,7 +13,8 @@ internal sealed class JobUsageReportReader(InventoryDbContext db) : IJobUsageRep
             SELECT job.id AS "JobId", job.status AS "JobStatus", material.id AS "MaterialId",
                 material.code AS "MaterialCode", unit.id AS "BaseUnitId", unit.symbol AS "Unit",
                 basis.original_approved_quantity AS "OriginalApproved", basis.approved_quantity AS "CurrentApproved",
-                basis.gross_issued AS "GrossIssued", basis.gross_issued - basis.effective_net_issued AS "ReusableReturned",
+                ims.ordinary_job_gross_issued(basis.requirement_id) AS "GrossIssued",
+                ims.ordinary_job_gross_issued(basis.requirement_id) - basis.effective_net_issued AS "ReusableReturned",
                 basis.effective_net_issued AS "NetIssued", basis.outstanding_reserved AS "Reserved",
                 CASE WHEN job.status = 'active' THEN greatest(0, coalesce(basis.approved_quantity, 0)
                     - basis.effective_net_issued - basis.outstanding_reserved) ELSE 0 END AS "Shortage"
