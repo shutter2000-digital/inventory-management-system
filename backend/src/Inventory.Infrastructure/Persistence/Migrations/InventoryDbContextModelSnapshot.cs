@@ -1535,6 +1535,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         },
                         new
                         {
+                            Key = "jobs.exception.request",
+                            Description = "Submit a documented and revision-bound job exception request"
+                        },
+                        new
+                        {
                             Key = "jobs.exception.approve",
                             Description = "Authorize documented requirement/closure exceptions"
                         },
@@ -2110,6 +2115,11 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                         {
                             RoleId = new Guid("fa5f798e-2673-4d3e-b848-306c43af5d87"),
                             PermissionKey = "jobs.exception.approve"
+                        },
+                        new
+                        {
+                            RoleId = new Guid("77fd659b-262b-4016-bf65-deb06914e4a6"),
+                            PermissionKey = "jobs.exception.request"
                         },
                         new
                         {

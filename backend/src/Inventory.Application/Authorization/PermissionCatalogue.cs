@@ -38,6 +38,7 @@ public static class PermissionKeys
     public const string JobsReserve = "jobs.reserve";
     public const string JobsRelease = "jobs.release";
     public const string JobsClose = "jobs.close";
+    public const string JobsExceptionRequest = "jobs.exception.request";
     public const string JobsExceptionApprove = "jobs.exception.approve";
     public const string CountsRead = "counts.read";
     public const string CountsRecord = "counts.record";
@@ -109,6 +110,7 @@ public static class PermissionCatalogue
         new(PermissionKeys.JobsReserve, "Allocate available stock to active job", Managers),
         new(PermissionKeys.JobsRelease, "Release remaining job reservation", Managers),
         new(PermissionKeys.JobsClose, "Complete or cancel a job and release outstanding reservations", Managers),
+        new(PermissionKeys.JobsExceptionRequest, "Submit a documented and revision-bound job exception request", [StaffRoles.FactoryManager]),
         new(PermissionKeys.JobsExceptionApprove, "Authorize documented requirement/closure exceptions", Management),
         new(PermissionKeys.CountsRead, "View counts and discrepancy records", StandardReaders),
         new(PermissionKeys.CountsRecord, "Record a physical observation", Managers),

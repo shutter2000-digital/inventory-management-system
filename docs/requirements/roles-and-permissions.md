@@ -33,6 +33,8 @@ The table describes the company target. Authority still depends on the implement
 
 Combine legitimate role grants and enforce resource scope and independent actors on the resulting action. Shared workstations use distinct named accounts. Clear account-specific state on sign-out or switching. Any approved physical performer field remains separate from the authenticated posting actor.
 
+IMS-030 requirement reduction submission requires the Factory Manager role plus `jobs.exception.request`, `jobs.activate` and `jobs.read`. A requester can read their own evidence. A Director with `jobs.exception.approve`, `controls.director.decide` and `jobs.read` can read evidence for independent review. This stage exposes submission and evidence reads.
+
 ## 4. Permission catalogue and role matrix
 
 **Gate 1 catalogue.** Y means granted, — means absent. M = `MANAGEMENT_APPROVER`, F = `FACTORY_MANAGER`, S = `STAFF_VIEWER`, O = `OPERATIONAL_VIEWER`, A = `SYSTEM_ADMIN`. The contract test compares these exact keys, descriptions and grants to the seeded definitions. Handler and resource checks further restrict access. A key may be present while its endpoint remains planned.
@@ -88,6 +90,7 @@ Every active authenticated account may view its own account summary, change its 
 | `jobs.reserve` | Allocate available stock to active job | Y | Y | — | — | — |
 | `jobs.release` | Release remaining job reservation | Y | Y | — | — | — |
 | `jobs.close` | Complete or cancel a job and release outstanding reservations | Y | Y | — | — | — |
+| `jobs.exception.request` | Submit a documented and revision-bound job exception request | — | Y | — | — | — |
 | `jobs.exception.approve` | Authorize documented requirement/closure exceptions | Y | — | — | — | — |
 
 Posting a reusable return also requires standard stock visibility through `materials.read`, `stock.balance.read` and `stock.movements.read`. A job-linked source requires `jobs.read` for posting, history, replay and recovery. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)

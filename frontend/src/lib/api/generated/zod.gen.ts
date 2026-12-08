@@ -518,6 +518,18 @@ export const zCompleteJobRequest = z.object({
     supervisorConfirmation: z.string().min(1).max(1000)
 });
 
+export const zCreateJobReductionRequest = z.object({
+    confirmScopeRevision: z.boolean(),
+    expectedApprovedRevision: zRevisionString,
+    expectedJobVersion: zRevisionString,
+    expectedRequirementVersion: zRevisionString,
+    proposedApprovedQuantity: zDecimalString,
+    reason: z.string().min(1).max(1000),
+    requirementId: z.uuid(),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/),
+    scopeReference: z.string().min(1).max(128)
+});
+
 export const zDecideAdjustmentRequest = z.object({
     expectedVersion: zRevisionString,
     reason: z.string().min(1).max(1000)
@@ -617,6 +629,25 @@ export const zJobReallocationOperationDto = z.object({
     resultReferences: z.array(zOperationReference),
     sourceJobId: z.uuid(),
     sourceJobVersion: zRevisionString
+});
+
+export const zJobReductionRequestDto = z.object({
+    approvedRevision: zRevisionString,
+    effectiveNetIssued: zDecimalString,
+    id: z.uuid(),
+    jobId: z.uuid(),
+    jobVersion: zRevisionString,
+    originalApprovedRevision: zRevisionString,
+    outstandingReserved: zDecimalString,
+    previousQuantity: zDecimalString,
+    proposedQuantity: zDecimalString,
+    reason: z.string(),
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: z.uuid(),
+    requirementId: z.uuid(),
+    requirementVersion: zRevisionString,
+    scopeReference: z.string(),
+    status: z.string()
 });
 
 export const zJobRequirementCommitmentDto = z.object({
@@ -1107,6 +1138,7 @@ export const zSessionDto = z.object({
         'jobs.reserve',
         'jobs.release',
         'jobs.close',
+        'jobs.exception.request',
         'jobs.exception.approve',
         'counts.read',
         'counts.record',
@@ -1994,6 +2026,32 @@ export const zGetJobReadinessPath = z.object({
  * OK
  */
 export const zGetJobReadinessResponse = zJobReadinessDto;
+
+export const zCreateJobRequirementReductionBody = zCreateJobReductionRequest;
+
+export const zCreateJobRequirementReductionHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zCreateJobRequirementReductionPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * Created
+ */
+export const zCreateJobRequirementReductionResponse = zJobReductionRequestDto;
+
+export const zGetJobRequirementReductionPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetJobRequirementReductionResponse = zJobReductionRequestDto;
 
 export const zGetJobRequirementRevisionPath = z.object({
     id: z.uuid(),

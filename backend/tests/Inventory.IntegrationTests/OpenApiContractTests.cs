@@ -48,7 +48,9 @@ public sealed class OpenApiContractTests
             "/api/v1/dashboard",
             "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
             "/api/v1/jobs/{id}/activate", "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/cancel",
-            "/api/v1/jobs/{id}/complete", "/api/v1/jobs/{id}/readiness", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
+            "/api/v1/jobs/{id}/complete", "/api/v1/jobs/{id}/readiness",
+            "/api/v1/jobs/{id}/requirement-reduction-requests", "/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}",
+            "/api/v1/jobs/{id}/requirement-revisions/{revision}",
             "/api/v1/jobs/{id}/requirements/{materialId}", "/api/v1/jobs/{id}/reservations",
             "/api/v1/jobs/{id}/reservations/release", "/api/v1/jobs/{id}/reservations/{reservationId}/events",
             "/api/v1/materials", "/api/v1/materials/lookup", "/api/v1/materials/{id}", "/api/v1/materials/{id}/archive",
@@ -76,7 +78,7 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(98, ids.Length);
+        Assert.Equal(100, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));
