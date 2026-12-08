@@ -130,7 +130,7 @@ public sealed class StockReturnPersistenceTests(AuthenticationDatabaseFixture da
         Assert.Equal(state, error.SqlState);
         if (constraint is not null) Assert.Equal(constraint, error.ConstraintName);
         if (scenario == "wrong unit") Assert.Contains("compatible initialized stock source", error.MessageText);
-        if (scenario == "missing audit") Assert.Contains("outcome and business audit", error.MessageText);
+        if (scenario == "missing audit") Assert.Contains("outcome and matching audit", error.MessageText);
         await AssertNoReceiptAsync(database, id);
         await AssertReconciledAsync(database, material.Material, 3m, 0m, 3, 3);
         Assert.Equal("7", (await GetAsync(manager, History(issue))).GetProperty("remainingDispositionCapacity").GetString());
