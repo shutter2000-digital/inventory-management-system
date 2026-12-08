@@ -143,7 +143,8 @@ internal sealed record JobMaterialReadinessDto(
     [property: JsonRequired] DecimalString? CurrentAvailable,
     [property: JsonRequired] DecimalString? CurrentlyCoverableShortage,
     [property: JsonRequired] RevisionString? StockVersion,
-    [property: JsonRequired] RevisionString? StockPhysicalVersion)
+    [property: JsonRequired] RevisionString? StockPhysicalVersion,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] DecimalString? EffectiveWasteReplacement = null)
 {
     internal static JobMaterialReadinessDto From(JobMaterialFacts row, bool actionable)
     {
@@ -166,7 +167,8 @@ internal sealed record JobMaterialReadinessDto(
             new DecimalString(commitment.OutstandingReserved), new DecimalString(commitment.UnallocatedDemand),
             new DecimalString(commitment.RemainingIssueDemand), coverage, approved && commitment.RemainingIssueDemand == 0,
             ClosureMaterialDto.Quantity(row.CurrentAvailable), ClosureMaterialDto.Quantity(coverable),
-            ClosureMaterialDto.Revision(row.StockVersion), ClosureMaterialDto.Revision(row.StockPhysicalVersion));
+            ClosureMaterialDto.Revision(row.StockVersion), ClosureMaterialDto.Revision(row.StockPhysicalVersion),
+            row.EffectiveWasteReplacement > 0m ? new DecimalString(row.EffectiveWasteReplacement) : null);
     }
 }
 
@@ -200,7 +202,7 @@ internal sealed record JobReadinessDto(
         return new JobReadinessDto(job.Id, job.Reference, job.Status.ToString().ToLowerInvariant(), new RevisionString(job.Version),
             new RevisionString(job.CurrentRequirementRevision), ClosureMaterialDto.Revision(job.OriginalApprovedRevision),
             ClosureMaterialDto.Revision(job.CurrentApprovedRevision), job.CurrentApprovedRevision.HasValue, active,
-            row.DiscloseAvailability, active, false, row.ActorCanClose, row.ActorCanClose && row.CompletionBlocker is null,
+            row.DiscloseAvailability, active, active, row.ActorCanClose, row.ActorCanClose && row.CompletionBlocker is null,
             row.ActorCanClose && row.CancellationBlocker is null, row.CompletionBlocker, row.CancellationBlocker,
             row.ReviewToken, closure is null ? null : JobClosureEvidenceDto.From(closure),
             materials.Select(material => JobMaterialReadinessDto.From(material, active)).ToArray(), asOf);

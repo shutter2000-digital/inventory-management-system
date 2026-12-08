@@ -45,7 +45,7 @@ public sealed class JobClosureUpgradeTests(AuthenticationDatabaseFixture databas
         // The populated rows all use the predecessor schema. Verify rollback of the empty new table, then reapply idempotently.
         await migrator.MigrateAsync(BeforeClosure);
         Assert.Equal(new[] { "20261206155040_JobClosure", "20261206191202_AuditReadViews", "20261207063925_StockReconciliation",
-                "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions" },
+                "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement" },
             await context.Database.GetPendingMigrationsAsync());
         await using (var owner = new NpgsqlConnection(database.Migration))
         {

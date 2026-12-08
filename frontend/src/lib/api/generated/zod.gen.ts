@@ -28,6 +28,11 @@ export const zApproveJobReductionRequest = z.object({
     reviewToken: z.string().regex(/^[0-9a-f]{64}$/)
 });
 
+export const zApproveWasteReplacementDto = z.object({
+    reason: z.string().min(1).max(1000),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/)
+});
+
 export const zAuditRedactionDto = z.object({
     path: z.string(),
     reason: z.enum([
@@ -89,6 +94,13 @@ export const zClosureMaterialDto = z.object({
     requirementId: z.uuid(),
     reusableReturned: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
     unitSymbol: z.string()
+});
+
+export const zCreateWasteReplacementDto = z.object({
+    expectedBasisToken: z.string().regex(/^[0-9a-f]{64}$/),
+    quantity: zDecimalString,
+    reason: z.string().min(1).max(1000),
+    wasteId: z.uuid()
 });
 
 export const zHealthResponse = z.object({
@@ -307,6 +319,10 @@ export const zReceiptRequest = z.intersection(z.union([
 }));
 
 export const zRejectJobReductionRequest = z.object({
+    reason: z.string().min(1).max(1000)
+});
+
+export const zRejectWasteReplacementDto = z.object({
     reason: z.string().min(1).max(1000)
 });
 
@@ -580,6 +596,7 @@ export const zJobMaterialReadinessDto = z.object({
     currentlyCoverableShortage: zDecimalString.nullable(),
     effectiveNetIssued: zDecimalString,
     effectivePostIssueWaste: zDecimalString,
+    effectiveWasteReplacement: z.string().regex(/^-?(0|[1-9][0-9]{0,11})([.][0-9]{1,6})?$/).optional(),
     fullyNetIssued: z.boolean(),
     grossIssued: z.string().regex(/^(0|[1-9][0-9]{0,28})([.][0-9]{1,6})?$/),
     material: zJobMaterialDto,
@@ -1734,6 +1751,64 @@ export const zPageResponseOfUserDto = z.object({
     totalCount: z.int().min(-2147483648, { error: 'Invalid value: Expected int32 to be >= -2147483648' }).max(2147483647, { error: 'Invalid value: Expected int32 to be <= 2147483647' })
 });
 
+export const zWasteReplacementDecisionDto = z.object({
+    actorId: z.uuid(),
+    movementId: z.uuid().nullable(),
+    postingId: z.uuid().nullable(),
+    reason: z.string(),
+    recordedAt: z.iso.datetime({ offset: true })
+});
+
+export const zWasteReplacementDto = z.object({
+    approvalBlocker: z.string().nullable(),
+    approvedRevision: zRevisionString,
+    baseUnitId: z.uuid(),
+    decision: zWasteReplacementDecisionDto.nullable(),
+    id: z.uuid(),
+    jobId: z.uuid(),
+    materialId: z.uuid(),
+    quantity: zDecimalString,
+    reason: z.string(),
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: z.uuid(),
+    requirementId: z.uuid(),
+    reviewToken: z.string().nullable(),
+    reviewedOnHand: zDecimalString,
+    reviewedPhysicalVersion: zRevisionString,
+    reviewedReserved: zDecimalString,
+    reviewedStockVersion: zRevisionString,
+    status: z.string(),
+    wasteId: z.uuid()
+});
+
+export const zWasteReplacementSourceDto = z.object({
+    approvedQuantity: zDecimalString,
+    approvedRevision: zRevisionString,
+    available: zDecimalString,
+    baseUnitId: z.uuid(),
+    basisToken: z.string(),
+    effectiveReplacements: zDecimalString,
+    eligible: z.boolean(),
+    jobId: z.uuid(),
+    jobVersion: zRevisionString,
+    materialId: z.uuid(),
+    ordinaryNetIssued: zDecimalString,
+    originalApprovedRevision: zRevisionString,
+    outstandingReserved: zDecimalString,
+    physicalVersion: zRevisionString,
+    precision: z.union([
+        z.int().min(-32768, { error: 'Invalid value: Expected int16 to be >= -32768' }).max(32767, { error: 'Invalid value: Expected int16 to be <= 32767' }),
+        z.string().regex(/^-?(?:0|[1-9]\d*)$/)
+    ]),
+    remainingUsableDemand: zDecimalString,
+    requirementId: z.uuid(),
+    requirementVersion: zRevisionString,
+    stockVersion: zRevisionString,
+    unusedWasteQuantity: zDecimalString,
+    wasteId: z.uuid(),
+    wasteQuantity: zDecimalString
+});
+
 export const zWriteOffBasisDto = z.object({
     available: zDecimalString,
     inspectionNote: z.string(),
@@ -2200,6 +2275,76 @@ export const zListJobReservationEventsQuery = z.object({
  * OK
  */
 export const zListJobReservationEventsResponse = zPageResponseOfReservationEventDto;
+
+export const zCreateJobWasteReplacementBody = zCreateWasteReplacementDto;
+
+export const zCreateJobWasteReplacementHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zCreateJobWasteReplacementPath = z.object({
+    id: z.uuid()
+});
+
+/**
+ * Created
+ */
+export const zCreateJobWasteReplacementResponse = zWasteReplacementDto;
+
+export const zGetJobWasteReplacementSourcePath = z.object({
+    id: z.uuid(),
+    wasteId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetJobWasteReplacementSourceResponse = zWasteReplacementSourceDto;
+
+export const zGetJobWasteReplacementPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zGetJobWasteReplacementResponse = zWasteReplacementDto;
+
+export const zApproveJobWasteReplacementBody = zApproveWasteReplacementDto;
+
+export const zApproveJobWasteReplacementHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zApproveJobWasteReplacementPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zApproveJobWasteReplacementResponse = zWasteReplacementDto;
+
+export const zRejectJobWasteReplacementBody = zRejectWasteReplacementDto;
+
+export const zRejectJobWasteReplacementHeaders = z.object({
+    'X-CSRF-Token': z.string().min(1),
+    'Idempotency-Key': z.uuid().min(1)
+});
+
+export const zRejectJobWasteReplacementPath = z.object({
+    id: z.uuid(),
+    requestId: z.uuid()
+});
+
+/**
+ * OK
+ */
+export const zRejectJobWasteReplacementResponse = zWasteReplacementDto;
 
 export const zListMaterialsQuery = z.object({
     page: z.int().optional().default(1),

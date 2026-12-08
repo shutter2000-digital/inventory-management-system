@@ -48,7 +48,7 @@ public sealed class JobClosureTests(AuthenticationDatabaseFixture database) : IC
         Assert.Equal(item.Unit, line.GetProperty("material").GetProperty("baseUnitId").GetGuid());
         Assert.True(readiness.GetProperty("materialObligationsActionable").GetBoolean());
         Assert.True(readiness.GetProperty("postIssueWasteRecordingSupported").GetBoolean());
-        Assert.False(readiness.GetProperty("replacementApprovalSupported").GetBoolean());
+        Assert.True(readiness.GetProperty("replacementApprovalSupported").GetBoolean());
         Assert.False(readiness.GetProperty("actorCanClose").GetBoolean());
 
         await database.ExecuteAsMigratorAsync("""

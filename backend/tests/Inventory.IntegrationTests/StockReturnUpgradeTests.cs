@@ -44,7 +44,7 @@ public sealed class StockReturnUpgradeTests(AuthenticationDatabaseFixture databa
         var migrator = context.GetService<IMigrator>();
         await migrator.MigrateAsync(BeforeReturns);
         Assert.Equal(new[] { "20261206140859_StockReturns", "20261206155040_JobClosure", "20261206191202_AuditReadViews",
-                "20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions" },
+                "20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement" },
             await context.Database.GetPendingMigrationsAsync());
         await using (var owner = new NpgsqlConnection(database.Migration))
         {
@@ -80,7 +80,10 @@ public sealed class StockReturnUpgradeTests(AuthenticationDatabaseFixture databa
             Assert.Equal(PostgresErrorCodes.CheckViolation, immutable.SqlState);
         }
         var truncate = await Assert.ThrowsAsync<PostgresException>(() => database.ExecuteAsMigratorAsync("TRUNCATE ims.issue_dispositions"));
-        Assert.Equal(PostgresErrorCodes.CheckViolation, truncate.SqlState);
+        Assert.Equal(PostgresErrorCodes.FeatureNotSupported, truncate.SqlState);
+        var explicitTruncate = await Assert.ThrowsAsync<PostgresException>(() => database.ExecuteAsMigratorAsync(
+            "TRUNCATE ims.issue_dispositions, ims.job_waste_replacement_requests, ims.job_waste_replacement_decisions"));
+        Assert.Equal(PostgresErrorCodes.CheckViolation, explicitTruncate.SqlState);
     }
 
     private Task<string> OriginalRowsAsync(Guid[] issues) => database.ReadScalarAsMigratorAsync<string>(

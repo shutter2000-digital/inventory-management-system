@@ -131,6 +131,11 @@ export type ApproveStockControlRequest = {
     reviewToken: string;
 };
 
+export type ApproveWasteReplacementDto = {
+    reason: string;
+    reviewToken: string;
+};
+
 export type AuditRedactionDto = {
     path: string;
     reason: 'sensitive' | 'unrecognized' | 'unreadable';
@@ -326,6 +331,13 @@ export type CreateStaffAccountRequest = {
     username: string;
 };
 
+export type CreateWasteReplacementDto = {
+    expectedBasisToken: string;
+    quantity: DecimalString;
+    reason: string;
+    wasteId: string;
+};
+
 export type CreateWriteOffRequest = {
     evidence: StockControlEvidenceDto;
     expectedPhysicalVersion: RevisionString;
@@ -459,6 +471,10 @@ export type JobMaterialReadinessDto = {
     currentlyCoverableShortage: null | DecimalString;
     effectiveNetIssued: DecimalString;
     effectivePostIssueWaste: DecimalString;
+    /**
+     * Exact signed decimal with at most 12 integer and six fractional digits.
+     */
+    effectiveWasteReplacement?: string;
     fullyNetIssued: boolean;
     grossIssued: string;
     material: JobMaterialDto;
@@ -1155,6 +1171,10 @@ export type RejectStockControlRequest = {
     reason: string;
 };
 
+export type RejectWasteReplacementDto = {
+    reason: string;
+};
+
 export type ReleaseJobReservationLineRequest = {
     expectedReservationVersion: RevisionString;
     materialId: string;
@@ -1628,6 +1648,61 @@ export type UserDto = {
     updatedAt: string;
     username: string;
     version: RevisionString;
+};
+
+export type WasteReplacementDecisionDto = {
+    actorId: string;
+    movementId: null | string;
+    postingId: null | string;
+    reason: string;
+    recordedAt: string;
+};
+
+export type WasteReplacementDto = {
+    approvalBlocker: null | string;
+    approvedRevision: RevisionString;
+    baseUnitId: string;
+    decision: null | WasteReplacementDecisionDto;
+    id: string;
+    jobId: string;
+    materialId: string;
+    quantity: DecimalString;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    requirementId: string;
+    reviewToken: null | string;
+    reviewedOnHand: DecimalString;
+    reviewedPhysicalVersion: RevisionString;
+    reviewedReserved: DecimalString;
+    reviewedStockVersion: RevisionString;
+    status: string;
+    wasteId: string;
+};
+
+export type WasteReplacementSourceDto = {
+    approvedQuantity: DecimalString;
+    approvedRevision: RevisionString;
+    available: DecimalString;
+    baseUnitId: string;
+    basisToken: string;
+    effectiveReplacements: DecimalString;
+    eligible: boolean;
+    jobId: string;
+    jobVersion: RevisionString;
+    materialId: string;
+    ordinaryNetIssued: DecimalString;
+    originalApprovedRevision: RevisionString;
+    outstandingReserved: DecimalString;
+    physicalVersion: RevisionString;
+    precision: number | string;
+    remainingUsableDemand: DecimalString;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    stockVersion: RevisionString;
+    unusedWasteQuantity: DecimalString;
+    wasteId: string;
+    wasteQuantity: DecimalString;
 };
 
 export type WriteOffBasisDto = {
@@ -3578,6 +3653,315 @@ export type ListJobReservationEventsResponses = {
 };
 
 export type ListJobReservationEventsResponse = ListJobReservationEventsResponses[keyof ListJobReservationEventsResponses];
+
+export type CreateJobWasteReplacementData = {
+    body: CreateWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests';
+};
+
+export type CreateJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobWasteReplacementError = CreateJobWasteReplacementErrors[keyof CreateJobWasteReplacementErrors];
+
+export type CreateJobWasteReplacementResponses = {
+    /**
+     * Created
+     */
+    201: WasteReplacementDto;
+};
+
+export type CreateJobWasteReplacementResponse = CreateJobWasteReplacementResponses[keyof CreateJobWasteReplacementResponses];
+
+export type GetJobWasteReplacementSourceData = {
+    body?: never;
+    path: {
+        id: string;
+        wasteId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/sources/{wasteId}';
+};
+
+export type GetJobWasteReplacementSourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobWasteReplacementSourceError = GetJobWasteReplacementSourceErrors[keyof GetJobWasteReplacementSourceErrors];
+
+export type GetJobWasteReplacementSourceResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementSourceDto;
+};
+
+export type GetJobWasteReplacementSourceResponse = GetJobWasteReplacementSourceResponses[keyof GetJobWasteReplacementSourceResponses];
+
+export type GetJobWasteReplacementData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/{requestId}';
+};
+
+export type GetJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobWasteReplacementError = GetJobWasteReplacementErrors[keyof GetJobWasteReplacementErrors];
+
+export type GetJobWasteReplacementResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementDto;
+};
+
+export type GetJobWasteReplacementResponse = GetJobWasteReplacementResponses[keyof GetJobWasteReplacementResponses];
+
+export type ApproveJobWasteReplacementData = {
+    body: ApproveWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/{requestId}/approve';
+};
+
+export type ApproveJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveJobWasteReplacementError = ApproveJobWasteReplacementErrors[keyof ApproveJobWasteReplacementErrors];
+
+export type ApproveJobWasteReplacementResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementDto;
+};
+
+export type ApproveJobWasteReplacementResponse = ApproveJobWasteReplacementResponses[keyof ApproveJobWasteReplacementResponses];
+
+export type RejectJobWasteReplacementData = {
+    body: RejectWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/{requestId}/reject';
+};
+
+export type RejectJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectJobWasteReplacementError = RejectJobWasteReplacementErrors[keyof RejectJobWasteReplacementErrors];
+
+export type RejectJobWasteReplacementResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementDto;
+};
+
+export type RejectJobWasteReplacementResponse = RejectJobWasteReplacementResponses[keyof RejectJobWasteReplacementResponses];
 
 export type ListMaterialsData = {
     body?: never;

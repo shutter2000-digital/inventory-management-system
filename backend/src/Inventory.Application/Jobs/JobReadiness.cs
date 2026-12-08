@@ -7,7 +7,7 @@ namespace Inventory.Application.Jobs;
 public sealed record JobMaterialFacts(Guid RequirementId, long? RequirementVersion, JobMaterialView Material,
     decimal? OriginalApprovedQuantity, decimal? ApprovedQuantity, decimal GrossIssued, decimal EffectiveNetIssued,
     decimal OutstandingReserved, decimal ReservationChangeCount, decimal? CurrentAvailable,
-    long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste = 0m)
+    long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste = 0m, decimal EffectiveWasteReplacement = 0m)
 {
     public JobMaterialCommitment Commitment => new(ApprovedQuantity ?? 0m, GrossIssued, EffectiveNetIssued,
         OutstandingReserved, EffectivePostIssueWaste);
@@ -70,7 +70,11 @@ public sealed class JobReadiness(IJobReadinessStore store, StaffAuthorization au
         };
         var waste = materials.Where(item => item.EffectivePostIssueWaste > 0m).OrderBy(item => item.RequirementId)
             .Select(item => new { item.RequirementId, item.EffectivePostIssueWaste }).ToArray();
-        // Preserve the historical basis for jobs with zero waste.
+        var replacements = materials.Where(item => item.EffectiveWasteReplacement > 0m).OrderBy(item => item.RequirementId)
+            .Select(item => new { item.RequirementId, item.EffectiveWasteReplacement }).ToArray();
+        if (replacements.Length != 0)
+            return OperationFingerprint.Compute("ReviewJobClosure", job.Id, new { Basis = basis, Waste = waste, Replacements = replacements });
+        // Preserve review tokens for jobs without replacement activity.
         return waste.Length == 0
             ? OperationFingerprint.Compute("ReviewJobClosure", job.Id, basis)
             : OperationFingerprint.Compute("ReviewJobClosure", job.Id, new { Basis = basis, Waste = waste });

@@ -599,6 +599,100 @@ public sealed class StockControlTests(AuthenticationDatabaseFixture database) : 
         return (item, job, IssueId(issued));
     }
 
+    [Fact]
+    public async Task ApprovedWasteReplacementPostsOneBoundIssueAndKeepsItsSourceBudgetAfterReturn()
+    {
+        await using var host = database.CreateHost();
+        using var originalSender = await AppointAsync(host, StaffRoles.FactoryManager,
+            PermissionKeys.StockPostIssueWasteRequest, PermissionKeys.DirectorDecide);
+        await ChangeStaffAsync(host, originalSender.Staff, async (users, user) =>
+            Assert.True((await users.AddToRoleAsync(user, StaffRoles.ManagementApprover)).Succeeded));
+        using var sender = await SignInAsync(host, StaffRoles.FactoryManager, originalSender.Staff);
+        using var director = await AppointAsync(host, StaffRoles.ManagementApprover, PermissionKeys.DirectorDecide);
+        using var unappointed = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var (item, job, issue) = await IssueThreeAsync(sender, director);
+        var wasteRequest = await CreateWasteAsync(sender, issue, "1");
+        var wastePath = $"{Waste}/{RequestId(wasteRequest)}";
+        using var wasteDecision = await WriteAsync(director, HttpMethod.Post, wastePath + "/approve",
+            Approval(await GetAsync(director, wastePath)));
+        var waste = (await RequireJsonAsync(wasteDecision, HttpStatusCode.OK)).GetProperty("effect").GetProperty("dispositionId").GetGuid();
+        var collection = $"/api/v1/jobs/{job}/waste-replacement-requests";
+        var sourcePath = $"{collection}/sources/{waste}";
+        var basis = await GetAsync(sender, sourcePath);
+        var body = new { wasteId = waste, quantity = "1", expectedBasisToken = basis.GetProperty("basisToken").GetString(),
+            reason = "Replace verified material lost after the issue." };
+        Assert.Equal(1, Quantity(basis, "unusedWasteQuantity"));
+        using (var excessive = await WriteAsync(sender, HttpMethod.Post, collection, body with { quantity = "2" }))
+            await AssertProblemAsync(excessive, HttpStatusCode.Conflict, "job.replacementCapacity");
+
+        async Task<string> Submit()
+        {
+            using var response = await WriteAsync(sender, HttpMethod.Post, collection, body);
+            return $"{collection}/{Id(await RequireJsonAsync(response, HttpStatusCode.Created))}";
+        }
+
+        var chosen = await Submit();
+        var stale = await Submit();
+        var reviewed = new { reviewToken = (await GetAsync(director, chosen)).GetProperty("reviewToken").GetString(),
+            reason = "Verified the approved waste and available material." };
+        var staleReview = reviewed with { reviewToken = (await GetAsync(director, stale)).GetProperty("reviewToken").GetString() };
+        using (var self = await WriteAsync(sender, HttpMethod.Post, chosen + "/approve", reviewed))
+            await AssertProblemAsync(self, HttpStatusCode.Forbidden, "approval.selfApproval");
+        using (var noAppointment = await WriteAsync(unappointed, HttpMethod.Post, chosen + "/approve", reviewed))
+            await AssertProblemAsync(noAppointment, HttpStatusCode.Forbidden, "auth.forbidden");
+
+        var key = Guid.NewGuid();
+        await database.ExecuteAsMigratorAsync("""
+            ALTER TABLE control.audit_events ADD CONSTRAINT test_reject_replacement_audit
+                CHECK (action <> 'ApproveJobWasteReplacement') NOT VALID
+            """);
+        try
+        {
+            using var fail = await WriteAsync(director, HttpMethod.Post, chosen + "/approve", reviewed, key);
+            Assert.Equal(HttpStatusCode.InternalServerError, fail.StatusCode);
+            await AssertNoReceiptAsync(database, key);
+            Assert.Equal("pending", (await GetAsync(director, chosen)).GetProperty("status").GetString());
+            await AssertReconciledAsync(database, item.Material, 7, 0, physicalVersion: 2, version: 4);
+        }
+        finally
+        {
+            await database.ExecuteAsMigratorAsync("ALTER TABLE control.audit_events DROP CONSTRAINT test_reject_replacement_audit");
+        }
+
+        using var approved = await WriteAsync(director, HttpMethod.Post, chosen + "/approve", reviewed, key);
+        var posted = await RequireJsonAsync(approved, HttpStatusCode.OK);
+        Assert.Equal("posted", posted.GetProperty("status").GetString());
+        using var replay = await WriteAsync(director, HttpMethod.Post, chosen + "/approve", reviewed, key);
+        Assert.Equal("true", Assert.Single(replay.Headers.GetValues(IdempotentOperationContract.ReplayHeader)));
+        Assert.Equal(posted.GetRawText(), (await RequireJsonAsync(replay, HttpStatusCode.OK)).GetRawText());
+        using (var duplicate = await WriteAsync(director, HttpMethod.Post, chosen + "/approve", reviewed))
+            await AssertProblemAsync(duplicate, HttpStatusCode.Conflict, "job.replacementAlreadyDecided");
+        using (var invalidated = await WriteAsync(director, HttpMethod.Post, stale + "/approve", staleReview))
+            await AssertProblemAsync(invalidated, HttpStatusCode.Conflict, "control.staleReview");
+        using var rejected = await WriteAsync(director, HttpMethod.Post, stale + "/reject", new { reason = "The reviewed source capacity changed." });
+        Assert.Equal("rejected", (await RequireJsonAsync(rejected, HttpStatusCode.OK)).GetProperty("status").GetString());
+
+        var movement = posted.GetProperty("decision").GetProperty("movementId").GetGuid();
+        await AssertReconciledAsync(database, item.Material, 6, 0, physicalVersion: 3, version: 5);
+        var after = await ReadinessAsync(sender, job);
+        Assert.Equal("2", after.GetProperty("originalApprovedRevision").GetString());
+        Assert.Equal("2", after.GetProperty("currentApprovedRevision").GetString());
+        Assert.Equal("job.wasteSettlementRequired", after.GetProperty("completionBlocker").GetString());
+        var requirement = Assert.Single(after.GetProperty("requirements").EnumerateArray());
+        Assert.Equal(3, Quantity(requirement, "effectiveNetIssued"));
+        Assert.Equal(1, Quantity(requirement, "effectiveWasteReplacement"));
+        Assert.Equal(1, Quantity(await GetAsync(sender, sourcePath), "effectiveReplacements"));
+
+        await ReturnOkAsync(sender, new ReturnBody([new ReturnLine(movement, "1")]));
+        var restored = await GetAsync(sender, sourcePath);
+        Assert.Equal(0, Quantity(restored, "effectiveReplacements"));
+        Assert.Equal(0, Quantity(restored, "unusedWasteQuantity"));
+        using (var exhausted = await WriteAsync(sender, HttpMethod.Post, collection,
+            body with { expectedBasisToken = restored.GetProperty("basisToken").GetString() }))
+            await AssertProblemAsync(exhausted, HttpStatusCode.Conflict, "job.replacementCapacity");
+        await AssertReconciledAsync(database, item.Material, 7, 0, physicalVersion: 4, version: 6);
+    }
+
     private async Task<SignedIn> AppointAsync(InventoryTestHost host, string role, params string[] grants)
     {
         var staff = await CreateStaffAsync(host, role);
