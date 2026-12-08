@@ -45,6 +45,7 @@ public sealed class OpenApiContractTests
             "/api/v1/auth/change-password", "/api/v1/auth/csrf", "/api/v1/auth/login",
             "/api/v1/auth/logout", "/api/v1/auth/me",
             "/api/v1/categories", "/api/v1/categories/{id}", "/api/v1/categories/{id}/archive",
+            "/api/v1/dashboard",
             "/api/v1/jobs", "/api/v1/jobs/reservations/reallocate", "/api/v1/jobs/{id}",
             "/api/v1/jobs/{id}/activate", "/api/v1/jobs/{id}/allocation-plan", "/api/v1/jobs/{id}/cancel",
             "/api/v1/jobs/{id}/complete", "/api/v1/jobs/{id}/readiness", "/api/v1/jobs/{id}/requirement-revisions/{revision}",
@@ -54,6 +55,8 @@ public sealed class OpenApiContractTests
             "/api/v1/opening/batches", "/api/v1/opening/batches/{id}", "/api/v1/opening/batches/{id}/approve",
             "/api/v1/opening/batches/{id}/reject", "/api/v1/opening/batches/{id}/submit",
             "/api/v1/operations/{clientOperationId}",
+            "/api/v1/reports/discrepancies", "/api/v1/reports/discrepancies/counts", "/api/v1/reports/job-usage",
+            "/api/v1/reports/movements", "/api/v1/reports/stock-balances",
             "/api/v1/roles",
             "/api/v1/stock/adjustments", "/api/v1/stock/adjustments/{id}", "/api/v1/stock/adjustments/{id}/approve",
             "/api/v1/stock/adjustments/{id}/reject", "/api/v1/stock/balances", "/api/v1/stock/balances/{materialId}",
@@ -71,7 +74,7 @@ public sealed class OpenApiContractTests
         }, paths.EnumerateObject().Select(path => path.Name).Order(StringComparer.Ordinal));
         var ids = paths.EnumerateObject().SelectMany(path => path.Value.EnumerateObject())
             .Select(method => method.Value.GetProperty("operationId").GetString()).ToArray();
-        Assert.Equal(84, ids.Length);
+        Assert.Equal(90, ids.Length);
         Assert.Equal(ids.Length, ids.Distinct().Count());
         Assert.True(paths.TryGetProperty("/api/v1/jobs/{id}/activate", out _));
         Assert.True(paths.TryGetProperty("/api/v1/stock/issues", out _));

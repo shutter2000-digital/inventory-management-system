@@ -12,7 +12,7 @@ public enum LowStockStatus
 }
 
 public sealed record StockBalanceLabels(Guid MaterialId, string Code, string Name, string CategoryName,
-    string UnitSymbol, short Precision, bool Active, decimal? LowStockThreshold);
+    string UnitSymbol, short Precision, bool Active, decimal? LowStockThreshold, Guid BaseUnitId = default);
 
 public sealed record StockBalanceView(StockBalanceLabels Labels, StockState State, DateTimeOffset AsOf)
 {
@@ -25,6 +25,14 @@ public sealed record StockBalanceQuery(int Offset, int Limit, string? Search, st
     Guid? CategoryId, bool? Active, bool? OpeningEstablished, LowStockStatus? LowStock);
 
 public sealed record StockPage<T>(IReadOnlyList<T> Items, int TotalCount);
+
+public sealed record StockUnitTotal(Guid BaseUnitId, string Unit, decimal OnHand, decimal Reserved)
+{
+    public decimal Available => OnHand - Reserved;
+}
+
+public sealed record CurrentStockReport(StockPage<StockBalanceView> Page, IReadOnlyList<StockUnitTotal> UnitTotals,
+    DateTimeOffset AsOf);
 
 public sealed record StockMovementQuery(int Offset, int Limit, string? Search, bool Descending,
     Guid? MaterialId, Guid? SupplierId, string? Kind, DateOnly? From, DateOnly? To, Guid? JobId = null);
@@ -49,6 +57,7 @@ public interface IStockReader
 {
     Task<IReadOnlyDictionary<Guid, short>> PrecisionsAsync(Guid[] materialIds, CancellationToken ct);
     Task<StockPage<StockBalanceView>> BalancesAsync(StockBalanceQuery query, CancellationToken ct);
+    Task<CurrentStockReport> ReportBalancesAsync(StockBalanceQuery query, CancellationToken ct);
     Task<StockBalanceView?> BalanceAsync(Guid materialId, CancellationToken ct);
     Task<OperationalStockLookup?> LookupAsync(string codeKey, CancellationToken ct);
     Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope, bool jobScope, CancellationToken ct);

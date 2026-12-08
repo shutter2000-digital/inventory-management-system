@@ -64,6 +64,7 @@ api.MapSuppliers();
 api.MapOperationRecovery();
 api.MapOpening();
 api.MapStock();
+api.MapStockReports();
 api.MapJobs();
 
 if (app.Environment.IsDevelopment())

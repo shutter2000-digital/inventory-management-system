@@ -340,16 +340,16 @@ Opening writes use standard CSRF, idempotency and no-store rules. The creator co
 
 ## 10. Reports, audit and operational endpoints
 
-The report and readiness routes below are proposed. Liveness and the two audit reads (IMS-036, [ADR 025](../adr/025-audit-read-api.md)) are implemented. Operational reports are for Management and Factory Manager. An operator's scoped issue slip and a Supervisor's job allocation view do not confer report access.
+IMS-034 implements the current and date-range report routes below. Each requires the existing report permission, a current Management or Factory Manager role, and the source permissions declared in OpenAPI. Supplier and job movement evidence keeps its existing field and filter restrictions. The audit reads (IMS-036, [ADR 025](../adr/025-audit-read-api.md)) retain separate scopes.
 
 | Method and path | Permission | Scope |
 |---|---|---|
 | GET `/dashboard` | `reports.read` | Active/initialized item counts, low-stock counts, scoped recent movements and actionable job shortages; bounded lists |
 | GET `/reports/stock-balances` | `reports.read` | Current H/R/A, units, opening state and low-stock filter. Historical cutoff only under reviewed Q-09/Q-12 policy. |
 | GET `/reports/movements` | `reports.read` | Separate receipt and issue range views with date/material basis and authorized evidence. |
-| GET `/reports/job-usage` | `reports.read` | Job consumption and shortage views with original and revised approved quantities, issues, returns, waste and authorized replacements. |
-| Returns and wastage reporting (planned) | `reports.read` | Scoped disposition totals and linked approved in-stock write-offs. |
-| GET `/reports/discrepancies` | `reports.read` | Count/request status, observed/expected/delta, decisions |
+| GET `/reports/job-usage` | `reports.read` + `jobs.read` | One row per approved job/material requirement. Original and current approvals, gross issue, reusable return, net issue, outstanding reservation, active shortage. Exact job/material filters and `shortagesOnly`. |
+| GET `/reports/movements?type=reusable_return` or `type=in_stock_waste` | `reports.read` + `stock.movements.read` | Committed reusable returns or physical write-offs. Nonphysical post-issue waste is visible in scoped issue dispositions and is not included in the physical movement report. Dedicated waste and replacement summaries are outside this report. |
+| GET `/reports/discrepancies`, `/reports/discrepancies/counts` | `reports.read` + source read grants | Count observations and count-linked adjustment requests and decisions. Colombo date filters use request or count recording dates respectively. |
 | GET `/reports/material-trends` | `reports.read` | Optional FR-RPT-03; material/unit grouped receipts/usage |
 | GET `/reports/{reportKey}/export` (proposed) | `reports.export` + `reports.read` | Allowlisted report and same filters. CSV is Excel-compatible. Confirm CSV/PDF, printed issue slips and job summary priorities under Q-09c. |
 | GET `/audit/business` | `audit.business.read` (Management only, interim Q-03f) | `ListBusinessAuditEvents`: paged business events, newest first; exact `actorId`, `action`, `targetType`, `targetId`; UTC `from` (inclusive) and `to` (exclusive). Actor `{id, displayName}`, redacted `before`/`after` JSON, typed `relatedReferences`, `redactions`. |
@@ -358,6 +358,12 @@ The report and readiness routes below are proposed. Liveness and the two audit r
 | GET `/health/ready` | Internal infrastructure access | DB/schema readiness; no secrets, sanitized status |
 
 Return typed rows with current or historical basis, applied filters, timezone and effective/recorded cutoff or approved snapshot policy. Reconstruct historical H and R from matching event scopes. Show historical H only when R cannot be reconstructed. Mark unestablished materials at cutoff. Do not sum unlike units. Authorized CSV neutralizes formula-triggering text and uses no-store. Any PDF/print projection retains scope and filter context. Separate typed redacted business and security audit; no credentials or record mutation. Audit reads reject `search` and unknown or repeated parameters, and have no mutation route; neither audit permission implies the other.
+
+The balance report returns `basis: "current"` and a UTC query timestamp. Pending opening has null quantities. Initialized zero and unconfigured thresholds remain distinct. Unit totals group the complete filtered set by stable base-unit ID in the same database snapshot as the page. Totals exclude pending opening. Aggregates are exact decimal strings and can exceed the magnitude limit for a single posted quantity. No cross-unit total is provided.
+
+Movement filters `from` and `to` refer to inclusive Colombo effective dates. A range selects committed events and does not represent a balance at its end. The balance report rejects historical cutoff parameters. A historical balance needs the reviewed effective and recorded cutoff policy for opening evidence, physical movements and reservation events (Q-09/Q-12). Current reservations are never substituted into historical results.
+
+Job shortage is the unallocated portion of current approved demand after net issues and outstanding reservations on active jobs. The dashboard includes up to ten low-stock items, recent movements and shortage rows per preview. Its sections use current reads and can reflect different committed snapshots during concurrent posting. Standard list paging applies to report details. Export and the dashboard UI are separate follow-up work.
 
 ## 11. Error contract
 

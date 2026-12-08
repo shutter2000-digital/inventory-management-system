@@ -13,6 +13,7 @@ public static class TransactionServices
         .AddScoped<PostgreSqlStockLocks>()
         .AddScoped<IStockWriter, PostgreSqlStockWriter>()
         .AddScoped<IStockReader, PostgreSqlStockReader>()
+        .AddScoped<IJobUsageReportReader, JobUsageReportReader>()
         .AddScoped<ReceiptCommands>()
         .AddSingleton(ReceiptCommands.Action)
         .AddScoped<IssueCommands>()

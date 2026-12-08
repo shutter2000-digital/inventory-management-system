@@ -65,7 +65,7 @@ internal static class StockReconciliationEndpoints
         return adjustment is null ? ApiProblems.ForStatus(404) : Results.Ok(AdjustmentDto.From(adjustment));
     }
 
-    private static async Task<IResult> ListCountsAsync(HttpContext http, IStockReconciliationStore store, CancellationToken ct)
+    internal static async Task<IResult> ListCountsAsync(HttpContext http, IStockReconciliationStore store, CancellationToken ct)
     {
         if (ReadList(http.Request.Query, false, out var page, out var query) is { } failure) return failure;
         var rows = await store.ListCountsAsync(query!, ct);
@@ -73,7 +73,7 @@ internal static class StockReconciliationEndpoints
             page!.Page, page.PageSize, rows.TotalCount));
     }
 
-    private static async Task<IResult> ListAdjustmentsAsync(HttpContext http, IStockReconciliationStore store, CancellationToken ct)
+    internal static async Task<IResult> ListAdjustmentsAsync(HttpContext http, IStockReconciliationStore store, CancellationToken ct)
     {
         if (ReadList(http.Request.Query, true, out var page, out var query) is { } failure) return failure;
         var rows = await store.ListAdjustmentsAsync(query!, ct);
@@ -147,7 +147,7 @@ internal static class StockReconciliationEndpoints
             });
     }
 
-    private static void DescribeList<T>(RouteHandlerBuilder endpoint, bool adjustments) =>
+    internal static void DescribeList<T>(RouteHandlerBuilder endpoint, bool adjustments) =>
         endpoint.Produces<PageResponse<T>>().ProducesApiProblems(400, 401, 403)
             .AddOpenApiOperationTransformer((operation, _, _) =>
             {
