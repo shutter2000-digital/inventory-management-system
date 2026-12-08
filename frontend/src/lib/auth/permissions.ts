@@ -33,6 +33,8 @@ export const permissions = {
   jobsReserve: "jobs.reserve",
   jobsRelease: "jobs.release",
   jobsClose: "jobs.close",
+  jobsExceptionRequest: "jobs.exception.request",
+  jobsExceptionApprove: "jobs.exception.approve",
   countsRead: "counts.read",
   countsRecord: "counts.record",
   adjustmentsRead: "adjustments.read",
@@ -111,6 +113,24 @@ export const jobAccess = {
   reallocate: { all: [permissions.jobsRead, permissions.jobsRelease, permissions.jobsReserve] },
   close: { all: [permissions.jobsRead, permissions.jobsClose] },
 } as const satisfies Record<string, PermissionRequirement>
+
+export const jobReductionAccess = {
+  read: { any: [permissions.jobsExceptionRequest, permissions.jobsExceptionApprove] },
+  request: { all: [permissions.jobsRead, permissions.jobsActivate, permissions.jobsExceptionRequest] },
+  decide: { all: [permissions.jobsRead, permissions.jobsExceptionApprove, permissions.directorDecide] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canRequestJobReduction(account: SessionDto) {
+  return account.roles.includes("FACTORY_MANAGER") && meetsRequirement(account, jobReductionAccess.request)
+}
+
+export function canDecideJobReduction(account: SessionDto) {
+  return meetsRequirement(account, jobReductionAccess.decide)
+}
+
+export function canReadJobReduction(account: SessionDto) {
+  return canRequestJobReduction(account) || canDecideJobReduction(account)
+}
 
 export function canPreviewJobAllocation(account: SessionDto) {
   return meetsRequirement(account, jobAccess.preview) && canReadStockDetail(account)

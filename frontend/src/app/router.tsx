@@ -3,6 +3,7 @@ import { canOpenReports, hasReportingRole, reportingAccess } from "@/lib/auth/re
 import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
+  canReadJobReduction, canRequestJobReduction, jobReductionAccess,
   canReadReceiptCorrections, canRequestReceiptCorrection, canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
   postIssueWasteAccess, receiptCorrectionAccess, reconciliationAccess, userAccess, writeOffAccess,
@@ -115,6 +116,14 @@ export const routes: RouteObject[] = [
               ] },
               { path: ":jobId", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobRecordRoute }), children: [
                 { index: true, handle: "Job details", lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobDetailPage }) },
+                { path: "reductions/new/:requirementId", element: <PermissionRoute requirement={jobReductionAccess.request} scope={canRequestJobReduction} />, children: [
+                  { index: true, handle: "Request requirement reduction",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/reduction-request")).JobReductionRequestPage }) },
+                ] },
+                { path: "reductions/:requestId", element: <PermissionRoute requirement={jobReductionAccess.read} scope={canReadJobReduction} />, children: [
+                  { index: true, handle: "Requirement reduction evidence",
+                    lazy: async () => ({ Component: (await import("@/features/jobs/reduction-detail")).JobReductionDetailPage }) },
+                ] },
                 { path: "revisions/:revision", handle: "Requirement revision",
                   lazy: async () => ({ Component: (await import("@/features/jobs/job-detail")).JobRevisionPage }) },
                 { path: "allocation", element: <PermissionRoute requirement={jobAccess.preview} scope={canPreviewJobAllocation} />, children: [

@@ -13,6 +13,11 @@ export const jobReservationsPath = (jobId: string) => `${jobPath(jobId)}/reserva
 export const jobIssuePath = (jobId: string) => `${jobPath(jobId)}/issue`
 export const jobClosurePath = (jobId: string, action: "complete" | "cancel") => `${jobPath(jobId)}/${action}`
 
+export const newJobReductionPath = (jobId: string, requirementId: string) =>
+  `${jobPath(jobId)}/reductions/new/${pathSegment(requirementId)}`
+export const jobReductionPath = (jobId: string, requestId: string) =>
+  `${jobPath(jobId)}/reductions/${pathSegment(requestId)}`
+
 export function isJobRevision(value: string) {
   return zRevisionString.safeParse(value).success && value !== "0"
     && (value.length < 19 || value <= "9223372036854775807")

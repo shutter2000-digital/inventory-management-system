@@ -88,3 +88,11 @@ Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the dispo
 The local disposable PostgreSQL run passed all six stock-control browser tests. The C1 approval changed on-hand stock from 8 to 6, preserved the recorded receipt of 8, and left the physical revision unchanged on subsequent rejection.
 
 C1 covers a deduction against one original receipt movement. A later stock deduction can prevent attribution, and a changed review basis requires fresh verification. The job and other correction variants remain outside this screen.
+
+## Job requirement reduction screens
+
+The Factory Manager opens an active job, selects a requirement, and submits a positive reduced quantity that covers recorded net issues and outstanding reservations. The form presents the current BOM revision, exact material precision and commitments. The evidence page provides a link for the appointed Director. The Director reviews the recorded quantities and evidence, then approves or rejects. Approval links to the new BOM, and a stale request can be rejected after the first decision. The deployed API currently exposes individual request reads, so the review starts from a request link.
+
+Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the disposable PostgreSQL UI database. The reduction scenario tests precision, scope confirmation, recovery after a lost submission response, unauthorized evidence access, mobile approval, original and resulting revisions, and stale rejection. Reservation releases use the existing reservation workflow before submitting a fresh request.
+
+The local run passed all seven stock-control browser tests. The reduction scenario recovered the second request after the response was dropped, approved the first from a 390-pixel viewport, and verified the original quantity of 3 and the approved quantity of 2.25 in separate BOM revisions. Rejection of the stale request preserved revision 3.
