@@ -157,7 +157,23 @@ Each confirmed action uses the shared actor-scoped operation store. Retained ini
 
 Staff screens use material codes, job card references, recorded units and the names available in the authorized view. Job and opening evidence use a readable staff label when the response supplies only an account reference. Use **Copy operation reference** for reconciliation support.
 
-Issue disposition history shows approved post-issue waste and remaining reusable return capacity. Job readiness shows waste and non-waste net issued with the separate settlement blocker. Dedicated write-off and waste request and review screens follow in IMS-031. [IMS-022 compatibility and handoff](../docs/testing/ims-022-waste-writeoff.md)
+Issue disposition history shows approved post-issue waste and remaining reusable return capacity. Job readiness shows waste and non-waste net issued with the separate settlement blocker. IMS-031 adds dedicated write-off and post-issue waste request and review screens. [IMS-022 compatibility and handoff](../docs/testing/ims-022-waste-writeoff.md)
+
+## In-stock write-offs (IMS-031)
+
+Open **Control ? Stock write-offs**. Staff with the write-off appointment and standard stock access can submit a damage inspection against current stock and physical revisions. The request records quantity, inspection reference, inspection note, and reason. The request leaves stock unchanged pending an independent Director decision.
+
+The review queue shows recorded stock and availability, the requester and the inspection. Approval requires the current review token and sufficient available stock. A stale or insufficient basis leaves rejection available. Once a request is rejected, its original requester can start a linked request with a fresh inspection. The approved result links to the stock posting and movement. Use the operation panel to recover a submission or decision with an uncertain outcome.
+
+Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the synthetic PostgreSQL UI stack. [Browser setup](../.github/workflows/README.md)
+
+## Post-issue waste (IMS-031)
+
+Open the original job issue in **Stock movements**, then select **Issue dispositions** and **Request post-issue waste**. Staff need job visibility, full stock access, and the waste request appointment. The form shows the issued amount, reusable returns, recorded waste, and remaining disposition capacity in the recorded material unit. It binds the request to the original issue and the reviewed job and source evidence.
+
+The **Post-issue waste** queue supports an independent Director decision with the required appointment. Approval records a disposition and reduces remaining capacity. The physical stock movement remains the original issue. Stale evidence blocks approval, and rejection records the decision without a stock or capacity change. The requester's next verification can supersede the rejected request.
+
+Run `pnpm --dir tests/e2e test:auth-ui stock-controls.spec.ts` against the disposable PostgreSQL UI stack. [Browser setup](../.github/workflows/README.md)
 
 ## User administration (IMS-032/033)
 

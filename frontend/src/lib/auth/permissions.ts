@@ -20,6 +20,10 @@ export const permissions = {
   stockReceiptPost: "stock.receipt.post",
   stockIssuePost: "stock.issue.post",
   stockReturnPost: "stock.return.post",
+  stockWastePost: "stock.waste.post",
+  stockWriteOffRequest: "stock.writeoff.request",
+  stockPostIssueWasteRequest: "stock.postissuewaste.request",
+  directorDecide: "controls.director.decide",
   jobsRead: "jobs.read",
   jobsCreate: "jobs.create",
   jobsUpdate: "jobs.update",
@@ -126,6 +130,42 @@ export const reconciliationAccess = {
   request: { all: [permissions.adjustmentsRead, permissions.adjustmentsRequest] },
   decide: { all: [permissions.adjustmentsRead, permissions.adjustmentsApprove] },
 } as const satisfies Record<string, PermissionRequirement>
+
+export const writeOffAccess = {
+  read: { any: [permissions.stockWriteOffRequest, permissions.directorDecide] },
+  request: { all: [permissions.stockWriteOffRequest, ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+  decide: { all: [permissions.directorDecide, permissions.stockWastePost, ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canReadWriteOffs(account: SessionDto) {
+  return canRequestWriteOff(account) || canDecideWriteOff(account)
+}
+
+export function canRequestWriteOff(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, writeOffAccess.request)
+}
+
+export function canDecideWriteOff(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, writeOffAccess.decide)
+}
+
+export const postIssueWasteAccess = {
+  read: { any: [permissions.stockPostIssueWasteRequest, permissions.directorDecide] },
+  request: { all: [permissions.stockPostIssueWasteRequest, permissions.jobsRead, ...stockBalanceAccess.all, permissions.stockMovementsRead] },
+  decide: { all: [...writeOffAccess.decide.all, permissions.jobsRead] },
+} as const satisfies Record<string, PermissionRequirement>
+
+export function canReadPostIssueWaste(account: SessionDto) {
+  return canRequestPostIssueWaste(account) || canDecidePostIssueWaste(account)
+}
+
+export function canRequestPostIssueWaste(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, postIssueWasteAccess.request)
+}
+
+export function canDecidePostIssueWaste(account: SessionDto) {
+  return hasStandardInventoryRole(account) && meetsRequirement(account, postIssueWasteAccess.decide)
+}
 
 export function canRecordCount(account: SessionDto) {
   return meetsRequirement(account, reconciliationAccess.record) && canReadStockDetail(account)

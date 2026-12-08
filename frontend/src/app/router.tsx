@@ -3,9 +3,9 @@ import { canOpenReports, hasReportingRole, reportingAccess } from "@/lib/auth/re
 import { LoadingState } from "@/components/shared/states"
 import { AppRouteFallback, EntryRoute, NavigationError, PermissionRoute, ProtectedRoute, PublicAuthRoute, PublicNotFound, SessionRoot, StandardMaterialRoute } from "./route-guards"
 import {
-  canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
+  canReadPostIssueWaste, canRequestPostIssueWaste, canReadWriteOffs, canRequestWriteOff, canPostIssue, canPostReceipt, canPostReturn, canPreviewJobAllocation, canReadStock, canReadStockDetail, canReadStockHistory,
   issueAccess, jobAccess, jobIssueAccess, openingAccess, permissions as p, receiptAccess, returnAccess, stockBalanceAccess, stockHistoryAccess, supplierDetails,
-  reconciliationAccess, userAccess,
+  postIssueWasteAccess, reconciliationAccess, userAccess, writeOffAccess,
 } from "@/lib/auth/permissions"
 
 const materialForm = async () => ({ Component: (await import("@/features/materials/material-form")).MaterialFormPage })
@@ -156,6 +156,24 @@ export const routes: RouteObject[] = [
                 { index: true, handle: "Request adjustment",
                   lazy: async () => ({ Component: (await import("@/features/reconciliation/request-adjustment")).RequestAdjustmentPage }) },
               ] },
+            ] },
+            { path: "reconciliation/write-offs", element: <PermissionRoute requirement={writeOffAccess.read} scope={canReadWriteOffs} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/stock-control-list")).WriteOffListPage }) },
+              { path: "new", element: <PermissionRoute requirement={writeOffAccess.request} scope={canRequestWriteOff} />, children: [
+                { index: true, handle: "New write-off request",
+                  lazy: async () => ({ Component: (await import("@/features/reconciliation/write-off-request")).WriteOffRequestPage }) },
+              ] },
+              { path: ":writeOffId", handle: "Write-off evidence",
+                lazy: async () => ({ Component: (await import("@/features/reconciliation/write-off-detail")).WriteOffDetailPage }) },
+            ] },
+            { path: "reconciliation/post-issue-waste", element: <PermissionRoute requirement={postIssueWasteAccess.read} scope={canReadPostIssueWaste} />, children: [
+              { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/stock-control-list")).PostIssueWasteListPage }) },
+              { path: "new/:issueMovementId", element: <PermissionRoute requirement={postIssueWasteAccess.request} scope={canRequestPostIssueWaste} />, children: [
+                { index: true, handle: "New waste request",
+                  lazy: async () => ({ Component: (await import("@/features/reconciliation/post-issue-waste-request")).PostIssueWasteRequestPage }) },
+              ] },
+              { path: ":wasteId", handle: "Post-issue waste evidence",
+                lazy: async () => ({ Component: (await import("@/features/reconciliation/post-issue-waste-detail")).PostIssueWasteDetailPage }) },
             ] },
             { path: "reconciliation/adjustments", element: <PermissionRoute requirement={reconciliationAccess.adjustments} />, children: [
               { index: true, lazy: async () => ({ Component: (await import("@/features/reconciliation/lists")).AdjustmentsPage }) },

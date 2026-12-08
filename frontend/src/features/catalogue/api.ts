@@ -11,12 +11,12 @@ import {
   zSupplierDto, zUnitOfMeasureDto,
 } from "@/lib/api/generated/zod.gen"
 import {
-  canReadStockHistory, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
+  canReadPostIssueWaste, canReadStockHistory, canReadWriteOffs, hasPermission, hasStandardMaterialScope, meetsRequirement, openingAccess, permissions as p,
 } from "@/lib/auth/permissions"
 import { protectedQueryKey, type IdentityScope, type SessionState } from "@/lib/auth/session"
 import { batchPath, movementPath, postingPath } from "@/lib/navigation/inventory-paths"
 import { jobPath } from "@/lib/navigation/job-paths"
-import { adjustmentPath, countPath } from "@/lib/navigation/reconciliation-paths"
+import { adjustmentPath, countPath, wasteRequestPath, writeOffPath } from "@/lib/navigation/reconciliation-paths"
 import { userPath } from "@/lib/navigation/user-paths"
 
 type CatalogueRecords = {
@@ -125,6 +125,8 @@ export function referencePath(reference: OperationReference, session: SessionSta
   if (reference.type === "stock_posting") return canReadStockHistory(session.account) ? postingPath(reference.id) : null
   if (reference.type === "stock_movement") return canReadStockHistory(session.account) ? movementPath(reference.id) : null
   if (reference.type === "stock_count") return hasPermission(session.account, p.countsRead) ? countPath(reference.id) : null
+  if (reference.type === "post_issue_waste_request") return canReadPostIssueWaste(session.account) ? wasteRequestPath(reference.id) : null
+  if (reference.type === "write_off_request") return canReadWriteOffs(session.account) ? writeOffPath(reference.id) : null
   if (reference.type === "adjustment_request") return hasPermission(session.account, p.adjustmentsRead) ? adjustmentPath(reference.id) : null
   const kind = catalogueReference(reference)
   if (!kind) return null
