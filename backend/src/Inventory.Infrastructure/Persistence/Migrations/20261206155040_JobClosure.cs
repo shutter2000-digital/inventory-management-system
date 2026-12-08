@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
@@ -150,71 +150,9 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                 CREATE TRIGGER protect_job_closure_truncate BEFORE TRUNCATE ON ims.job_closures
                     FOR EACH STATEMENT EXECUTE FUNCTION ims.protect_job_closures();
 
-                CREATE FUNCTION ims.check_job_closure_claim() RETURNS trigger
-                LANGUAGE plpgsql SET search_path = pg_catalog AS $ims_closure_claim$
-                DECLARE
-                    current_job ims.jobs%ROWTYPE;
-                BEGIN
-                    SELECT * INTO current_job FROM ims.jobs WHERE id = NEW.job_id FOR NO KEY UPDATE;
-                    IF NOT FOUND OR current_job.status <> NEW.previous_status
-                        OR current_job.version <> NEW.previous_job_version
-                        OR current_job.current_approved_revision IS DISTINCT FROM NEW.approved_revision
-                        OR NOT EXISTS (
-                            SELECT 1 FROM control.operation_receipts AS receipt
-                            WHERE receipt.id = NEW.operation_receipt_id AND receipt.actor_id = NEW.actor_id
-                                AND receipt.created_at = NEW.recorded_at AND receipt.committed_at IS NULL
-                                AND receipt.action = CASE NEW.outcome WHEN 'completed' THEN 'CompleteJob' ELSE 'CancelJob' END
-                        )
-                    THEN
-                        RAISE EXCEPTION 'Closure evidence requires the current job and matching pending operation'
-                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_claim';
-                    END IF;
-
-                    IF jsonb_typeof(NEW.reviewed_materials) <> 'array' THEN
-                        RAISE EXCEPTION 'Job closure evidence requires an array of reviewed material commitments'
-                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_snapshot';
-                    END IF;
-
-                    IF EXISTS (
-                        SELECT 1
-                        FROM ims.job_material_commitments(NEW.job_id, current_job.original_approved_revision,
-                            NEW.approved_revision) AS basis
-                        FULL JOIN jsonb_to_recordset(NEW.reviewed_materials) AS reviewed(
-                            "requirementId" uuid, "materialId" uuid, "baseUnitId" uuid, "unitSymbol" text,
-                            "quantityPrecision" smallint, "originalApprovedQuantity" numeric, "approvedQuantity" numeric,
-                            "grossIssued" numeric, "reusableReturned" numeric, "effectiveNetIssued" numeric, "outstandingReserved" numeric)
-                            ON reviewed."requirementId" = basis.requirement_id
-                        LEFT JOIN ims.units_of_measure AS unit ON unit.id = basis.base_unit_id
-                        WHERE basis.requirement_id IS NULL OR reviewed."requirementId" IS NULL
-                            OR ROW(basis.material_id, basis.base_unit_id, unit.symbol, basis.quantity_precision,
-                                basis.original_approved_quantity, basis.approved_quantity, basis.gross_issued,
-                                basis.gross_issued - basis.effective_net_issued, basis.effective_net_issued, basis.outstanding_reserved)
-                            IS DISTINCT FROM ROW(reviewed."materialId", reviewed."baseUnitId", reviewed."unitSymbol", reviewed."quantityPrecision",
-                                reviewed."originalApprovedQuantity", reviewed."approvedQuantity", reviewed."grossIssued",
-                                reviewed."reusableReturned", reviewed."effectiveNetIssued", reviewed."outstandingReserved")
-                    ) OR (SELECT count(DISTINCT line->>'requirementId') FROM jsonb_array_elements(NEW.reviewed_materials) AS line)
-                        <> jsonb_array_length(NEW.reviewed_materials)
-                    THEN
-                        RAISE EXCEPTION 'Closure evidence must describe the actual reviewed material commitments'
-                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_snapshot';
-                    END IF;
-
-                    IF (NEW.outcome = 'completed' AND NOT EXISTS (
-                        SELECT 1 FROM ims.job_requirement_revision_lines
-                        WHERE job_id = NEW.job_id AND revision = NEW.approved_revision
-                    )) OR EXISTS (
-                        SELECT 1 FROM jsonb_to_recordset(NEW.reviewed_materials) AS line(
-                            "approvedQuantity" numeric, "effectiveNetIssued" numeric, "outstandingReserved" numeric)
-                        WHERE (NEW.outcome = 'completed' AND (line."effectiveNetIssued" <> coalesce(line."approvedQuantity", 0)
-                            OR line."outstandingReserved" <> 0))
-                            OR (NEW.outcome = 'cancelled' AND line."effectiveNetIssued" <> 0)
-                    ) THEN
-                        RAISE EXCEPTION 'The current material commitments do not support ordinary closure'
-                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_reconciliation';
-                    END IF;
-                    RETURN NEW;
-                END;
-                $ims_closure_claim$;
+                """);
+            ApplyClosureClaim(migrationBuilder, exceptionalEnabled: false);
+            migrationBuilder.Sql("""
                 CREATE TRIGGER check_job_closure_claim BEFORE INSERT ON ims.job_closures
                     FOR EACH ROW EXECUTE FUNCTION ims.check_job_closure_claim();
 
@@ -322,7 +260,98 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                 schema: "ims");
         }
 
-        private static void ReconcileLedger(MigrationBuilder migrationBuilder, bool closureEnabled)
+        internal static void ApplyClosureClaim(MigrationBuilder migrationBuilder, bool exceptionalEnabled)
+        {
+            var declaration = exceptionalEnabled ? "approved_exception boolean;" : string.Empty;
+            var verifyExceptional = exceptionalEnabled ? """
+                SELECT EXISTS (
+                    SELECT 1 FROM ims.exceptional_job_closure_decisions AS decision
+                    JOIN ims.exceptional_job_closure_requests AS request ON request.id = decision.request_id
+                    WHERE decision.operation_receipt_id = NEW.operation_receipt_id AND decision.approved
+                        AND decision.actor_id = NEW.actor_id AND request.job_id = NEW.job_id
+                        AND request.job_version = NEW.previous_job_version AND request.approved_revision = NEW.approved_revision
+                        AND (request.variant = 'cancelWithIssuedMaterial') = (NEW.outcome = 'cancelled')
+                        AND (request.evidence->'confirmation'->>'supervisorConfirmation') IS NOT DISTINCT FROM NEW.supervisor_confirmation
+                        AND (request.evidence->'confirmation'->>'externalHandoverReference') IS NOT DISTINCT FROM NEW.external_handover_reference
+                ) INTO approved_exception;
+                """ : string.Empty;
+            const string ordinaryAction = "CASE NEW.outcome WHEN 'completed' THEN 'CompleteJob' ELSE 'CancelJob' END";
+            var action = exceptionalEnabled ? $"CASE WHEN approved_exception THEN 'ApproveExceptionalJobClosure' ELSE {ordinaryAction} END" : ordinaryAction;
+            var gross = exceptionalEnabled ? "ims.ordinary_job_gross_issued(basis.requirement_id)" : "basis.gross_issued";
+            var ordinary = exceptionalEnabled ? "NOT approved_exception" : "true";
+
+            migrationBuilder.Sql($$"""
+                CREATE OR REPLACE FUNCTION ims.check_job_closure_claim() RETURNS trigger
+                LANGUAGE plpgsql SET search_path = pg_catalog AS $ims_closure_claim$
+                DECLARE
+                    current_job ims.jobs%ROWTYPE;
+                    {{declaration}}
+                BEGIN
+                    SELECT * INTO current_job FROM ims.jobs WHERE id = NEW.job_id FOR NO KEY UPDATE;
+                    {{verifyExceptional}}
+                    IF current_job.id IS NULL OR current_job.status <> NEW.previous_status
+                        OR current_job.version <> NEW.previous_job_version
+                        OR current_job.current_approved_revision IS DISTINCT FROM NEW.approved_revision
+                        OR NOT EXISTS (
+                            SELECT 1 FROM control.operation_receipts AS receipt
+                            WHERE receipt.id = NEW.operation_receipt_id AND receipt.actor_id = NEW.actor_id
+                                AND receipt.created_at = NEW.recorded_at AND receipt.committed_at IS NULL
+                                AND receipt.action = ({{action}})
+                        )
+                    THEN
+                        RAISE EXCEPTION 'Closure evidence requires the current job and matching pending operation'
+                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_claim';
+                    END IF;
+
+                    IF jsonb_typeof(NEW.reviewed_materials) <> 'array' THEN
+                        RAISE EXCEPTION 'Job closure evidence requires an array of reviewed material commitments'
+                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_snapshot';
+                    END IF;
+
+                    IF EXISTS (
+                        SELECT 1
+                        FROM ims.job_material_commitments(NEW.job_id, current_job.original_approved_revision,
+                            NEW.approved_revision) AS basis
+                        FULL JOIN jsonb_to_recordset(NEW.reviewed_materials) AS reviewed(
+                            "requirementId" uuid, "materialId" uuid, "baseUnitId" uuid, "unitSymbol" text,
+                            "quantityPrecision" smallint, "originalApprovedQuantity" numeric, "approvedQuantity" numeric,
+                            "grossIssued" numeric, "reusableReturned" numeric, "effectiveNetIssued" numeric, "outstandingReserved" numeric)
+                            ON reviewed."requirementId" = basis.requirement_id
+                        LEFT JOIN ims.units_of_measure AS unit ON unit.id = basis.base_unit_id
+                        WHERE basis.requirement_id IS NULL OR reviewed."requirementId" IS NULL
+                            OR ROW(basis.material_id, basis.base_unit_id, unit.symbol, basis.quantity_precision,
+                                basis.original_approved_quantity, basis.approved_quantity, {{gross}},
+                                {{gross}} - basis.effective_net_issued, basis.effective_net_issued, basis.outstanding_reserved)
+                            IS DISTINCT FROM ROW(reviewed."materialId", reviewed."baseUnitId", reviewed."unitSymbol", reviewed."quantityPrecision",
+                                reviewed."originalApprovedQuantity", reviewed."approvedQuantity", reviewed."grossIssued",
+                                reviewed."reusableReturned", reviewed."effectiveNetIssued", reviewed."outstandingReserved")
+                    ) OR (SELECT count(DISTINCT line->>'requirementId') FROM jsonb_array_elements(NEW.reviewed_materials) AS line)
+                        <> jsonb_array_length(NEW.reviewed_materials)
+                    THEN
+                        RAISE EXCEPTION 'Closure evidence must describe the actual reviewed material commitments'
+                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_snapshot';
+                    END IF;
+
+                    IF ({{ordinary}}) AND ((NEW.outcome = 'completed' AND NOT EXISTS (
+                        SELECT 1 FROM ims.job_requirement_revision_lines
+                        WHERE job_id = NEW.job_id AND revision = NEW.approved_revision
+                    )) OR EXISTS (
+                        SELECT 1 FROM jsonb_to_recordset(NEW.reviewed_materials) AS line(
+                            "approvedQuantity" numeric, "effectiveNetIssued" numeric, "outstandingReserved" numeric)
+                        WHERE (NEW.outcome = 'completed' AND (line."effectiveNetIssued" <> coalesce(line."approvedQuantity", 0)
+                            OR line."outstandingReserved" <> 0))
+                            OR (NEW.outcome = 'cancelled' AND line."effectiveNetIssued" <> 0)
+                    )) THEN
+                        RAISE EXCEPTION 'The current material commitments do not support ordinary closure'
+                            USING ERRCODE = '23514', CONSTRAINT = 'job_closure_reconciliation';
+                    END IF;
+                    RETURN NEW;
+                END;
+                $ims_closure_claim$;
+                """);
+        }
+
+        internal static void ReconcileLedger(MigrationBuilder migrationBuilder, bool closureEnabled, bool exceptionalEnabled = false, bool reductionReleasesEnabled = false)
         {
             const string closureTransitionRule = """
 
@@ -351,10 +380,24 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                     ))
                 """;
             var closureTransition = closureEnabled ? closureTransitionRule : string.Empty;
-            var closureActions = closureEnabled ? ", 'CompleteJob', 'CancelJob'" : string.Empty;
-            var closureEventSource = closureEnabled ? closureEventRule + "\n" : string.Empty;
+            var exceptionalAction = exceptionalEnabled ? ", 'ApproveExceptionalJobClosure'" : string.Empty;
+            var closureActions = closureEnabled ? ", 'CompleteJob', 'CancelJob'" + exceptionalAction : string.Empty;
+            var closureEventSource = closureEnabled ? closureEventRule.Replace("'CompleteJob', 'CancelJob'", "'CompleteJob', 'CancelJob'" + exceptionalAction) + "\n" : string.Empty;
             var terminalSettlement = closureEnabled ? terminalSettlementRule : string.Empty;
-            var excludeClosurePosting = closureEnabled ? "\n            AND action NOT IN ('CompleteJob', 'CancelJob')" : string.Empty;
+            var reductionAction = reductionReleasesEnabled ? ", 'ApproveJobRequirementReduction'" : string.Empty;
+            var reductionEventSource = reductionReleasesEnabled ? """
+                            AND (receipt.action <> 'ApproveJobRequirementReduction' OR EXISTS (
+                                SELECT 1 FROM ims.job_requirement_reduction_decisions AS decision
+                                JOIN ims.job_requirement_reduction_requests AS request ON request.id = decision.request_id
+                                CROSS JOIN LATERAL jsonb_to_recordset(request.release_plan) AS planned("reservationId" uuid, quantity numeric)
+                                WHERE decision.operation_receipt_id = NEW.operation_receipt_id AND decision.approved_revision IS NOT NULL
+                                    AND request.job_id = reservation.job_id AND request.requirement_id = reservation.requirement_id
+                                    AND planned."reservationId" = reservation.id AND planned.quantity = NEW.quantity
+                                    AND NEW.kind = 'released'
+                            ))
+
+                """ : string.Empty;
+            var excludeClosurePosting = closureEnabled ? $"\n            AND action NOT IN ('CompleteJob', 'CancelJob'{exceptionalAction}{reductionAction})" : string.Empty;
 
             migrationBuilder.Sql($$"""
                 CREATE OR REPLACE FUNCTION ims.protect_job_identity() RETURNS trigger
@@ -410,7 +453,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                             AND receipt.created_at = NEW.recorded_at
                             AND receipt.committed_at IS NULL
                             AND ((NEW.kind = 'allocated' AND receipt.action IN ('ReserveJobStock', 'ReallocateJobStock', 'ActivateJob'))
-                                OR (NEW.kind = 'released' AND receipt.action IN ('ReleaseJobReservation', 'ReallocateJobStock'{{closureActions}}))
+                                OR (NEW.kind = 'released' AND receipt.action IN ('ReleaseJobReservation', 'ReallocateJobStock'{{closureActions}}{{reductionAction}}))
                                 OR (NEW.kind = 'consumed' AND receipt.action = 'PostStockIssue'))
                     ) OR NOT EXISTS (
                         SELECT 1 FROM ims.reservations AS reservation
@@ -433,7 +476,7 @@ namespace Inventory.Infrastructure.Persistence.Migrations
                                     AND revision.approved_by = NEW.actor_id
                                     AND revision.approved_at = NEW.recorded_at
                             ))
-                {{closureEventSource}}            AND (NEW.kind <> 'consumed' OR (material.is_active AND EXISTS (
+                {{closureEventSource}}{{reductionEventSource}}            AND (NEW.kind <> 'consumed' OR (material.is_active AND EXISTS (
                                 SELECT 1 FROM ims.stock_movements AS movement
                                 JOIN ims.stock_postings AS posting ON posting.id = movement.posting_id
                                 WHERE movement.id = NEW.issue_movement_id

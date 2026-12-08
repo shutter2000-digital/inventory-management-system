@@ -78,7 +78,7 @@ internal static class JobReductionEndpoints
         if (http.Request.Query.Count != 0)
             return ApiProblems.InvalidRequest(new ApiFieldError("query", ApiErrorCodes.InvalidRequest, "This endpoint does not accept query parameters."));
         var (id, key, body, failure) = await BusinessMutationTransport.ReadAsync<CreateJobReductionRequest>(http,
-            create: false, 16_384, "requirement reduction", ct);
+            create: false, 32_768, "requirement reduction", ct);
         return failure ?? BusinessMutationTransport.Write(http, await reductions.CreateAsync(id, key, body!.ToInput(), ct),
             JobReductionRequestDto.From);
     }
@@ -110,10 +110,13 @@ internal sealed record CreateJobReductionRequest(
     [property: JsonRequired] DecimalString ProposedApprovedQuantity,
     [property: JsonRequired] bool ConfirmScopeRevision,
     [property: JsonRequired, StringLength(Reservation.SignOffReferenceLength, MinimumLength = 1)] string ScopeReference,
-    [property: JsonRequired, StringLength(CatalogueText.NotesLength, MinimumLength = 1)] string Reason)
+    [property: JsonRequired, StringLength(CatalogueText.NotesLength, MinimumLength = 1)] string Reason,
+    ReductionReservationReleaseDto[]? ReleasePlan = null)
 {
     internal CreateJobReductionInput ToInput() => new(RequirementId, ExpectedJobVersion.Value, ExpectedApprovedRevision.Value,
-        ExpectedRequirementVersion.Value, ReviewToken, ProposedApprovedQuantity.Value, ConfirmScopeRevision, ScopeReference, Reason);
+        ExpectedRequirementVersion.Value, ReviewToken, ProposedApprovedQuantity.Value, ConfirmScopeRevision, ScopeReference, Reason,
+        ReleasePlan?.Select(row => row is null ? null! : new ReductionReservationRelease(row.ReservationId,
+            row.Quantity.Value, row.ExpectedReservationVersion.Value)).ToArray());
 }
 
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
@@ -124,6 +127,10 @@ internal sealed record ApproveJobReductionRequest(
 [JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
 internal sealed record RejectJobReductionRequest(
     [property: JsonRequired, StringLength(CatalogueText.NotesLength, MinimumLength = 1)] string Reason);
+
+[JsonUnmappedMemberHandling(JsonUnmappedMemberHandling.Disallow)]
+internal sealed record ReductionReservationReleaseDto([property: JsonRequired] Guid ReservationId,
+    [property: JsonRequired] DecimalString Quantity, [property: JsonRequired] RevisionString ExpectedReservationVersion);
 
 internal sealed record JobReductionDecisionDto(Guid ActorId, DateTimeOffset RecordedAt, string Reason,
     [property: JsonRequired] RevisionString? ApprovedRevision);
@@ -143,6 +150,9 @@ internal sealed record JobReductionRequestDto(
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ApprovalBlocker { get; init; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<ReductionReservationReleaseDto>? ReleasePlan { get; init; }
+
     internal static JobReductionRequestDto FromReview(JobReductionReview review) => From(review.Request) with
     {
         Status = review.Decision is null ? "pending" : review.Decision.ApprovedRevision.HasValue ? "approved" : "rejected",
@@ -155,5 +165,9 @@ internal sealed record JobReductionRequestDto(
     internal static JobReductionRequestDto From(JobReductionRequest row) => new(row.Id, row.JobId, row.RequirementId,
         new(row.JobVersion), new(row.OriginalApprovedRevision), new(row.ApprovedRevision), new(row.RequirementVersion),
         new(row.PreviousQuantity), new(row.ProposedQuantity), new(row.EffectiveNetIssued), new(row.OutstandingReserved),
-        row.ScopeReference, row.Reason, row.RequestedBy, row.RequestedAt, "pending");
+        row.ScopeReference, row.Reason, row.RequestedBy, row.RequestedAt, "pending")
+    {
+        ReleasePlan = row.ReleasePlan?.Select(release => new ReductionReservationReleaseDto(release.ReservationId,
+            new(release.Quantity), new(release.ExpectedReservationVersion))).ToArray()
+    };
 }

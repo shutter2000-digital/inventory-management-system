@@ -75,6 +75,8 @@ internal static class JobEndpoints
         jobs.MapJobReservations();
         jobs.MapJobClosure();
         jobs.MapJobReductions();
+        jobs.MapJobOverruns();
+        jobs.MapExceptionalJobClosures();
         jobs.MapJobWasteReplacements();
     }
 

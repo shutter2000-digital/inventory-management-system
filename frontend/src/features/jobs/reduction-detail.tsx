@@ -61,6 +61,9 @@ function ReductionEvidence({ request, refreshing, refresh }: {
         <EvidenceItem name="Proposed approved quantity">{quantity(request.proposedQuantity)}</EvidenceItem>
         <EvidenceItem name="Net issued when requested">{quantity(request.effectiveNetIssued)}</EvidenceItem>
         <EvidenceItem name="Outstanding reserved when requested">{quantity(request.outstandingReserved)}</EvidenceItem>
+        {request.releasePlan?.map((row, index) => <EvidenceItem name={`Unused reservation release ${index + 1}`} key={row.reservationId}>
+          {quantity(row.quantity)} <span className="block break-all text-xs text-muted-foreground">{row.reservationId}</span>
+        </EvidenceItem>)}
         <EvidenceItem name="Requested by"><StaffReference id={request.requestedBy} /></EvidenceItem>
         <EvidenceItem name="Requested"><Timestamp value={request.requestedAt} /></EvidenceItem>
         <EvidenceItem name="Scope evidence">{request.scopeReference}</EvidenceItem>
@@ -86,11 +89,12 @@ function ReductionEvidence({ request, refreshing, refresh }: {
       </RecordLink>}
     </JobCard>}
     {canDecide && <JobExceptionDecision title="requirement reduction" approveLabel="Approve reduction"
-      approval={unit ? `Record a new approved BOM revision with ${request.proposedQuantity} ${unit} for this requirement.` : undefined}
+      approval={unit ? `Record a new approved BOM revision with ${request.proposedQuantity} ${unit} for this requirement.${request.releasePlan?.length ? " The named unused reservations release in the same operation." : ""}` : undefined}
       rejection="Record the rejection and preserve the current approved BOM."
       reviewToken={request.reviewToken} refreshing={refreshing} refresh={refresh}
       blocker={request.approvalBlocker === "control.staleReview"
         ? "The approved BOM or commitments changed. You can reject this request so the requester can start a fresh review."
+        : request.approvalBlocker === "job.releaseApprovalRequired" ? "Approval also requires authority to release job reservations."
         : request.approvalBlocker ? "The reviewed basis is unavailable for approval." : undefined}
       command={(choice) => decideReduction(jobId, request.id, choice)} errorMessage={reductionError}
       onCommitted={(result) => {

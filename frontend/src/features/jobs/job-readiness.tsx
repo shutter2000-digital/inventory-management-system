@@ -6,11 +6,12 @@ import { LoadingState } from "@/components/shared/states"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
+import { isZeroQuantity } from "@/features/materials/quantity"
 import type { JobMaterialReadinessDto, JobReadinessDto } from "@/lib/api/generated/types.gen"
-import { canReadStockHistory, jobAccess, meetsRequirement } from "@/lib/auth/permissions"
+import { canReadStockHistory, canRequestExceptionalClosure, canRequestWasteReplacement, jobAccess, meetsRequirement } from "@/lib/auth/permissions"
 import { useVerifiedStaff } from "@/lib/auth/use-session"
 import { jobIssuesHistoryPath } from "@/lib/navigation/inventory-paths"
-import { jobClosurePath } from "@/lib/navigation/job-paths"
+import { jobClosurePath, newExceptionalClosurePath, newJobOverrunPath } from "@/lib/navigation/job-paths"
 import { jobReadiness } from "./api"
 import { JobCard, JobTable, MaterialName, Quantity, jobStatusLabels } from "./job-values"
 
@@ -28,6 +29,8 @@ const materialQuantities = [
   ["effectivePostIssueWaste", "Recorded waste"],
   ["nonWasteNetIssued", "Ordinary net issued excluding waste"],
   ["effectiveWasteReplacement", "Effective replacement issued"],
+  ["executedOverrun", "Overrun issued to date"],
+  ["effectiveOverrun", "Effective overrun issued"],
   ["unallocatedDemand", "Unallocated demand"],
   ["remainingIssueDemand", "Remaining to issue"],
 ] as const satisfies readonly (readonly [keyof JobMaterialReadinessDto, string])[]
@@ -55,8 +58,11 @@ export function JobReadiness({ id }: { id: string }) {
 }
 
 function ReadinessTable({ view }: { view: JobReadinessDto }) {
-  const columns = materialQuantities.filter(([key]) => key !== "effectiveWasteReplacement"
-    || view.requirements.some((line) => line.effectiveWasteReplacement !== undefined))
+  const { account } = useVerifiedStaff()
+  const canRequest = view.status === "active" && canRequestWasteReplacement(account)
+  const optional = ["effectiveWasteReplacement", "executedOverrun", "effectiveOverrun"]
+  const columns = materialQuantities.filter(([key]) => !optional.includes(key)
+    || view.requirements.some((line) => line[key] !== undefined))
   return <JobTable label="Readiness by material" className="min-w-270">
     <TableHeader className="bg-muted/50"><TableRow>
       <TableHead scope="col">Material</TableHead>
@@ -67,7 +73,12 @@ function ReadinessTable({ view }: { view: JobReadinessDto }) {
       </>}
     </TableRow></TableHeader>
     <TableBody>{view.requirements.map((line) => <TableRow key={line.requirementId}>
-      <TableCell><MaterialName material={line.material} /></TableCell>
+      <TableCell>
+        <MaterialName material={line.material} />
+        {canRequest && line.approvedQuantity && <Button asChild variant="link" size="sm" className="px-0">
+          <Link to={newJobOverrunPath(view.jobId, line.requirementId)} aria-label={`Request overrun for ${line.material.name}`}>Request overrun</Link>
+        </Button>}
+      </TableCell>
       <TableCell><div className="flex flex-col items-start gap-1">
         {line.coverage && <Badge variant="outline">{coverageLabels[line.coverage]}</Badge>}
         <span className="text-xs text-muted-foreground">{line.fullyNetIssued ? "Fully net issued" : "Net issue incomplete"}</span>
@@ -87,7 +98,9 @@ function ClosureReadiness({ view }: { view: JobReadinessDto }) {
   const cancelBlocked = view.cancellationBlocker === "job.closureReconciliation"
   const wasteSettlement = view.completionBlocker === "job.wasteSettlementRequired"
   return <div className="space-y-3 border-t pt-3 text-sm">
-    {wasteSettlement ? <p>Recorded waste requires an authorized settlement before the job can be completed or cancelled.</p>
+    {wasteSettlement ? <p>{view.requirements.some((line) => !isZeroQuantity(line.effectivePostIssueWaste))
+      ? "Recorded waste requires an authorized settlement before the job can be completed or cancelled."
+      : "An outstanding material overrun requires an authorized settlement before closure."}</p>
       : view.status === "active" && <p>{view.completionBlocker === "job.closureReconciliation"
       ? "Reconcile issued quantities and outstanding reservations before completion."
       : view.completionBlocker ? "The job cannot be completed in its current state."
@@ -96,6 +109,8 @@ function ClosureReadiness({ view }: { view: JobReadinessDto }) {
     <div className="flex flex-wrap gap-2">
       {allowed && view.status === "active" && view.canComplete &&
         <Button asChild><Link to={jobClosurePath(view.jobId, "complete")}>Complete job</Link></Button>}
+      {view.status === "active" && view.hasApprovedRequirements && canRequestExceptionalClosure(account) &&
+        <Button asChild variant="outline"><Link to={newExceptionalClosurePath(view.jobId)}>Request exceptional closure</Link></Button>}
       {allowed && view.canCancel && <Button asChild variant="outline"><Link to={jobClosurePath(view.jobId, "cancel")}>Cancel job</Link></Button>}
       {(cancelBlocked || wasteSettlement) && canReadStockHistory(account) && <Button asChild variant="outline">
         <Link to={jobIssuesHistoryPath(view.jobId)}>View original issues</Link>

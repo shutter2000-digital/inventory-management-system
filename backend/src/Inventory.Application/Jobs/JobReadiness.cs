@@ -7,7 +7,7 @@ namespace Inventory.Application.Jobs;
 public sealed record JobMaterialFacts(Guid RequirementId, long? RequirementVersion, JobMaterialView Material,
     decimal? OriginalApprovedQuantity, decimal? ApprovedQuantity, decimal GrossIssued, decimal EffectiveNetIssued,
     decimal OutstandingReserved, decimal ReservationChangeCount, decimal? CurrentAvailable,
-    long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste = 0m, decimal EffectiveWasteReplacement = 0m)
+    long? StockVersion, long? StockPhysicalVersion, decimal EffectivePostIssueWaste = 0m, decimal EffectiveWasteReplacement = 0m, decimal EffectiveOverrun = 0m, decimal ExecutedOverrun = 0m)
 {
     public JobMaterialCommitment Commitment => new(ApprovedQuantity ?? 0m, GrossIssued, EffectiveNetIssued,
         OutstandingReserved, EffectivePostIssueWaste);
@@ -72,6 +72,10 @@ public sealed class JobReadiness(IJobReadinessStore store, StaffAuthorization au
             .Select(item => new { item.RequirementId, item.EffectivePostIssueWaste }).ToArray();
         var replacements = materials.Where(item => item.EffectiveWasteReplacement > 0m).OrderBy(item => item.RequirementId)
             .Select(item => new { item.RequirementId, item.EffectiveWasteReplacement }).ToArray();
+        var overruns = materials.Where(item => item.ExecutedOverrun > 0m).OrderBy(item => item.RequirementId)
+            .Select(item => new { item.RequirementId, item.EffectiveOverrun, item.ExecutedOverrun }).ToArray();
+        if (overruns.Length != 0)
+            return OperationFingerprint.Compute("ReviewJobClosure", job.Id, new { Basis = basis, Waste = waste, Replacements = replacements, Overruns = overruns });
         if (replacements.Length != 0)
             return OperationFingerprint.Compute("ReviewJobClosure", job.Id, new { Basis = basis, Waste = waste, Replacements = replacements });
         // Preserve review tokens for jobs without replacement activity.
@@ -83,7 +87,7 @@ public sealed class JobReadiness(IJobReadinessStore store, StaffAuthorization au
     internal static string? ClosureBlocker(Job job, JobStatus outcome, IReadOnlyList<JobMaterialFacts> materials)
     {
         if (!job.CanCloseAs(outcome)) return "job.invalidClosureState";
-        if (materials.Any(item => item.EffectivePostIssueWaste > 0m)) return "job.wasteSettlementRequired";
+        if (materials.Any(item => item.EffectivePostIssueWaste > 0m || item.EffectiveOverrun > 0m)) return "job.wasteSettlementRequired";
 
         if (outcome == JobStatus.Completed)
             return job.CurrentApprovedRevision.HasValue && materials.Any(item => item.ApprovedQuantity.HasValue)

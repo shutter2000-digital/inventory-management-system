@@ -36,7 +36,7 @@ public sealed class StockReconciliationUpgradeTests(AuthenticationDatabaseFixtur
 
         // The fixture starts at the current schema. Roll back the empty reconciliation tables to test the populated predecessor.
         await migrator.MigrateAsync(BeforeReconciliation);
-        Assert.Equal(["20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement"],
+        Assert.Equal(["20261207063925_StockReconciliation", "20261207200209_ControlledStockDispositions", "20261208120000_StaffAccountReceipts", "20261208143000_ReceiptCorrections", "20261208154000_JobRequirementReductionRequests", "20261208170000_JobRequirementReductionDecisions", "20261208180000_JobWasteReplacement", "20261208200000_ExceptionalJobClosures", "20261208201000_JobOverruns", "20261208202000_JobReductionReservationReleases"],
             await context.Database.GetPendingMigrationsAsync());
 
         await using (var owner = new NpgsqlConnection(database.Migration))
