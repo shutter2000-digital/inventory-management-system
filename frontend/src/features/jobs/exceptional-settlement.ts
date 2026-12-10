@@ -17,7 +17,11 @@ export function validateSettlement(variant: ClosureVariant, material: Exceptiona
   const cancelling = variant === "cancelWithIssuedMaterial"
   const target = quantityMillionths(material.installationTarget)
   const reference = input.reference.trim()
-  if (!/[\p{L}\p{N}]/u.test(reference) || reference.length > 128 || /[\u0000-\u001f\u007f]/.test(reference))
+  const hasControlCharacter = Array.from(reference).some((character) => {
+    const code = character.charCodeAt(0)
+    return code < 32 || code === 127
+  })
+  if (!/[\p{L}\p{N}]/u.test(reference) || reference.length > 128 || hasControlCharacter)
     return { field: "reference", message: "Enter a valid site or installation evidence reference." }
   if (!cancelling && (accounted > target || (variant === "completeWithSettlement" && accounted !== target)))
     return { field: "amount", message: "Check this quantity against the installation target for the selected closure type." }
