@@ -1,6 +1,7 @@
 import { useEffect, useSyncExternalStore } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { protectedQueryKey } from "@/lib/auth/session"
+import { jobExceptionRequestTypes } from "@/lib/navigation/job-paths"
 import { useAuthSession } from "@/lib/auth/use-session"
 import { businessOperations, type BusinessCommand, type BusinessServices } from "./business-operations"
 
@@ -24,8 +25,18 @@ export function useBusinessOperation() {
     handleProtectedError: (error) => auth.handleProtectedError(error, key),
     refresh: (references) => {
       if (scope.signal.aborted) return
+      if (references.some((reference) => reference.type === "staff_account")) {
+        void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "users") })
+        void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "audit", "security") })
+        return
+      }
+      if (references.some((reference) => reference.type === "write_off_request" || reference.type === "post_issue_waste_request" || reference.type === "correction_request" || jobExceptionRequestTypes.includes(reference.type))) {
+        void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "reporting") })
+      }
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "stock") })
       void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "opening") })
+      void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "jobs") })
+      void queries.invalidateQueries({ queryKey: protectedQueryKey(scope, "audit", "business") })
       void import("@/features/catalogue/api").then(({ refreshCatalogue }) => {
         if (scope.signal.aborted) return
         const current = auth.getSnapshot()

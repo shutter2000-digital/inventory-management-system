@@ -30,6 +30,13 @@ public enum StaffPasswordChangeResult
     RejectedPassword
 }
 
+public enum StaffCredentialResult
+{
+    Success,
+    InvalidCredential,
+    RejectedPassword
+}
+
 public enum StaffSessionRevocationReason
 {
     AccountInactive,

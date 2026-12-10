@@ -8,15 +8,22 @@ public enum BusinessResponseScope
     PermissionOnly,
     StandardMaterial,
     SupplierDetails,
-    StockReceipt
+    StockReceipt,
+    StandardJob,
+    FactoryManagerJob
 }
 
 public sealed record BusinessAction(string Name, string Permission, string TargetType,
-    BusinessResponseScope ResponseScope = BusinessResponseScope.PermissionOnly)
+    BusinessResponseScope ResponseScope = BusinessResponseScope.PermissionOnly,
+    IReadOnlyList<string>? AdditionalPermissions = null,
+    bool StaffAccountSecurity = false)
 {
     public AccessDecision Check(StaffActor? actor)
     {
-        var decision = StaffAuthorization.Check(actor, [Permission]);
+        var required = AdditionalPermissions is { Count: > 0 } extra
+            ? new[] { Permission }.Concat(extra).ToArray()
+            : [Permission];
+        var decision = StaffAuthorization.Check(actor, required);
         if (decision != AccessDecision.Allowed)
             return decision;
 
@@ -27,6 +34,9 @@ public sealed record BusinessAction(string Name, string Permission, string Targe
             BusinessResponseScope.SupplierDetails => InventoryReadVisibility.SupplierDetails(actor),
             BusinessResponseScope.StockReceipt => InventoryReadVisibility.StockBalances(actor) == InventoryReadScope.Standard
                 && InventoryReadVisibility.StockHistory(actor),
+            BusinessResponseScope.StandardJob => StaffAuthorization.Check(actor, [PermissionKeys.JobsRead]) == AccessDecision.Allowed,
+            BusinessResponseScope.FactoryManagerJob => actor!.Roles.Contains(StaffRoles.FactoryManager)
+                && StaffAuthorization.Check(actor, [PermissionKeys.JobsRead]) == AccessDecision.Allowed,
             _ => false
         };
         return canDisclose ? AccessDecision.Allowed : AccessDecision.Forbidden;

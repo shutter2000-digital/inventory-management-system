@@ -66,9 +66,13 @@ export function Fact({ label, children }: { label: string; children: ReactNode }
 }
 
 const localTime = new Intl.DateTimeFormat("en-LK", { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Colombo" })
+export function LocalTime({ value }: { value: string }) {
+  return <time dateTime={value}>{localTime.format(new Date(value))}</time>
+}
+
 export function RecordDates({ createdAt, updatedAt }: { createdAt: string; updatedAt: string }) {
   return <>
-    <Fact label="Created">{localTime.format(new Date(createdAt))}</Fact>
-    <Fact label="Last updated">{localTime.format(new Date(updatedAt))}</Fact>
+    <Fact label="Created"><LocalTime value={createdAt} /></Fact>
+    <Fact label="Last updated"><LocalTime value={updatedAt} /></Fact>
   </>
 }

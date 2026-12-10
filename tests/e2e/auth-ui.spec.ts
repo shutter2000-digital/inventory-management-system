@@ -108,7 +108,7 @@ test("staff signs in, changes the temporary password and signs out of a protecte
   const nav = page.getByRole("navigation", { name: "Primary navigation" });
   await expect(nav.getByRole("link", { name: "Workspace" })).toHaveAttribute("aria-current", "page");
   await expect(nav.getByRole("link", { name: "My account" })).toBeVisible();
-  await expect(nav.getByRole("link", { name: "Users and roles" })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Users and roles" })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Design system" })).toHaveCount(0);
   await capture(page, "05-workspace-1024");
 
@@ -118,6 +118,9 @@ test("staff signs in, changes the temporary password and signs out of a protecte
   await capture(page, "06-sidebar-icon-rail-1024");
   await toggle.click();
   await checkReflow(page, 390, 844);
+  // The sidebar switches to its mobile sheet on a media-query change; activating the toggle before that
+  // re-render would collapse the desktop sidebar instead of opening the navigation dialog.
+  await expect(toggle).toHaveAttribute("aria-haspopup", "dialog");
   await toggle.focus();
   await page.keyboard.press("Enter");
   const mobileNav = page.getByRole("dialog", { name: "Navigation" });
@@ -189,13 +192,13 @@ test("Operational Viewer is limited to lookup capabilities and hidden modules", 
   await expect(page.getByRole("link", { name: "Stock movements" })).toHaveCount(0);
 });
 
-test("combined roles reflect effective grants without exposing planned pages", async ({ page }) => {
+test("combined roles cannot open reports without reporting scope", async ({ page }) => {
   await page.goto("/login");
   await fillSignIn(page, "ims-e2e-combined", password);
   await expect(page.getByRole("heading", { name: "Inventory modules" })).toBeVisible();
   await expect(page.getByRole("link", { name: "Reports" })).toHaveCount(0);
   await page.goto("/app/reports");
-  await expect(page.getByRole("heading", { name: "Page unavailable" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Access denied" })).toBeVisible();
   await page.goto("/app/account");
   await expect(page.getByText("Operational Viewer", { exact: true })).toBeVisible();
   await expect(page.getByText("Staff Viewer", { exact: true })).toBeVisible();

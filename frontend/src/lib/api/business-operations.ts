@@ -1,4 +1,5 @@
 import { z } from "zod"
+import { jobExceptionRequestTypes } from "@/lib/navigation/job-paths"
 import type { IdentityScope } from "@/lib/auth/session"
 import { apiRequest, apiRequestWithResponse, ApiError, pathSegment, type ApiPath } from "./client"
 import type { OperationReference } from "./generated/types.gen"
@@ -158,8 +159,14 @@ export function createBusinessOperations(scope: IdentityScope) {
     const status = wasIdempotencyReplayed(reply.headers) ? "replayed" : "committed"
     const reference = z.object({ id: z.uuid() }).safeParse(reply.data).data
       ?? z.object({ batch: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.batch
+      ?? z.object({ job: z.object({ id: z.uuid() }) }).safeParse(reply.data).data?.job
+    const relatedJob = operation.referenceType && jobExceptionRequestTypes.includes(operation.referenceType)
+      ? z.object({ jobId: z.uuid() }).safeParse(reply.data).data?.jobId : undefined
     const references = z.object({ resultReferences: z.array(zOperationReference) }).safeParse(reply.data).data?.resultReferences
-      ?? (reference && operation.referenceType ? [{ type: operation.referenceType, id: reference.id }] : [])
+      ?? (reference && operation.referenceType ? [
+        { type: operation.referenceType, id: reference.id },
+        ...(relatedJob ? [{ type: "job", id: relatedJob }] : []),
+      ] : [])
     clearMarker(operationMarker)
     envelope = undefined
     marker = undefined

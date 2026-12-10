@@ -1,19 +1,19 @@
 # IMS — UI/UX Design and Frontend Specification
 
-**Version:** 0.1.0  
-**Date:** 2026-12-01  
-**Status:** IMS-010 implements the design system and staff authentication interface. Business screens and company validation remain planned.\
+**Version:** 0.2.0\
+**Date:** 2026-12-06\
+**Status:** Implemented Gate 1 screens and company-informed release design\
 **Canonical path:** `docs/design/ui-ux-design.md`  
 **Design decision:** Use shadcn/ui with React, TypeScript, Vite and Tailwind CSS.  
 **Authority:** [SRS](../requirements/SRS.md) · [Business rules](../requirements/business-rules.md) · [Roles and permissions](../requirements/roles-and-permissions.md) · [Use cases](../requirements/use-cases.md) · [System architecture](../architecture/system-architecture.md) · [Domain model](../architecture/domain-model.md) · [Database design](../architecture/database-design.md) · [REST API design](../architecture/api-design.md)
 
 ## 1. Purpose and design principles
 
-The IMS is a desktop-first internal application for Shutter 2000 Plus (Pvt) Ltd. Its interface should make physical stock, allocations, job requirements and recorded evidence easy to understand, without introducing the complexity of an ERP. The staff should be able to find a motor, record its receipt, issue it against an authorized job and trace the resulting transaction with minimal navigation. Use familiar business terminology rather than developer terminology. No public website, customer portal, mobile native app, automated purchasing, payment processing, accounting or offline posting is part of this design.
+IMS uses an English responsive web interface for desktop/laptop store work and mobile Director review. Keep quantities and units, approved allocations, verified evidence and exact action outcomes readable. Customer, website, purchasing, payment and accounting remain external. Offline and native mobile are outside scope.
 
 Use shadcn/ui as the component foundation, not as a prebuilt business application. Keep copied component source in the repository, customize through shared semantic tokens, and compose feature-specific workflows around it. Use one application shell and one design system. Favor accessible native controls, dense but readable data tables, explicit units and direct actions over decorative charts or oversized cards. The approved design must remain usable with keyboard and mouse on typical office computers. A successful interaction is a committed business action, not merely a successful button click.
 
-The following remain proposals pending stakeholder validation: English UI, exact display sizes, colors, terminology, one stock location, role bundles, approval staffing and optional features. Use synthetic records in design and testing. Do not embed real job cards, contacts, credentials or production datasets.
+The [company register](../requirements/company-validation.md) records device/use context and pending role, print and workflow policies. Use independently fabricated examples. Existing business screens include Gate 1 catalogue, opening, receipt and stock reads. Job, approval extensions, reports and audit viewers below are release designs.
 
 ## 2. Frontend technology and component strategy
 
@@ -79,28 +79,28 @@ flowchart TD
 | Suppliers | `/app/suppliers` | `suppliers.read` |
 | Counts | `/app/reconciliation/counts` | `counts.read` |
 | Adjustments | `/app/reconciliation/adjustments` | `adjustments.read` |
-| Corrections | `/app/reconciliation/corrections` | `stock.movements.read` (API's proposed mapping) |
+| Corrections (proposed) | `/app/reconciliation/corrections` | Scoped requester or independent review capability and authorized sources |
 | Opening stock | `/app/opening-stock` | `opening.prepare` OR `opening.approve` |
 | Reports | `/app/reports` | `reports.read` |
 | Business audit | `/app/audit/business` | `audit.business.read` |
 | Users and roles | `/app/admin/users` | `users.read` |
 | Security audit | `/app/audit/security` | `audit.security.read` |
 
-Action routes are also gated: `/app/inventory/receive`, `/issue`, `/return`, `/in-stock-waste`, `/post-issue-waste` under `/app/inventory` require the respective `stock.*.post` permission. Detail, new and edit routes inherit appropriate read capability and require the corresponding action permission. An action route is not a generic permission to change balances. No independent report access through an action screen. Exception decisions are contextual to the specific job proposal and current grants.
+Gate 1 receipt, balance, history and opening navigation use the implemented capabilities. Future issue/return, write-off request and decision, post-issue waste and job exception screens use separate reviewed grants and resource scope. Restricted action context does not confer general movement history, supplier records or reports.
 
-| Role | Default landing and access |
+| Company responsibility | Target navigation and actions |
 |---|---|
-| Management Approver | Dashboard, all granted operational capabilities, independent approval queues and business audit |
-| Factory Manager | Dashboard, catalogue, suppliers, stock transactions, jobs, counts, adjustment/correction requests, opening preparation and reports; no approval authority by default |
-| Staff Viewer | Dashboard and standard business read pages including supplier information, counts and adjustment status; no posting/export/audit actions |
-| Operational Viewer | Stock balances and limited materials only; no job refs, supplier details, movements, reports, internal revisions or audits |
-| System Administrator | Users and security audit; no inventory access solely because of admin role |
+| Management Approver | Authorized stock, contacts and reports plus independent opening/count decisions and applicable write-off/waste approval. Dedicated mobile review and scoped business audit. |
+| Factory Manager | Catalogue/suppliers and contacts, reports, routine posting, preparation, BOM sign-off, priority and reallocation. Business audit remains under review. |
+| Authorized Storekeeper / designated Assistant Manager | Routine receipt/issue and only delegated opening, return or maintenance. Use minimal supplier selection and scoped operation result/recovery. No implicit report, priority or approval grant. |
+| Production / Site Supervisor | Restricted active-stock availability and selected job allocations. No supplier, full movements, posting, audit or reports. Exact job/field scope awaits review. |
+| System Administrator | Named account management and separately scoped security audit. Separate authorization required for any business role. |
 
-For multiple roles, compute navigation from current effective permissions and use the permitted server DTO shape. Deny by default. Use the API’s uppercase role identifiers for human-readable labels and stable capability keys for frontend navigation. The server enforces access and conditional restrictions such as self-approval and last-admin protection. A forbidden direct URL shows an access-denied page with a safe return link. Session revocation clears cached business data when the browser verifies the current authority.
+The [Gate 1 bundle matrix](../requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) records exact current roles. Staff Viewer is broad read-only, while Operational Viewer supplies active availability. Company Supervisor scope needs a restricted job projection. Drive navigation from live effective grants and server-authorized DTO shapes. Deny direct URL and unsupported actions appropriately. On sign-out, revocation or account switching, clear prior protected data and pending form context and scope operation recovery to the authenticated actor.
 
 ## 4. Application shell and layout
 
-Use shadcn `SidebarProvider`, `Sidebar` and `SidebarInset` (adapt to selected preset). Sidebar grouped into Overview, Operations, Control, Reporting and Administration, with empty groups omitted. Desktop sidebar around 240px, collapsible to icon rail; use tooltip and accessible names. On narrower viewports use a sheet/menu. Top bar includes sidebar trigger, breadcrumb, identity menu; avoid global search unless a scoped endpoint is actually defined. Use a page header with title, description, contextual primary action and optional secondary actions. Main content scrolls with sticky table header where useful; avoid nested scrolling except table overflow. Footer is unnecessary for ordinary operational pages. If a dashboard is wide, use responsive 2–4 column stat cards rather than charts filling the screen. Target Chrome and Edge on common desktop sizes (proposed 1280x720 and 1440x900), verify 1024px and narrow layouts for graceful reflow. No mobile-specific workflow promised.
+Use shadcn `SidebarProvider`, `Sidebar` and `SidebarInset` (adapt to selected preset). Sidebar grouped into Overview, Operations, Control, Reporting and Administration, with empty groups omitted. Desktop sidebar around 240px, collapsible to icon rail; use tooltip and accessible names. On narrower viewports use a sheet/menu. Top bar includes sidebar trigger, breadcrumb, identity menu; avoid global search unless a scoped endpoint is actually defined. Use a page header with title, description, contextual primary action and optional secondary actions. Main content scrolls with sticky table header where useful; avoid nested scrolling except table overflow. Footer is unnecessary for ordinary operational pages. If a dashboard is wide, use responsive 2–4 column stat cards rather than charts filling the screen. Target Chrome and Edge on common desktop sizes (proposed 1280x720 and 1440x900), verify 1024px and narrow layouts for graceful reflow. Use a narrow review layout for mobile Director approvals. Keep evidence, quantity/unit, request actor and approve/reject controls available with readable reflow, touch targets and focus.
 
 ### 4.1 Low-fidelity dashboard wireframe (synthetic)
 
@@ -146,35 +146,35 @@ Showing 1–3 of 3                                             [Prev] [Next]
 
 ## 5. Screen specification and API traceability
 
-API routes below are relative to `/api/v1`; exact DTOs, limits, permissions and mutation envelopes are in the API design. M = must-have; S = should-have optional under SRS. All list pages include server-side search/filter/pagination appropriate to supported fields, explicit empty/loading/error states and permitted detail actions. Route-level layouts may share components, not share unrestricted DTOs.
+API routes below are relative to `/api/v1`. [Generated OpenAPI](../architecture/openapi.json) identifies implemented routes. Planned routes and scopes follow the [API design](../architecture/api-design.md). List screens expose supported filters and scoped detail plus loading, empty and error states.
 
 | ID | Screen and priority | Core content and interaction | API / trace |
 |---|---|---|---|
 | UI-01 | Login, recovery, password change (M) | Named account sign-in, generic errors, secure enrollment/reset completion, forced change before business navigation | `/auth/csrf`, `/auth/login`, `/auth/me`, `/auth/logout`, `/auth/change-password`, `/auth/complete-recovery`; UC-07/08 |
 | UI-02 | Dashboard (M) | Scoped item counts, low stock, recent movements and actionable shortage list; refresh; role-specific actions | GET `/dashboard`; FR-RPT-01 |
-| UI-03 | Stock balance lookup (M) | Material code/name/category/unit, H/R/A, threshold state, active/opening status, asOf | GET `/stock/balances`, `/stock/balances/{materialId}`; UC-06 |
+| UI-03 | Stock balance and restricted lookup (M) | Scoped H/R/A with threshold/opening status, or approved active code/name/unit/available lookup | Stock balances/lookup and future Supervisor projection, UC-06 |
 | UI-04 | Material list, detail and form (M) | Code/name/category/base unit/precision/threshold/notes; archive confirmation, version check; no editable balance | `/materials`, `/materials/{id}`, archive command; FR-MAT-01–04 |
 | UI-05 | Categories and units (M) | Approved codes/names, unit symbol and precision; immutable historical meaning, controlled archive | `/categories`, `/units`, respective write/archive routes; FR-ADM-01 |
 | UI-06 | Supplier list and form (M) | Code/name/approved contacts, notes, archive; restricted fields | `/suppliers`, detail/update/archive; FR-SUP-01 |
-| UI-07 | Receipt posting (M) | Supplier when applicable, delivery reference, multi-line material and quantity, review and post | POST `/stock/receipts`; UC-01 |
+| UI-07 | Receipt posting (M) | Verified usable quantities, applicable supplier or emergency reason, delivery reference, review and recovery. Plan scoped duplicate/date feedback | POST `/stock/receipts`, UC-01 and Q-08/12 |
 | UI-08 | Issue posting (M) | Active job/requirement/reservation or approved non-job purpose, exact allocations and quantity | POST `/stock/issues`; UC-03 |
-| UI-09 | Return and waste posting (M) | Original issue and capacity for return/post-issue waste; in-stock damage separately; reason | `/stock/returns`, `/stock/in-stock-waste`, `/stock/post-issue-waste`, GET `/stock/issues/{movementId}/dispositions`; UC-04 |
+| UI-09 | Returns and waste (M) | Source issue and disposition capacity, separate write-off request/review, reason and applicable approvals | Proposed disposition/write-off workflows, UC-04 and Q-06 |
 | UI-10 | Movement history and details (M) | Date/material/type/job/supplier filters, signed delta, posting/reference/actor; no edit/delete | GET `/stock/movements`, `/stock/postings/{id}`; FR-STK-04/07 |
-| UI-11 | Job list/create/detail (M) | External job reference, state, requirements, readiness, remaining reservation and material activity | `/jobs`, detail/update/activate/requirements/readiness; UC-10 |
-| UI-12 | Reservation and release (M) | Requirement selection, partial allocation, remaining available and release reason | `/jobs/{id}/reservations`, `/jobs/{id}/reservations/release`; UC-02 |
-| UI-13 | Job closure/cancellation (M) | Review usage and waste, release remaining reservations, reason; terminal state | `/jobs/{id}/complete`, `/cancel`; UC-11 |
+| UI-11 | Job list/create/detail (M) | External job reference, short title, original approved BOM, later versions and material readiness, with restricted Supervisor projection | Proposed jobs and sign-off workflow, UC-10 |
+| UI-12 | Initial allocation, reserve and release (M) | Review immediate partial reservation, per-line shortages, available quantity, explicit priority and release reason | Proposed job reservations and activation, UC-02 |
+| UI-13 | Job completion or cancellation (M) | Installation/handover evidence or cancellation reason, reconcile explicit issues/waste and release unused reservation | Proposed completion/cancel, UC-11 |
 | UI-14 | Physical count (M) | Start count with server physicalVersion, observed quantity, discrepancy and recount guidance | `/stock/balances/{materialId}`, `/stock/counts`; UC-05 |
 | UI-15 | Adjustment queue/detail (M) | Pending/posted/rejected, observation, requester, independent decision, posting reference | `/stock/adjustments`, detail/approve/reject; UC-05 |
 | UI-16 | Correction queue/detail (M, constrained) | Original target, amount, reason, supported compensation and review; no arbitrary reversal | `/stock/corrections`, detail/approve/reject; UC-13 |
-| UI-17 | Opening stock batches (M) | Manual draft rows, baseline evidence, submit, independent approval with sign-off, zero baseline | `/opening/batches`, detail/update/submit/approve/reject; UC-12 |
-| UI-18 | Reports (M; trends/export S) | Balance, movement, usage, discrepancy, current/as-of basis; scoped CSV when enabled | `/reports/stock-balances`, `/movements`, `/job-usage`, `/discrepancies`, optional `/material-trends`, export; UC-14 |
+| UI-17 | Manual opening (M) | Category batch, signed count-sheet reference, independent mobile Director review, separate dates and verified zero | Opening batches and decisions, UC-12 |
+| UI-18 | Reports (M, format priority pending) | Eight authorized Q-09 areas, current/range first, explicit historical basis, scoped output if selected | Proposed reports, UC-14 and Q-09 |
 | UI-19 | User and role administration (M) | Account metadata, create/activate/deactivate, role bundles and recovery initiation | `/users`, detail/status/roles/password-reset, `/roles`; UC-07 |
 | UI-20 | Audit viewers (M) | Business and security events in separate authorized routes; typed redacted detail, actor/action/time filters | `/audit/business`, `/audit/security`; UC-14 |
 | UI-21 | Import preview (S) | CSV upload, row/field errors, validation preview, create catalogue or prepare opening draft; no silent merge | `/imports/opening/preview`, `/imports/catalogue/preview`, `/imports/catalogue/commit`; FR-IMP-02 |
 | UI-22 | Operation recovery (M, contextual) | Unknown outcome warning, check status, retry identical request, review committed result | GET `/operations/{clientOperationId}`; BR-15, NFR-09 |
-| UI-23 | Job exception proposal/decision (conditional M path) | Review exact requirement reduction/closure proposal, reason, distinct decision actor and current revision | `/jobs/{id}/exception-requests`, decision route; API-D06, BR-14 |
+| UI-23 | Bound job decision (conditional M) | Review exact requirement reduction, exceptional closure, replacement or overrun with quantity, revision, authority and reason | Proposed IMS-028/030 request and decision, API-D06 |
 
-Do not expose UI-23 execution until its persistence/read representation, exact proposal lookup and binding are agreed with the API/DB owners. API design currently specifies creation/decision but no dedicated exception-list GET; agree a scoped pending proposal representation on job detail or explicit read route before building a queue. Do not fake a reusable approval checkbox. Correction reservation treatment also requires the API-D06 decision before exposing those variants. Keep compliant standard workflows available; record blocked/unsupported paths explicitly. These are existing design gaps, not permission to drop an SRS requirement silently.
+Enable UI-23 and write-off/waste decisions only after reviewed request persistence and scoped read/decision contracts. Show the exact evidence, affected job/material and approver role. Keep unsupported variants unavailable and retain useful routine flows.
 
 ## 6. Core operational interaction patterns
 
@@ -183,33 +183,54 @@ Do not expose UI-23 execution until its persistence/read representation, exact p
 Use full pages for multi-line posting, not small modals. Use a two-stage editable form and review summary on the same page; the user can return to edit before submission. Simple master-data changes may use a dialog or sheet if focus and error handling are clear. Proposed layout:
 
 ```text
-Receive stock                                        [Back to movements]
+Receive stock
 Supplier [Select approved supplier]   Delivery reference [__________]
 Business date: 01 Dec 2026 (server current date)      Notes [________]
 
 Lines
 #   Material (search code/name)       Unit     Quantity     Action
 1   MTR-001 / Roller motor            pcs      [10     ]    [Remove]
-2   SLT-001 / Slat                    m        [7.250  ]    [Remove]
+2   SLT-001 / Slat                    m        [7.25   ]    [Remove]
 [+ Add line]                 All quantities in approved base units
 
 Review summary: 2 material lines · atomic posting · no unlike-unit total
 [Cancel]                                            [Review receipt]
 ```
 
-On review show supplier/reference/date, each line and its exact unit, and explicit `Post receipt` button. Read server time/date as permitted by contract; omit effectiveDate to use server default rather than invent a client authority. Receipt is verified physically before posting. Select active initialized materials and prevent routine posting for opening-pending materials; direct to authorized opening procedure. Inputs remain strings with material-specific scale; reject exponent notation, fractional pieces, zero, negatives and excess precision for routine movement. Do not silently round. Use field arrays with stable UI keys and map server `lines[n]` errors to the submitted order. Enforce maximum 100 lines, proposed API limit. Aggregate repeated material/requirement selections in previews only with exact arithmetic; either block duplicates where ambiguous or show combined requested quantity. Server remains authoritative for capacity and atomicity. Changing form after review invalidates the review and any unsent operation envelope.
+Show reviewed supplier, reference, date, exact unit and only usable received quantities. Require established materials and a written reason for a genuine supplier-less emergency. Staff convert before posting. On narrow Storekeeper grants use only authorized supplier options and own operation evidence. Enforce exact decimal strings, per-material precision, stable line order and current 100-line/128 KiB limits. For new operations implement scoped duplicate feedback after Q-08 review. Keep current Colombo date default and validation until Q-12. A later approved date flow shows effective date and reason independently of recorded and approval times. Existing uncertain outcomes use original operation recovery.
 
-For issue, present explicit modes `Reserved for job`, `Unreserved for job`, `Approved non-job purpose`. In reserved mode select active job, requirement and its remaining allocations; allow split among reservations belonging to the same requirement, sum must equal requested quantity. Unreserved job issues use outstanding demand and available stock. Non-job requires reason/purpose. Never consume another job's reservation. Show quantity previews and warn they can change; do not permit manual override of balance. Do not assume job readiness equals installation completion. On success display committed operation/posting reference, affected materials and link to authorized history; then refresh live balances. For a replay label returned quantities as original committed snapshot, not current stock.
+The issue screen supports reserved job, unreserved job and approved internal-purpose lines in the same ordered posting. Select an active job and approved requirement for a job line. Reserved lines name each applicable reservation and confirm its exact quantity and version. Unreserved job lines display unallocated demand and free stock independently. Internal issues capture a meaningful purpose and work with the applicable stock grants alone. Confirmation displays the reviewed sources, quantities and optional posting evidence. The original result shows committed lines, consumed events and balances alongside links to current history. [Stock issues ADR](../adr/021-source-aware-stock-issues.md)
 
 ### 6.2 Returns, waste and corrections
 
-Start a reusable return or post-issue waste from a scoped original issue lookup, including historical jobs where allowed. Display remaining disposition capacity as server-derived quantity (effective issued less returns and waste), immutable material/job context and required reason. Return raises on-hand; post-issue waste records a disposition only. In-stock waste is a separate explicit mode using usable available stock; do not treat already-issued waste as in-stock damage. The review labels physical and reservation effects independently. Archive conflicts or exhausted disposition capacity produce a clear error, not automatic reactivation. Correction starts from an original movement or disposition and sends explicit supported plan, quantity and evidence/reason to the queue. No delete/edit action on posted history. No unsupported generic reversal, no arbitrary negative stock input. If a plan is not supported, explain and refer to authorized manager rather than silently changing quantities.
+Find the original committed issue by material, effective date or an authorized job. Dispositions show the original unit, issued quantity, returned quantity, recorded waste and current capacity. Staff record a reason and confirm physical suitability for each exact return. The 1.00 m remnant guidance applies to fit and condition checks for rails, bars and slats. A capacity conflict retains the entered evidence for another review. An archived or incompatible source is referred to the Factory Manager. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
+
+IMS-022 enables the conservative write-off and post-issue waste APIs. Existing issue history displays approved waste and the reduced return capacity. Job readiness shows net issued and recorded waste separately, with the applicable settlement blocker. The dedicated request, review and history screens follow in IMS-031. A controlled write-off review shows exact proposed stock effects and directs an authorized user to the separate allocation workflow when necessary. [Implementation and UI handoff](../testing/ims-022-waste-writeoff.md)
+
+### IMS-031 controlled request and decision handoff
+
+Develop these screens after the corresponding policies and APIs are reviewed. Use the existing shadcn/Radix shell, permission-aware navigation, record pickers, labeled fields, cards and tables. Page the user’s scoped queue with pending, posted and rejected states. Authorize the direct routes and queries on the server for each named requester or reviewer. Use material codes, units, job card and evidence references, named staff labels when disclosed and **Staff member** when a name is unavailable.
+
+| Review surface | Staff interaction |
+| --- | --- |
+| In-stock damage | From an authorized material, record exact damaged quantity, reason and verification evidence. Review current on hand, reserved and available alongside the intended deduction. Show which quantity competes with protected allocations, and link to ordinary allocation workflows only for staff who can perform them. After a change, the Director can reject outdated evidence and ask for a fresh request. |
+| Original-issue waste | Select an authorized eligible issue. Show issued quantity, effective reusable returns, recorded waste, source capacity and linked job. Review the exact waste and its effect on source capacity and readiness. Keep the verified-return form separate. |
+| Correction | Pick one supported typed target per line and show its original event, independently derived effect, remaining capacity, dependent records and any reviewed reservation treatment. Expose choices only for approved variants. Show a clear blocked state when a later commitment prevents correction. Link authorized physical reconciliation when appropriate. |
+| Bound job effects | Distinguish replacement against verified waste, additional consumption on existing scope, a genuine approved BOM revision, and exceptional closure. Compare the immutable first BOM, current revision, exact quantities and reservation effects. For closure show each reviewed obligation, verified installed or retained quantity, waste and authorized approval evidence. Prompt for independent confirmation after operational evidence is entered. |
+
+The review detail presents the original submitted basis, current authorized observations and exact changes to physical stock, reservations, available stock, requirements and history. Use an accessible `AlertDialog` for approval and rejection, with visible reason, separate action text, unambiguous cancel control, keyboard focus return and a responsive summary on mobile. A stale approval leaves immutable evidence visible, with clear conflict feedback and rejection under permitted authority. A replacement request starts with fresh evidence and a new confirmation.
+
+After commit, show the original posting, disclosure-scoped operation references and closure/decision evidence. Show refreshed stock, readiness and history separately through current authorized queries. Keep the existing actor-scoped query keys and business-operation store. For uncertainty preserve the exact key and payload in memory, verify status under the original actor and allow unchanged replay only when authorized. Surface **Copy operation reference** for support. Keep UUIDs, opaque versions and approval tokens out of ordinary labels and error messages. [Proposed HTTP and access contracts](../architecture/exception-correction-proposal.md) · [Component, browser and database verification](../testing/ims-028-acceptance-design.md)
 
 ### 6.3 Jobs and material allocation
 
-Job detail header: reference, lifecycle status, planned date and actions. Use Tabs for Overview/Requirements, Reservations and Activity when the underlying endpoints support those data. Activity can use scoped movement filters; keep post-issue dispositions separately identified rather than implying every event is a physical movement. Requirement table columns: material/unit, required, net issued, remaining reserved, post-issue waste, unallocated, indicative shortage and coverage warning. Use server DTO values; shortage is not purchase demand because jobs share stock. Draft form includes external job reference and material requirements. Activation is separate and confirms existing authorization; no invoice/payment system. Only Active jobs reserve or receive new issues. Reservation sheet shows requirement, available stock, requested allocation and remaining reservation; partial allocation is allowed. Release selects reservation and amount with reason. Requirement edit below committed/issued amount must be blocked or follow supported exception process. For terminal job, remove reserve/issue/update actions; permitted historical return/correction remains available from original history.
+Find jobs by external reference or title and filter by lifecycle. Job details show the current draft or approved requirements in their recorded units. First and current approval links open one recorded revision on demand, with actor, timestamp, reason and external sign-off when supplied. Draft editors can add or change one positive requirement with a reason. New material selection requires separate catalogue access. The restricted Supervisor projection awaits Q-03 review.
 
-Completion/cancellation review summarizes usage, unresolved waste/exception, remaining allocations and effect of release. Acknowledge usage reviewed only after actual review; reason required. Do not imply material returns automatically occur when job is cancelled. Use latest job version, recheck state on server. `AlertDialog` for final lifecycle confirmation, not every field change. On success show exact terminal state and released reservation outcome; invalidate job/readiness/balance and reporting queries.
+The read-only preview displays required, free, proposed and short quantities by material, with pending opening, inactive material, actor permission and plan eligibility. Verified zero is an explicit quantity. The shadcn AlertDialog confirms the exact server plan and versions with a required activation reason and optional external sign-off. A stale plan refreshes while retaining evidence for renewed confirmation. [Confirmed activation ADR](../adr/022-confirmed-job-activation-and-sign-off.md)
+
+Reservations show approved material commitments and a filtered, paged list of reservations. Staff can expand one reservation’s attributed event history. Each reserve or release reviews one exact quantity. Reallocation also shows both jobs, the source remainder and the destination’s unallocated demand, then sends a single atomic command. A conflict leaves inputs available for comparison with refreshed records. An uncertain response keeps its original operation for status lookup or same-key replay. [Reservation ADR](../adr/020-stock-reservations-and-activation-gate.md)
+
+Readiness displays server coverage and net issuance separately, with free stock and coverable shortages only when disclosed. Drafts have no approved readiness lines. Terminal jobs show current history alongside the quantities, reason and attestations recorded at closure. Ordinary closure uses separate completion and cancellation confirmations. Capture actual supervisor evidence and three affirmative attestations for completion. Cancellation can follow a full verified return to zero net issued and also applies to unapproved drafts. Review all outstanding reservations before they are released at closure. Q-06 and IMS-028 govern waste and exceptional handling. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ### 6.4 Count and independent approval
 
@@ -231,13 +252,13 @@ flowchart TD
     M -->|Approve| O[Committed posting and audit reference]
 ```
 
-Count screen captures `expectedPhysicalVersion` when beginning observation; a refresh must not silently replace that captured version. Explain physical stock activity must be coordinated; stale physical evidence requires fresh count even when net quantity appears unchanged. Record zero observation if real, allow observed less than reserved because count is evidence only. Display observed vs expected and signed difference returned by server, then separately offer adjustment request if nonzero and authorized. Never post adjustment during count save.
+IMS-031 increment A implements this flow with the existing shadcn components. The operator selects an authorized material with approved opening, coordinates activity, and begins the physical observation. The screen captures the current physical version and keeps it fixed through entry and confirmation. An intervening physical change requires a fresh observation and a new quantity, even when on-hand stock is numerically equal. Zero and below-reserved observations are valid. Count evidence shows the server’s expected and observed quantities and signed difference. A nonzero discrepancy can be used to request an adjustment under the corresponding grants.
 
-Adjustment detail shows material/unit, count reference/time, observed and expected H, difference, current permitted H/R/A and evidence status, reason, requester, decision history and resulting posting. Decision actions only for pending request and independently authorized actor; require reason and expectedVersion. If requester is current user, disable/hide action with clear explanation even with multiple roles. Server may reject stale evidence, existing decision or below-reserved impact. Never silently release reservations or recalculate stale count for approval. Correction and opening reviews use equivalent independent reviewer pattern; display only relevant effects and evidence.
+The adjustment queue defaults to awaiting approval and also supports posted and rejected history. Adjustment detail keeps recorded quantities, reasons and decision evidence distinct from separately authorized current H/R/A. The underlying count read supplies the observation timestamp and observer when permitted. Current catalogue labels and posting links use their own grants. A pending request offers a reasoned decision to an authorized reviewer distinct from the persisted requester. The mobile confirmation preserves the exact reviewed request version. A reservation conflict points authorized staff to job evidence for resolution. Approval of a current count may proceed after a separate release. An independent reviewer can reject an outdated request. [Routes and staff guidance](../../frontend/README.md#counts-and-adjustments-ims-031-increment-a) · [Verification and screenshots](../testing/ims-031-reconciliation.md)
 
 ### 6.5 Opening stock and migration
 
-Manual entry is mandatory; import preview optional. Batch list states Draft/Pending/Posted/Rejected. Draft form accepts baseline date, source reference and unique material/unit/quantity rows; zero explicitly allowed and not treated as empty. Use existing approved units, no conversions. Creator-only editing/submission under current API proposal. Show all validation errors before review. Pending approval shows exact rows, unit and quantities, evidence and sign-off reference; separate reviewer required. Approve all or none. For an all-zero batch show successful baseline establishment with no physical movement rather than fabricated movement. Never reinitialize an already established item. Rejected record retained; new draft only through authorized workflow. Optional CSV preview displays row and field errors, does not post stock, accepts validated rows into manual opening draft and revalidates. Do not upload confidential spreadsheet to public demo or log raw contents.
+Use mandatory manual category batches and optional validated draft import. Show signed count-sheet references, observation date, approved effective date and actual recording distinctly. Show Pending versus verified zero. A distinct Director can review and approve from a phone with accessible totals, actor, evidence, per-line quantities, conflicts and confirmation. Approval is atomic for a batch. Warn about the current 100-line/128 KiB limits and guide explicit split batches with separate evidence.
 
 ## 7. Common interaction and error contract
 
@@ -299,7 +320,7 @@ Use URL query state for safe non-sensitive filters, controlled TanStack Table ma
 
 IMS-013 uses `InventoryTable` and `useListFilters` for catalogue lists. The server supplies page totals and order. The table scroll region has its own keyboard focus, and filter values that can contain private text stay out of URLs. Category and base unit pickers search active records by code and name. The material detail states whether the opening baseline is pending or established. The operational lookup shows only code, name and unit. Supplier summaries omit contact fields and notes when the current staff grants exclude that projection. [Catalogue route and permission guide](../../frontend/README.md#materials-categories-units-and-suppliers)
 
-Keep UI primitives in `components/ui`, reusable domain-aware components in shared domain component folder or owning feature, and page compositions in features. Do not put stock posting logic into generic button/table components. Use `aria-label` for icon-only actions, persistent labels, `aria-describedby` for field guidance/errors and semantic headings. Preserve keyboard focus across dialogs/sheets and query refreshes, return focus after close, support Escape where safe. Ensure status announcements for asynchronous changes; focus invalid field on error. Target WCAG 2.2 AA as a proposed usability design benchmark, not a compliance claim. Test keyboard navigation, zoom/reflow, contrast, focus visibility, accessible names, screen-reader summaries and actual company hardware. English provisional; Sri Lanka time (Asia/Colombo), unambiguous business date display, server timestamps converted consistently. Avoid parsing formatted quantity strings for calculation; exact values remain strings.
+Keep shared UI primitives in `components/ui` and workflow components with their feature. Preserve accessible names, persistent labels, keyboard focus and status announcements. Test keyboard, zoom, reflow, contrast and actual company hardware. Use English and unambiguous Colombo business dates, with exact quantity strings for decisions.
 
 ## 9. Frontend source organization
 
@@ -340,11 +361,11 @@ frontend/
   tests/
 ```
 
-Within each feature use pages, components, hooks, queries/mutations, schemas and tests when justified by size. Avoid redundant barrel files and custom framework abstractions. Use route-level lazy loading as appropriate. Feature form schemas validate UI input and align with generated DTO types, but must not become competing business authority. Central fetch wrapper uses same-origin cookies, CSRF bootstrap/refresh, status/code parsing and safe redaction. Use memory-only form state; do not store account credentials, bearer tokens or sensitive stock payloads in localStorage. Query keys include user/session scope as needed; cancel in-flight requests on account change, clear sensitive data before new session. Invalidate affected queries after committed mutation: balances/material details, history, job/readiness/reservations, opening/count/approval queues, dashboard/report as applicable. Use safe GET retries and explicit mutation recovery. Do not fetch forbidden data and hide via CSS. Avoid WebSocket/polling by default; explicit refresh and modest approved polling on shared stock views if needed. Use mock responses matching the proposed contract until generated OpenAPI exists; replace mocks with real integration without changing business semantics.
+Within each feature use pages, components, hooks, queries/mutations, schemas and tests when justified by size. Avoid redundant barrel files and custom framework abstractions. Use route-level lazy loading as appropriate. Feature form schemas validate UI input and align with generated DTO types, but must not become competing business authority. Central fetch wrapper uses same-origin cookies, CSRF bootstrap/refresh, status/code parsing and safe redaction. Use memory-only form state; do not store account credentials, bearer tokens or sensitive stock payloads in localStorage. Query keys include user/session scope as needed; cancel in-flight requests on account change, clear sensitive data before new session. Invalidate affected queries after committed mutation: balances/material details, history, job/readiness/reservations, opening/count/approval queues, dashboard/report as applicable. Use safe GET retries and explicit mutation recovery. Do not fetch forbidden data and hide via CSS. Avoid WebSocket/polling by default; explicit refresh and modest approved polling on shared stock views if needed. Use generated OpenAPI for implemented routes and synthetic mocks for planned screens. Replace mocks when the corresponding approved contract ships.
 
 ## 10. Delivery sequence and acceptance
 
-Build first the shell/theme, auth and protected navigation; then a vertical slice covering material creation, independently approved zero opening, receipt, reservation, issue, return and movement history. Work with backend/database team to validate exact DTOs and error states in this slice before cloning patterns. Then build counts/adjustments, corrections with supported compensation, other job functions, reports and administration. Optional imports, export, trends, dark mode and richer visualizations follow only after mandatory workflows are stable. No prototype-only approval bypass. Use component fixtures for all states, with synthetic role accounts and realistic units.
+Gate 1 already supplied login, catalogue, opening, receipt and scoped stock screens. Retest affected paths when roles or receipt rules change. Implement draft/revision review followed by Gate 2 activation/partial allocation, issue, return, approved waste and closure screens. Then add controlled approvals, role-specific reports/audit and agreed exports. Verify real phone approval, shared-device sign-out and training before go-live.
 
 | Test | Planned verification (not executed) | Trace |
 |---|---|---|
@@ -371,6 +392,10 @@ Build first the shell/theme, auth and protected navigation; then a vertical slic
 | UX-T21 | Chrome/Edge at target sizes; narrow viewport, zoom, responsive table/menus | NFR-08 |
 | UX-T22 | Sri Lanka timestamps, stale indicators, loading/empty/error and refresh states | NFR-09/11 |
 | UX-T23 | Unsupported job exception path is blocked until reviewed contract exists; approved path binds exact proposal | API-D06, API-T25 |
+| UX-T24 | Supervisor sees only approved availability and job allocation. Authorized Storekeeper has scoped supplier selection and receipt recovery | RBAC-T23/24, Q-03 |
+| UX-T25 | Verify Director review/decision on a phone and next-user isolation on shared workstation | Q-07/10, WF-12 |
+| UX-T26 | Show repeated evidence or late-date conflict on new requests; authorized unchanged recovery preserves original result | Q-08/12, WF-13 |
+| UX-T27 | Verify authorized issue slip/job summary and applicable CSV/PDF scope/filters once selected | Q-09/10, WF-14 |
 
 Run frontend component tests, Playwright full stack scenarios against isolated test database, and authorized staff walkthroughs. Component mocks do not establish backend correctness. Capture task completion, time, errors, staff feedback and baseline comparisons; no invented usability results. Existing NFR-03 p95 2s routine API target under specified synthetic workload remains unchanged; measure end-to-end experience separately. Before handover, include screenshots from actual implementation, role-specific user guide, approved operating procedure, backup/ownership and resolved production gates. Review these designs against company terminology and hardware before finalizing.
 
@@ -381,12 +406,12 @@ Run frontend component tests, Playwright full stack scenarios against isolated t
 | UX-D01 | Project owner selected shadcn preset `b7C9wSgHS` for Radix and Vite | Use the committed Lyra theme and canonical design-system guide |
 | UX-D02 | Frontend route map and permission-driven shell | Frontend/auth owners review role-code mapping and effective field scope |
 | UX-D03 | Exact quantities, review-before-post and explicit uncertain-outcome recovery | Backend/frontend agree generated DTO and recovery envelope; verify with integration tests |
-| UX-D04 | Company terminology, display sizes and English interface | Staff walkthrough and confirm language/accessibility needs |
-| UX-D05 | Exceptional correction/closure approval and proposal read representation | Resolve API-D06 and relevant DB constraints before enabling affected screens |
-| UX-D06 | Opening procedure, independent reviewer staffing, unit precision and actual stock locations | Confirm with management before live use |
-| UX-D07 | Optional CSV/export/trends/dark theme | Prioritize after mandatory slice; explicit acceptance if deferred |
+| UX-D04 | English responsive online UI confirmed | Verify company phone, desktop/laptop, keyboard and branding/accessibility choices in UAT |
+| UX-D05 | Bound approval screens including write-off, replacements, overruns and exceptional closure | Review API-D06 and Q-06 before enabling |
+| UX-D06 | Verified opening, named independent actors, company precision and single location confirmed | Rehearse category batches, signed evidence, role roster and approved cutover |
+| UX-D07 | Requested Excel-compatible CSV/PDF, printable slips/summaries and historical outputs | Confirm Release 1 priority and print access. Trends and optional theme work follow reviewed priorities |
 
-Next deliverable: implementation backlog and issue breakdown, including dependencies and acceptance criteria. Update `AGENTS.md` and frontend architecture setup to record shadcn/ui choice through a focused PR; do not silently rewrite other agreed requirements. This specification adds screen/workflow designs and text wireframes, not finished high-fidelity mockups or a working UI. All route names, layouts and visual tokens are proposed unless inherited from prior specifications; API paths are preserved from the design contract. Company validation and source repository review are still required before production.
+Use the [backlog](../planning/development-backlog.md#ims-001-issue-update-plan) for sequencing and the [decision register](../requirements/company-validation.md) for remaining policies. Obtain company UAT and live authorization separately.
 
 ## 12. Implementation references
 
@@ -401,3 +426,4 @@ Next deliverable: implementation backlog and issue breakdown, including dependen
 | Version | Date | Description |
 |---|---|---|
 | 0.1.0 | 2026-12-01 | Proposed shadcn/ui design foundation, navigation, screen/API mapping, operational interaction patterns, wireframes, error and recovery behavior, and UI acceptance criteria. |
+| 0.2.0 | 2026-12-06 | Reconciled company role and device scope, immediate reservation, controls and report outputs. |

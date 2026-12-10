@@ -1,0 +1,86 @@
+# ADR-021 — Source-aware stock issues, reservation consumption and combined staging
+
+**Status** — IMS-021 source-aware physical issue foundation (reserved job, unreserved job, authorized non-job, and explicit mixed lines). Coordinated with [ADR-022](022-confirmed-job-activation-and-sign-off.md), which enables public runtime job activation (`POST /api/v1/jobs/{id}/activate`) on the same branch/PR following project-owner confirmation of company Q-04 and Q-05 policies.
+
+**Traceability** — FR-STK-02, FR-JOB-04, BR-02/03/04/05/15, API-T09, API-T10, API-T12, UC-02, UC-03, AT-01, AT-02, AT-03, AT-06, Q-03, Q-04, Q-05, Q-06. Extends [ADR-014](014-catalogue-transactions.md), [ADR-015](015-stock-transaction-kernel.md), [ADR-018](018-stock-receipt-evidence-and-visibility.md), [ADR-019](019-job-draft-revisions.md) and [ADR-020](020-stock-reservations-and-activation-gate.md) without altering historical records.
+
+## Activation integration
+
+- Under [ADR-022](022-confirmed-job-activation-and-sign-off.md), `POST /api/v1/jobs/{id}/activate` is now enabled for `ims_runtime` with narrow column grants and hardened lifecycle/allocation triggers.
+- Ordinary **non-job** stock issues (`unreservedNonJob`) operate independently of jobs. Ordinary **job-linked** stock issues (`reserved` and `unreservedJob`) run end-to-end against active approved jobs created and activated via the normal public runtime API (no production synthetic bypass or owner-role workaround).
+
+## Physical ledger source model and reservation consumption
+
+- **`ims.stock_postings.issue_reference`** (`varchar(128)`, nullable): optional single-line external issue slip or reference for `kind = 'issue'` postings (`CHECK (issue_reference IS NULL OR (kind = 'issue' AND btrim(issue_reference) <> ''))`). Kept separate from `delivery_reference` so supplier delivery evidence remains strictly isolated under `suppliers.read` redaction and `ck_stock_postings_supplier`.
+- **`ims.stock_movements.requirement_id`** (`uuid`, nullable): links job-backed issue lines to `ims.job_requirements` through the restrictive composite foreign key `(requirement_id, material_id) -> ims.job_requirements (id, material_id)` (`ak_job_requirements_id_material`, `fk_stock_movements_requirement_material`). Job identity is derived from `ims.job_requirements.job_id`, not duplicated on `ims.stock_movements`. Partial index `ix_stock_movements_requirement` on `(requirement_id, id) WHERE requirement_id IS NOT NULL` supports net-issued aggregation and job movement filtering.
+- **`ims.stock_movements.issue_source`** (`varchar(16)`, nullable): immutable source mode on `kind = 'issue'` lines:
+  - `'reserved'` — requires `requirement_id IS NOT NULL`, `non_job_purpose IS NULL`, and matching `consumed` reservation events summing exactly to `-quantity_delta`.
+  - `'unreserved_job'` — requires `requirement_id IS NOT NULL`, `non_job_purpose IS NULL`, and forbids any `reservation_events` rows referencing this movement.
+  - `'non_job'` — requires `requirement_id IS NULL`, nonblank `non_job_purpose`, and forbids any `reservation_events` rows referencing this movement.
+  - Non-issue kinds (`opening`, `receipt`, `in_stock_waste`) require `issue_source IS NULL`, `requirement_id IS NULL`, and `non_job_purpose IS NULL`. Existing pre-migration synthetic `issue` rows (if any) are backfilled to `'non_job'` before applying `ck_stock_movements_source`.
+- **`ims.reservation_events.issue_movement_id`** (`uuid`, nullable): restrictive foreign key `fk_reservation_events_issue_movement -> ims.stock_movements(id)`, present if and only if `kind = 'consumed'` (`ck_reservation_events_issue_movement`).
+- **`ck_reservation_events_kind`** widens to `('allocated', 'released', 'consumed')`. `compensating_restore` and `compensating_release` remain disabled (`NotSupportedException` in domain and rejected by PostgreSQL `CHECK`) until IMS-029 introduces approved correction lines.
+- Partial unique index `ux_reservation_events_issue_reservation` on `(issue_movement_id, reservation_id) WHERE kind = 'consumed'` prevents duplicate consumption of the same reservation on a single movement line. Partial index `ix_reservation_events_issue_movement` indexes `issue_movement_id WHERE issue_movement_id IS NOT NULL`.
+- Reservation reconciliation updates to `remaining_quantity = allocated_quantity - sum(released) - sum(consumed)`. `Reservation` replaces its IMS-020 `ReleasedQuantity` computed alias with `SettledQuantity = AllocatedQuantity - RemainingQuantity`; read projections compute `releasedQuantity` (`releasedTotal`) and `consumedQuantity` (`consumedTotal`) authoritatively from `ims.reservation_events`.
+- Fully consumed reservations retain `remaining_quantity = 0` as immutable history and cannot be deleted. Consumption is distinct from release: release restores free availability without changing `on_hand`; consumption deducts both `on_hand` and `reserved` while leaving `available` unchanged.
+
+## Effective net issued and approved requirement capacity
+
+- Replaces the IMS-020 placeholder `EffectiveNetIssued = 0` with live authoritative aggregation from `ims.stock_movements`:
+  - In IMS-021 scope: `I = sum(-quantity_delta)` over `ims.stock_movements` where `requirement_id = R AND kind = 'issue'`.
+  - No separate mutable job-level projection table is introduced, avoiding projection drift.
+- Unallocated approved demand is `U = max(0, Q - I - S)` where `Q` is the current approved snapshot line's `required_quantity` and `S` is `sum(remaining_quantity)` across outstanding reservations for that requirement.
+- **Reserved issue** of quantity `q`: `I` increases by `q` and `S` decreases by `q` (`I + S` unchanged).
+- **Unreserved job issue** of quantity `q`: `I` increases by `q` and `S` is unchanged; requires cumulative unreserved quantity `<= U` and cumulative free-stock deduction `<= A`.
+- **Subsequent allocations and reallocations** (`ReserveJobStock`, `ReallocateJobStock`) subtract real `I` when checking `I + S + requested <= Q`. Excess issues/overruns stay rejected (`409 job.requirementConflict`) until IMS-028/030.
+- Deferred database triggers (`require_movement_projection` and `require_reservation_consistency`) enforce `I + S <= Q` at commit in addition to locked application validation.
+
+## Combined stock projection staging and revision semantics
+
+- `IStockWriter.StagePhysical` retains its strict guard rejecting job-bearing `StockLockPlan`s (`409 stock.workflowUnavailable`) for receipts, in-stock waste and legacy kernel postings.
+- Adds a dedicated `IStockWriter.StageIssue(BusinessTransaction, StockIssueDraft)` path plus `StockPosition.ApplyIssue(StockTransition, DateTimeOffset)`:
+  - Aggregates all physical deltas (`-q`) and reservation consumption deltas (`-r`) per affected material in canonical `StockLockPlan` RFC 4122 UUID order, evaluates `StockState.Plan` once (`H >= R >= 0`), and advances both `physical_version` (`+1`) and `version` (`+1`) **once per affected material** per committed posting—including mixed reserved + unreserved + non-job lines on the same material.
+  - All physical movement lines for a material in the posting share the resulting `position_physical_version`; all `consumed` reservation events for that material reference the resulting `position_version`.
+  - When multiple reserved lines in the same request consume from the same reservation row, cumulative consumption is validated and applied once to `ims.reservations` (`version + 1` once per committed operation), while each line emits its own `consumed` event linked to its own `issue_movement_id`.
+- Extended deferred trigger `ims.require_physical_position_effect`:
+  - Opening branch: unchanged.
+  - Physical-only branch (`physical_version = OLD + 1, version = OLD + 1, reserved = OLD.reserved`): unchanged for legacy receipts/openings/synthetic kernel issues, plus forbids stray reservation events at `NEW.version`.
+  - Combined physical + consumption branch (`physical_version = OLD + 1, version = OLD + 1, reserved < OLD.reserved`): requires `ims.opening_establishments`, `posting.kind = 'issue'`, single committed `operation_receipt_id` pairing physical movement sum `NEW.on_hand - OLD.on_hand` and `consumed` reservation event sum `-(OLD.reserved - NEW.reserved)` at `position_version = NEW.version`, no non-`consumed` reservation events on that receipt for that material, and `NEW.reserved = sum(remaining_quantity)`.
+  - Rejects `NEW.reserved > OLD.reserved` on a physical posting (compensating restore belongs to IMS-029).
+  - Reservation-only branch (`physical_version = OLD.physical_version, on_hand = OLD.on_hand, version = OLD + 1`): restricts paired events to `('allocated', 'released')`.
+
+## Public API contract (`POST /api/v1/stock/issues`) and read visibility
+
+- **`POST /api/v1/stock/issues`** (`operationId: PostStockIssue`, `201 Created`, `Location: /api/v1/stock/postings/{postingId}`, 128 KiB limit, 1–100 ordered lines, CSRF + `Idempotency-Key`). Uses `201 Created` with `Location` to match `POST /api/v1/stock/receipts` and `BusinessMutationTransport` conventions.
+- Request body: `{ effectiveDate?, reference?, notes?, lines: [StockIssueLineRequest] }` with strict `additionalProperties: false`.
+  - `effectiveDate`: optional; when supplied for a new issue must equal the current `Asia/Colombo` business date (left `null` in the fingerprint when omitted; Q-12 late posting remains deferred).
+  - `reference`: optional single-line external reference up to 128 characters (no control characters).
+  - `notes`: optional header notes up to 1000 characters.
+  - Three mutually exclusive line modes (`kind`), rejecting any ambiguous field combination with `422 validation.failed`:
+    1. `reserved`: requires `jobId`, `expectedJobVersion`, `expectedApprovedRevision`, `requirementId`, `materialId`, positive exact `quantity`, and 1–100 distinct `allocations: [{ reservationId, quantity, expectedReservationVersion }]` whose sum equals `line.quantity`; optional `expectedStockVersion`; forbids `purpose`.
+    2. `unreservedJob`: requires `jobId`, `expectedJobVersion`, `expectedApprovedRevision`, `requirementId`, `materialId`, positive exact `quantity`; optional `expectedStockVersion`; forbids `allocations` and `purpose`.
+    3. `unreservedNonJob`: requires `materialId`, positive exact `quantity`, and nonblank meaningful `purpose` (1–1000 chars containing at least one letter or digit); optional `expectedStockVersion`; forbids `jobId`, `expectedJobVersion`, `expectedApprovedRevision`, `requirementId`, and `allocations`.
+- **Non-job issue policy:** Authorized internal workshop/maintenance purposes use explicit free-text `purpose` under `stock.issue.post`; no unconfirmed approval threshold is invented.
+- Response body (`StockIssueResultDto`): includes `operationId`, `committedAt`, `effectiveDate`, `reference`, `notes`, `postingId`, `movementIds`, `reservationEventIds`, `dispositionIds` (empty until IMS-022), `affectedJobs`, ordered committed `lines`, `consumedReservations`, affected `balances` (`StockBalanceDto`), and `resultReferences` (`stock_posting`, `stock_movement`, plus `job`, `job_requirement`, `reservation`, `reservation_event` for job lines). Pre-existing `OperationResultDto` for `PostStockReceipt` and IMS-020 `JobReservationOperationView` replay payloads remain unchanged.
+- **Authorization & live visibility:**
+  - Endpoint requires `stock.issue.post`, `stock.balance.read`, `materials.read`, and `stock.movements.read` (standard balance & movement scope).
+  - Any request containing `reserved` or `unreservedJob` lines additionally requires `jobs.read` upfront and under the transaction actor lock. Pure `unreservedNonJob` postings do not require `jobs.read`.
+  - Same-key replay in `PostgreSqlBusinessOperations` and recovery in `GET /api/v1/operations/{clientOperationId}` inspect stored references under the locked actor and deny (`403` on replay, `404` on recovery) if a receipt contains `job`/`job_requirement`/`reservation`/`reservation_event` references and the caller currently lacks `jobs.read`.
+- **Movement & posting read extensions:**
+  - `GET /api/v1/stock/movements` adds optional `jobId` filter (requires `jobs.read`; returns `403 auth.forbidden` without it).
+  - `StockMovementDto` populates `jobId`, `requirementId`, optional `jobCardReference`, and optional `consumedReservations` only when the caller holds `jobs.read` (redacted to `null` otherwise). Optional `issueSource` reports `reserved | unreserved_job | non_job` on issue rows. `reference` / `StockPostingDto.issueReference` is redacted to `null` on postings containing any job-linked line when the caller lacks `jobs.read`, while pure non-job issue references remain visible to `stock.movements.read`.
+  - `GET /api/v1/jobs/{id}/reservations` adds `consumedTotal` on commitment summaries and `consumedQuantity` on reservation rows (computed from `ims.reservation_events`) plus real `effectiveNetIssued` (computed from `ims.stock_movements`).
+  - `GET /api/v1/jobs/{id}/reservations/{reservationId}/events` includes `consumed` in `kind` and adds nullable `issueMovementId`.
+
+## Global locking protocol and foreign-reference isolation
+
+Preserves the exact established order: actor account (`identity.users`) -> actor-scoped `control.operation_receipts` claim -> sorted `ims.jobs` (`FOR NO KEY UPDATE`) -> sorted `ims.stock_positions` (`FOR NO KEY UPDATE`) -> sorted `ims.materials` (`FOR NO KEY UPDATE`) -> sorted `ims.material_categories` (`FOR NO KEY UPDATE`) -> sorted `ims.units_of_measure` (`FOR NO KEY UPDATE`) -> sorted immutable `ims.job_requirements` read under locked parent jobs -> sorted owned `ims.reservations` (`FOR NO KEY UPDATE`). Only submitted `jobId`s are locked; foreign job requirements and foreign reservations are detected via no-tracking reads after locking and rejected (`409 job.requirementConflict` / `409 stock.reservationConflict`) without ever locking unlocked jobs or their materials.
+
+## Runtime privileges and downgrade policy
+
+No new table-level write grants are needed: `ims_runtime` already holds `SELECT, INSERT` on `ims.stock_postings`, `ims.stock_movements`, `ims.reservations`, and `ims.reservation_events`, column-restricted `UPDATE (remaining_quantity, version)` on `ims.reservations`, and column-restricted `UPDATE (on_hand, reserved, physical_version, version, updated_at)` on `ims.stock_positions`. `ims_runtime` still has zero `UPDATE`/`DELETE` on physical ledger tables, `ims.reservation_events`, or `ims.job_requirements`, and zero lifecycle/approval writes on `ims.jobs` or `ims.job_requirement_revisions`. `Down()` refuses downgrade while any movement has `requirement_id IS NOT NULL`, any posting has `issue_reference IS NOT NULL`, or any reservation event has `kind = 'consumed'` or `issue_movement_id IS NOT NULL`.
+
+## Handoffs
+
+- **IMS-022 (returns, in-stock waste, post-issue waste):** Identify original issues by immutable `ims.stock_movements.id` (`kind = 'issue'`). Derive `material_id`, `base_unit_id`, `requirement_id` (and via `ims.job_requirements`, `job_id`), `issue_source` (`reserved | unreserved_job | non_job`), `non_job_purpose`, and original issued quantity `-quantity_delta`. Retained `ims.reservation_events` rows (`issue_movement_id = movement.id, kind = 'consumed'`) preserve which reservations funded a reserved issue. Link `ims.issue_dispositions.issue_movement_id` to `ims.stock_movements(id)` (restrictive FK) and lock in global order: actor -> receipt -> original issue's `job` (if job-linked) -> `stock_position` -> `material` -> `category` -> `unit` -> `job_requirements` -> `reservations` -> original `stock_movements` -> `issue_dispositions`. Effective issue quantity starts at `-quantity_delta` (later minus approved issue compensations in IMS-029). Enforce `reusable_returns >= 0`, `post_issue_waste >= 0`, and `reusable_returns + post_issue_waste <= effective_original_issue`. Usable returns create positive `reusable_return` physical movements that restore `on_hand` and free `available` without automatically creating reservations, and subtract from `EffectiveNetIssued` (`I = effective_issues - usable_returns ± approved_corrections`). Post-issue waste writes a disposition row only—no second physical deduction and no reduction of `EffectiveNetIssued`. Waste/write-off approvals remain gated on Q-06 / IMS-028.
+- **IMS-024 / IMS-025 (job and stock issue frontend):** Consume generated bindings for `PostStockIssue`, `ListStockMovements` (with `jobId`), `GetStockMovement`, `GetStockPosting`, `GetJobReservations` (now with real `effectiveNetIssued`, `consumedTotal`, `consumedQuantity`), and `ListJobReservationEvents` (now with `consumed` and `issueMovementId`). Render active job selection, approved requirements, effective net issued, remaining unallocated demand, outstanding reservations, explicit `reserved` / `unreservedJob` / `unreservedNonJob` lines, mixed-line review, separate `currentAvailable`, stale-version reconciliation, committed posting/movement/consumption evidence, `use-business-operation` same-key recovery, post-commit query refetch, and activation-unavailable state while `activationEnabled === false`. Printable issue slips must bind exclusively to committed `StockIssueResultDto` / `StockPostingDto` evidence, never an unconfirmed form draft.

@@ -9,15 +9,18 @@ import {
 import { Button } from "@/components/ui/button"
 import { useBusinessOperation } from "@/lib/api/use-business-operation"
 import { useAuthSession } from "@/lib/auth/use-session"
+import { jobExceptionRequestTypes } from "@/lib/navigation/job-paths"
 import { receivePath } from "@/lib/navigation/inventory-paths"
+import { CopyOperationReference } from "./copy-operation-reference"
 
 export function OperationStatusPanel() {
   const { state, check, retry, dismiss, clearReviewedReminder } = useBusinessOperation()
   const { session } = useAuthSession()
   const { pathname } = useLocation()
   const references = state.phase === "idle" ? undefined : state.references
-  const [link, setLink] = useState<{ operation: string; path: string }>()
+  const [links, setLinks] = useState<{ operation: string; session: typeof session; paths: Array<{ path: string; label: string }> }>()
   const operationId = state.phase === "idle" ? undefined : state.id
+  const reallocation = state.phase !== "idle" && state.action === "ReallocateJobStock"
   const retryAt = state.phase === "unknown" ? state.retryAt : undefined
   const [releasedRetry, setReleasedRetry] = useState<number>()
 
@@ -31,17 +34,25 @@ export function OperationStatusPanel() {
     if (!references?.length || !operationId) return
     let active = true
     void import("@/features/catalogue/api").then(({ referencePath }) => {
-      const path = references.map((reference) => referencePath(reference, session)).find(Boolean)
-      if (active && path) setLink({ operation: operationId, path })
+      const jobRequest = references.find((reference) => jobExceptionRequestTypes.includes(reference.type))
+      const targets = reallocation ? references.filter((reference) => reference.type === "job")
+        : jobRequest ? [jobRequest, ...references.filter((reference) => reference !== jobRequest)] : references
+      const paths = targets.flatMap((reference, index) => {
+        const path = referencePath(reference, session, references)
+        if (!path) return []
+        const label = reallocation ? index === 0 ? "View source job" : "View destination job" : "View current record"
+        return [{ path, label }]
+      })
+      if (active) setLinks({ operation: operationId, session, paths: reallocation ? paths : paths.slice(0, 1) })
     })
     return () => { active = false }
-  }, [references, operationId, session])
+  }, [references, operationId, reallocation, session])
 
   if (state.phase === "idle") return null
   if (state.phase === "committed" || state.phase === "replayed" || state.phase === "recovered") {
     if (state.action === "PostStockReceipt" && pathname === receivePath) return null
-    const liveLink = link?.operation === state.id ? link.path : undefined
-    if (state.phase === "committed" && liveLink !== pathname) return null
+    const liveLinks = links?.operation === state.id && links.session === session ? links.paths : []
+    if (state.phase === "committed" && !liveLinks.some(({ path }) => path === pathname)) return null
     const title = state.phase === "replayed" ? "Original change confirmed"
       : state.phase === "recovered" ? "Committed change found" : "Change saved"
     return (
@@ -49,7 +60,8 @@ export function OperationStatusPanel() {
         <CheckCircle2 aria-hidden="true" />
         <AlertTitle>{title}</AlertTitle>
         <AlertDescription className="flex flex-wrap items-center gap-2">
-          {liveLink && liveLink !== pathname && <Button variant="outline" size="sm" asChild><Link to={liveLink}>View current record</Link></Button>}
+          {liveLinks.filter(({ path }) => path !== pathname).map(({ path, label }) =>
+            <Button key={path} variant="outline" size="sm" asChild><Link to={path}>{label}</Link></Button>)}
           <Button variant="ghost" size="sm" onClick={dismiss}>Dismiss</Button>
         </AlertDescription>
       </Alert>
@@ -63,7 +75,6 @@ export function OperationStatusPanel() {
       <AlertTitle>{checking ? "Checking the operation…" : "Outcome unknown"}</AlertTitle>
       <AlertDescription className="space-y-3">
         <p>{state.message ?? "Checking for an authorized committed result."}</p>
-        <p className="text-xs">Operation ID <code className="font-mono break-all">{state.id}</code></p>
         {!checking && <div className="flex flex-wrap items-center gap-2">
           <Button size="sm" onClick={() => void check()}>Check operation status</Button>
           {state.canRetry ? (
@@ -87,6 +98,7 @@ export function OperationStatusPanel() {
               </AlertDialogContent>
             </AlertDialog>
           )}
+          <CopyOperationReference key={state.id} operationId={state.id} />
         </div>}
       </AlertDescription>
     </Alert>

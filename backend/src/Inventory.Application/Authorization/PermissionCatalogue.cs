@@ -26,6 +26,9 @@ public static class PermissionKeys
     public const string StockIssuePost = "stock.issue.post";
     public const string StockReturnPost = "stock.return.post";
     public const string StockWastePost = "stock.waste.post";
+    public const string StockWriteOffRequest = "stock.writeoff.request";
+    public const string StockPostIssueWasteRequest = "stock.postissuewaste.request";
+    public const string DirectorDecide = "controls.director.decide";
     public const string StockCorrectionRequest = "stock.correction.request";
     public const string StockCorrectionApprove = "stock.correction.approve";
     public const string JobsRead = "jobs.read";
@@ -35,6 +38,7 @@ public static class PermissionKeys
     public const string JobsReserve = "jobs.reserve";
     public const string JobsRelease = "jobs.release";
     public const string JobsClose = "jobs.close";
+    public const string JobsExceptionRequest = "jobs.exception.request";
     public const string JobsExceptionApprove = "jobs.exception.approve";
     public const string CountsRead = "counts.read";
     public const string CountsRecord = "counts.record";
@@ -94,6 +98,9 @@ public static class PermissionCatalogue
         new(PermissionKeys.StockIssuePost, "Post reserved/unreserved issue, including approved non-job purpose", Managers),
         new(PermissionKeys.StockReturnPost, "Post verified reusable return linked to original issue", Managers),
         new(PermissionKeys.StockWastePost, "Record in-stock damage or post-issue waste", Managers),
+        new(PermissionKeys.StockWriteOffRequest, "Submit verified in-stock write-off requests within standard stock scope", []),
+        new(PermissionKeys.StockPostIssueWasteRequest, "Submit verified post-issue waste requests within stock and job scope", []),
+        new(PermissionKeys.DirectorDecide, "Exercise an explicit Director appointment with the required decision and resource scope", []),
         new(PermissionKeys.StockCorrectionRequest, "Propose compensating correction of a posted record", Managers),
         new(PermissionKeys.StockCorrectionApprove, "Approve and post a valid compensating correction requested by another user", Management),
         new(PermissionKeys.JobsRead, "View job records and material requirements/readiness", StandardReaders),
@@ -103,6 +110,7 @@ public static class PermissionCatalogue
         new(PermissionKeys.JobsReserve, "Allocate available stock to active job", Managers),
         new(PermissionKeys.JobsRelease, "Release remaining job reservation", Managers),
         new(PermissionKeys.JobsClose, "Complete or cancel a job and release outstanding reservations", Managers),
+        new(PermissionKeys.JobsExceptionRequest, "Submit a documented and revision-bound job exception request", [StaffRoles.FactoryManager]),
         new(PermissionKeys.JobsExceptionApprove, "Authorize documented requirement/closure exceptions", Management),
         new(PermissionKeys.CountsRead, "View counts and discrepancy records", StandardReaders),
         new(PermissionKeys.CountsRecord, "Record a physical observation", Managers),

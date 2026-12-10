@@ -1,10 +1,10 @@
 # Inventory Management System
 
-Company-approved internal inventory digitalization project for Shutter 2000 Plus (Pvt) Ltd. The ASP.NET Core API and PostgreSQL provide staff identity, revocable sessions and effective permissions. The React application provides staff sign-in, password changes and a protected workspace. [Frontend guide](frontend/README.md) · [Design system](docs/design/design-system.md) · [Development backlog](docs/planning/development-backlog.md)
+Internal inventory digitalization for Shutter 2000 Plus (Pvt) Ltd. The verified Gate 1 slice includes named staff access, catalogue, independent manual opening, stock receipts and scoped balances/history. Job and reservation work follows the validated requirements and reviewed activation design. [Gate 1 evidence](docs/testing/gate-1.md) · [Company decisions](docs/requirements/company-validation.md) · [Backlog](docs/planning/development-backlog.md) · [Frontend guide](frontend/README.md)
 
 ## Prerequisites
 
-- A stable .NET 10 SDK. The tested version is **10.0.404** with ASP.NET Core runtime **10.0.15**.
+- A stable .NET 10 SDK. The tested version is **10.0.405** with ASP.NET Core runtime **10.0.16**.
 - Recommended Node.js **24.23.0** and pnpm **11.9.0**. Install pnpm with `npm install --global pnpm@11.9.0`.
 - PowerShell **7** for the development launcher.
 - Docker with Linux containers and the Compose plugin with `--wait` support for local PostgreSQL, containerized modes, and PostgreSQL integration tests. Compose and Testcontainers use PostgreSQL **18.7**. Host + Neon runs without Docker.
@@ -63,4 +63,4 @@ After a contract change, run `.\scripts\generate-api.ps1` from PowerShell 7 or `
 Use [AGENTS.md](AGENTS.md) for architecture and contribution rules. Local configuration and fixtures must use synthetic data and credentials.
 
 ## Contributors and handover
-Track individual work through issues and reviewed PRs. Record actual contributions and maintain approved setup, demo and handover instructions. Publication and licensing require company approval.
+Track individual work through issues and reviewed PRs. Live use requires company approval, verified opening, named access and infrastructure ownership, backup/restore rehearsal, a user guide and hands-on training. [Company deployment requirements](infra/README.md#production-planning)

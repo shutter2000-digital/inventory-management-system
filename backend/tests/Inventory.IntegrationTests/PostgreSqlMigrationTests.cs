@@ -23,6 +23,13 @@ public sealed class PostgreSqlMigrationTests
     private const string StockKernelMigration = "20261204114132_StockTransactionKernel";
     private const string OpeningMigration = "20261204135603_OpeningStock";
     private const string SupplierMigration = "20261204151344_SupplierCatalogue";
+    private const string StockReceiptMigration = "20261204200547_StockReceipts";
+    private const string JobDraftMigration = "20261206070826_JobDraftFoundation";
+    private const string StockReservationsMigration = "20261206082217_StockReservations";
+    private const string StockIssuesMigration = "20261206093515_StockIssues";
+    private const string JobActivationMigration = "20261206095045_JobActivationRuntime";
+    private const string StockReturnsMigration = "20261206140859_StockReturns";
+    private const string JobClosureMigration = "20261206155040_JobClosure";
 
     [Theory]
     [InlineData(null, 0)]
@@ -34,6 +41,20 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StockKernelMigration, 6)]
     [InlineData(OpeningMigration, 7)]
     [InlineData(SupplierMigration, 8)]
+    [InlineData(StockReceiptMigration, 9)]
+    [InlineData(JobDraftMigration, 10)]
+    [InlineData(StockReservationsMigration, 11)]
+    [InlineData(StockIssuesMigration, 12)]
+    [InlineData(JobActivationMigration, 13)]
+    [InlineData(StockReturnsMigration, 14)]
+    [InlineData("20261207200209_ControlledStockDispositions", 18)]
+    [InlineData("20261208120000_StaffAccountReceipts", 19)]
+    [InlineData("20261208143000_ReceiptCorrections", 20)]
+    [InlineData("20261208154000_JobRequirementReductionRequests", 21)]
+    [InlineData("20261208170000_JobRequirementReductionDecisions", 22)]
+    [InlineData("20261208180000_JobWasteReplacement", 23)]
+    [InlineData("20261208200000_ExceptionalJobClosures", 24)]
+    [InlineData("20261208201000_JobOverruns", 25)]
     public async Task MigrationsSupportCleanDatabasesAndExistingSchemaUpgrades(string? previousMigration, int appliedCount)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -90,9 +111,9 @@ public sealed class PostgreSqlMigrationTests
             Assert.True(await reader.ReadAsync(cancellationToken));
             Assert.Equal("ims_runtime", reader.GetString(0));
             Assert.Equal(3, reader.GetInt64(1));
-            Assert.Equal(9, reader.GetInt64(2));
-            Assert.Equal(12, reader.GetInt64(3));
-            Assert.Equal(11, reader.GetInt64(4));
+            Assert.Equal(26, reader.GetInt64(2));
+            Assert.Equal(34, reader.GetInt64(3));
+            Assert.Equal(12, reader.GetInt64(4));
             Assert.True(reader.GetBoolean(5));
         }
         await AssertPermissionSeedsAsync(runtimeConnection, cancellationToken);
@@ -110,6 +131,14 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE identity.sessions SET authorization_version = 1",
             "SELECT * FROM control.audit_events",
             "DELETE FROM control.audit_events",
+            "UPDATE control.audit_events SET reason = 'changed'",
+            "TRUNCATE TABLE control.audit_events",
+            "INSERT INTO control.business_audit_events (id, action, target_type, recorded_at) VALUES (gen_random_uuid(), 'x', 'x', now())",
+            "UPDATE control.business_audit_events SET reason = 'changed'",
+            "DELETE FROM control.business_audit_events",
+            "INSERT INTO control.security_audit_events (id, action, target_type, recorded_at) VALUES (gen_random_uuid(), 'x', 'x', now())",
+            "UPDATE control.security_audit_events SET reason = 'changed'",
+            "DELETE FROM control.security_audit_events",
             "SELECT * FROM identity.user_claims",
             "SELECT * FROM public.future_table",
             "INSERT INTO identity.permissions (key, description) VALUES ('unreviewed.permission', 'Denied')",
@@ -127,7 +156,42 @@ public sealed class PostgreSqlMigrationTests
             "DELETE FROM ims.suppliers",
             "TRUNCATE TABLE ims.suppliers",
             "UPDATE ims.suppliers SET created_by = gen_random_uuid()",
-            "UPDATE ims.stock_positions SET reserved = 1",
+            "UPDATE ims.jobs SET external_reference = 'hack'",
+            "UPDATE ims.jobs SET title = 'hack'",
+            "INSERT INTO ims.jobs (status) VALUES ('active')",
+            "INSERT INTO ims.jobs (original_approved_revision) VALUES (1)",
+            "INSERT INTO ims.jobs (current_approved_revision) VALUES (1)",
+            "UPDATE ims.job_requirement_revisions SET reason = 'hack'",
+            "UPDATE ims.job_requirement_revisions SET sign_off_reference = 'hack'",
+            "DELETE FROM ims.job_requirement_revisions",
+            "UPDATE ims.job_requirements SET quantity_precision = 0",
+            "DELETE FROM ims.job_requirements",
+            "DELETE FROM ims.jobs",
+            "UPDATE ims.job_closures SET reason = 'changed'",
+            "DELETE FROM ims.job_closures",
+            "TRUNCATE TABLE ims.job_closures",
+            "UPDATE ims.exceptional_job_closure_requests SET reason = 'changed'",
+            "DELETE FROM ims.exceptional_job_closure_requests",
+            "TRUNCATE TABLE ims.exceptional_job_closure_requests",
+            "UPDATE ims.exceptional_job_closure_decisions SET reason = 'changed'",
+            "DELETE FROM ims.exceptional_job_closure_decisions",
+            "TRUNCATE TABLE ims.exceptional_job_closure_decisions",
+            "UPDATE ims.job_requirement_reduction_requests SET reason = 'changed'",
+            "DELETE FROM ims.job_requirement_reduction_requests",
+            "TRUNCATE TABLE ims.job_requirement_reduction_requests",
+            "UPDATE ims.job_requirement_reduction_decisions SET reason = 'changed'",
+            "DELETE FROM ims.job_requirement_reduction_decisions",
+            "TRUNCATE TABLE ims.job_requirement_reduction_decisions",
+            "DELETE FROM ims.reservations",
+            "TRUNCATE TABLE ims.reservations",
+            "UPDATE ims.reservations SET allocated_quantity = 99",
+            "UPDATE ims.reservations SET requirement_id = gen_random_uuid()",
+            "UPDATE ims.reservations SET job_id = gen_random_uuid()",
+            "UPDATE ims.reservations SET material_id = gen_random_uuid()",
+            "UPDATE ims.reservations SET created_by = gen_random_uuid()",
+            "UPDATE ims.reservation_events SET quantity = 99",
+            "DELETE FROM ims.reservation_events",
+            "TRUNCATE TABLE ims.reservation_events",
             "UPDATE ims.opening_batches SET prepared_by = gen_random_uuid()",
             "DELETE FROM ims.opening_batches",
             "UPDATE ims.opening_establishments SET established_at = now()",
@@ -137,6 +201,14 @@ public sealed class PostgreSqlMigrationTests
             "UPDATE ims.stock_movements SET quantity_delta = 12",
             "DELETE FROM ims.stock_movements",
             "TRUNCATE TABLE ims.stock_movements",
+            "UPDATE ims.issue_dispositions SET quantity_delta = 12",
+            "DELETE FROM ims.issue_dispositions",
+            "TRUNCATE TABLE ims.issue_dispositions",
+            "UPDATE ims.receipt_correction_requests SET quantity = 12",
+            "DELETE FROM ims.receipt_correction_requests",
+            "UPDATE ims.receipt_correction_decisions SET reason = 'changed'",
+            "DELETE FROM ims.receipt_correction_decisions",
+            "TRUNCATE TABLE ims.receipt_correction_decisions",
             "DELETE FROM control.operation_receipts",
             "UPDATE control.operation_receipts SET payload_hash = repeat('f', 64)",
             "INSERT INTO control.operation_receipts (result_metadata) VALUES ('{}')"
@@ -145,6 +217,15 @@ public sealed class PostgreSqlMigrationTests
             var error = await Assert.ThrowsAsync<PostgresException>(() =>
                 PostgreSqlTestDatabase.ExecuteAsync(runtimeConnection, denied, cancellationToken));
             Assert.Equal(PostgresErrorCodes.InsufficientPrivilege, error.SqlState);
+        }
+
+        // The runtime reads audit history only through the scope views, which expose no scope or receipt column.
+        foreach (var view in new[] { "control.business_audit_events", "control.security_audit_events" })
+        {
+            await PostgreSqlTestDatabase.ExecuteAsync(runtimeConnection, $"SELECT id, action FROM {view} LIMIT 1", cancellationToken);
+            var hidden = await Assert.ThrowsAsync<PostgresException>(() =>
+                PostgreSqlTestDatabase.ExecuteAsync(runtimeConnection, $"SELECT operation_receipt_id FROM {view}", cancellationToken));
+            Assert.Equal(PostgresErrorCodes.UndefinedColumn, hidden.SqlState);
         }
 
         await ApiHealthTests.AssertHealthAsync(client, "/health/ready", HttpStatusCode.OK, "Healthy");
@@ -158,6 +239,13 @@ public sealed class PostgreSqlMigrationTests
     [InlineData(StockKernelMigration)]
     [InlineData(OpeningMigration)]
     [InlineData(SupplierMigration)]
+    [InlineData(StockReceiptMigration)]
+    [InlineData(JobDraftMigration)]
+    [InlineData(StockReservationsMigration)]
+    [InlineData(StockIssuesMigration)]
+    [InlineData(JobActivationMigration)]
+    [InlineData(StockReturnsMigration)]
+    [InlineData(JobClosureMigration)]
     public async Task IdempotentSqlAppliesTwiceAndEnforcesMappingConstraints(string? fromMigration)
     {
         await using var database = PostgreSqlTestDatabase.Create();
@@ -437,6 +525,70 @@ public sealed class PostgreSqlMigrationTests
         var balance = Assert.Single(current.GetProperty("balances").EnumerateArray());
         Assert.Equal(5m, Quantity(balance, "onHand"));
         Assert.Equal("3", balance.GetProperty("physicalVersion").GetString());
+    }
+
+    [Fact]
+    public async Task JobMigrationPreservesPopulatedGateOneReceiptsAndAccess()
+    {
+        await using var database = PostgreSqlTestDatabase.Create();
+        using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
+        var ct = timeout.Token;
+        var (migration, runtime) = await PostgreSqlTestDatabase.StartAsync(database, ct);
+        await using var context = new InventoryDbContext(new DbContextOptionsBuilder<InventoryDbContext>()
+            .UseNpgsql(migration, options => options.MigrationsHistoryTable("__EFMigrationsHistory", "public")).Options);
+        var migrator = context.GetService<IMigrator>();
+        await migrator.MigrateAsync(StockReceiptMigration, ct);
+        await using var host = new InventoryTestHost("Development", runtime, configureServices: services =>
+            services.AddSingleton(new BusinessAction(SyntheticReceiptHistory.Action, PermissionKeys.StockReceiptPost,
+                "stock_posting", BusinessResponseScope.StandardMaterial)));
+        using var manager = await SignInAsync(host, StaffRoles.FactoryManager);
+        using var approver = await SignInAsync(host, StaffRoles.ManagementApprover);
+        var material = await OpeningTestSupport.CreateItemAsync(manager, precision: 3);
+        var batch = await EstablishAsync(manager, approver, OpeningTestSupport.OpeningLine(material, "0"));
+        var supplier = Id(await SupplierCatalogueTests.CreateAsync(manager, SupplierCatalogueTests.Sample("Synthetic-ims019-upgrade")));
+        var key = Guid.NewGuid();
+        await using (var preConn = new NpgsqlConnection(runtime))
+        {
+            await preConn.OpenAsync(ct);
+            await using var preTx = await preConn.BeginTransactionAsync(ct);
+            await SyntheticReceiptHistory.StageAsync(preConn, preTx, key, manager.Staff.Id, material, supplier, ct);
+            await preTx.CommitAsync(ct);
+        }
+
+        var sql = migrator.GenerateScript(StockReceiptMigration, options: MigrationsSqlGenerationOptions.Idempotent);
+        await using (var owner = new NpgsqlConnection(migration))
+        {
+            await owner.OpenAsync(ct);
+            await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
+            await PostgreSqlTestDatabase.ExecuteAsync(owner, sql, ct);
+        }
+        Assert.Empty(await context.Database.GetPendingMigrationsAsync(ct));
+        Assert.False(context.Database.HasPendingModelChanges());
+
+        var preserved = await GetAsync(manager, $"{Postings}/{key}");
+        Assert.Equal(supplier, preserved.GetProperty("supplierId").GetGuid());
+        Assert.Equal("Synthetic delivery reference", preserved.GetProperty("deliveryReference").GetString());
+        Assert.Equal(System.Text.Json.JsonValueKind.Null, preserved.GetProperty("issueReference").ValueKind);
+        var recovered = await GetAsync(manager, $"/api/v1/operations/{key}");
+        Assert.Equal(key, Id(Assert.Single(recovered.GetProperty("resultReferences").EnumerateArray())));
+        Assert.Equal("posted", (await OpeningTestSupport.ReadBatchAsync(approver, batch)).GetProperty("status").GetString());
+        Assert.Equal(supplier, Id(await GetAsync(manager, $"/api/v1/suppliers/{supplier}")));
+        Assert.Equal(material.Material, Id(await GetAsync(manager, $"/api/v1/materials/{material.Material}")));
+        await using var app = new NpgsqlConnection(runtime);
+        await app.OpenAsync(ct);
+        // Reserved and activation lifecycle columns allow UPDATE only when backed by matching committed operations.
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.stock_positions SET reserved = 1");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.reservation_events SET quantity = 1");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.jobs SET external_reference = 'hack'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.stock_postings SET issue_reference = 'hack'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.InsufficientPrivilege, "UPDATE ims.stock_movements SET issue_source = 'reserved'");
+        var next = await PostResultAsync(manager, Delivery(material, "0.750"));
+        Assert.Equal(2.875m, Quantity(Assert.Single(next.GetProperty("balances").EnumerateArray()), "onHand"));
+        await JobDraftTestSupport.CreateDraftAsync(manager,
+            JobDraftTestSupport.NewDraft(new JobDraftTestSupport.DraftLine(material.Material, "1.000")));
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.jobs SET status = 'active'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.jobs SET status = 'completed'");
+        await RequireConstraintAsync(app, ct, PostgresErrorCodes.CheckViolation, "UPDATE ims.jobs SET status = 'cancelled'");
     }
 
     private static async Task RequireConstraintAsync(NpgsqlConnection owner, CancellationToken ct, string sqlState, string sql)

@@ -1,4 +1,4 @@
-FROM mcr.microsoft.com/dotnet/sdk:10.0.404-noble AS build
+FROM mcr.microsoft.com/dotnet/sdk:10.0.405-noble AS build
 WORKDIR /source
 COPY global.json ./
 COPY backend/Directory.Build.props backend/Directory.Packages.props ./backend/
@@ -10,7 +10,7 @@ RUN dotnet restore backend/src/Inventory.Api/Inventory.Api.csproj --locked-mode
 COPY backend/src ./backend/src
 RUN dotnet publish backend/src/Inventory.Api/Inventory.Api.csproj --no-restore -c Release -o /app
 
-FROM mcr.microsoft.com/dotnet/aspnet:10.0.15-noble
+FROM mcr.microsoft.com/dotnet/aspnet:10.0.16-noble
 WORKDIR /app
 COPY --from=build /app ./
 RUN install -d -m 0700 -o "$APP_UID" /home/app/.ims-local-keys

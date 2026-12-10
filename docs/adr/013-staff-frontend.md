@@ -2,6 +2,8 @@
 
 **Status** — IMS-010 engineering baseline. Company branding and staff walkthroughs remain open.
 
+**IMS-001 follow-up.** Responsive English web, named workstation switching and practical Director approval on phones are confirmed. Validate devices, role-specific projections and report and print outputs in the relevant follow-ups. See [Q-10](../requirements/company-validation.md#q-10--staff-devices-and-training).
+
 The project owner selected shadcn preset `b7C9wSgHS`, the Radix component family, the Vite template, and blocks `login-04` and `signup-04`. Apply the preset using shadcn CLI 4.23.1 in an isolated copy of the existing frontend. Use the resulting Lyra components, Mist colors and local Noto Sans in the existing application. Preserve the app’s router, proxy, alert styles, sidebar keyboard behavior and app-specific status colors. [Design-system guide](../design/design-system.md)
 
 Both registry blocks use an equal-column card with the form first and an image from the tablet breakpoint. Shared branding and a local stock photo replace demo content. Login uses a named staff account. The signup block supplies the layout for mandatory and voluntary password changes. Account enrollment and recovery depend on the IMS-032 contract.

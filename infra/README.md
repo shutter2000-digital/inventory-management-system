@@ -2,7 +2,7 @@
 
 The preferred daily setup runs API and Vite on the host with Neon PostgreSQL. It avoids the resource cost of running Docker and a local database. Local PostgreSQL and same-origin container modes use Docker with Linux containers and the Compose plugin with `--wait` support. CI uses disposable local PostgreSQL and independent synthetic credentials.
 
-Docker pins PostgreSQL **18.7**, .NET SDK **10.0.404**, ASP.NET Core **10.0.15**, Node.js **24.23.0**, and pnpm **11.9.0**. Use PowerShell 7 for the launcher. Host mode recommends the pinned versions and warns when installed versions differ or a version check fails. .NET selects the latest installed stable SDK in the 10.0 release. Restore, build, and startup still report errors from incompatible tools.
+Docker pins PostgreSQL **18.7**, .NET SDK **10.0.405**, ASP.NET Core **10.0.16**, Node.js **24.23.0**, and pnpm **11.9.0**. Use PowerShell 7 for the launcher. Host mode recommends the pinned versions and warns when installed versions differ or a version check fails. .NET selects the latest installed stable SDK in the 10.0 release. Restore, build, and startup still report errors from incompatible tools.
 
 ## Launcher modes
 
@@ -134,6 +134,14 @@ docker compose --env-file .env -f infra/compose.yaml --profile app ps
 Open <http://localhost:8080>. The web container serves the SPA and proxies `/api` and `/health/live` to the internal API. Database readiness stays on the internal API. The migration service and API each receive only their own database credential.
 
 Use `docker compose --env-file .env -f infra/compose.yaml --profile app down` to stop and remove containers while retaining local data.
+
+## Production planning
+
+Use company-owned and funded infrastructure accounts and an authorized IMS subdomain. Cloud hosting is preferred. Management approves provider, recurring budget, private PostgreSQL connectivity and the named internal or external IT support owner. The proposed topology uses HTTPS on one origin with separate runtime and migration accounts, protected persistent keys/state and encrypted backups. Use authorized staging to rehearse migrations and access controls with synthetic records.
+
+Automate daily PostgreSQL backups and perform an isolated restore rehearsal. Record the recovered backup point, restore start, service and integrity verification times, owner, and ledger/projection, grant and operation-recovery checks. Measure RPO against a maximum of 24 hours and RTO against the agreed target within 4–8 business hours. Rotate backups separately from retaining operational, audit and operation receipt records. Company expectation is approximately 5–7 years minimum pending record-class policy. Approve retention and access before introducing data pruning.
+
+IMS-042 owns deployment and restore evidence, IMS-043 owns device/workflow UAT, and IMS-044/045 own training and handover. Obtain company authorization, signed physical count and approved opening, named roles and documented support before live use. [Company decisions](../docs/requirements/company-validation.md#q-11--production-ownership-and-recovery)
 
 ## Isolated Playwright smoke test
 

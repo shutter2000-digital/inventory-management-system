@@ -6,6 +6,7 @@ import { SectionHeader } from "@/components/shared/page-layout"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader } from "@/components/ui/card"
+import { demoIdentityEnabled } from "@/features/auth/demo-identity"
 import { canReadStock, hasAnyPermission, hasOperationalLookupScope, meetsRequirement, openingAccess, permissions, roleLabels } from "@/lib/auth/permissions"
 import { useAuthSession } from "@/lib/auth/use-session"
 import { balancesPath, openingPath } from "@/lib/navigation/inventory-paths"
@@ -30,6 +31,8 @@ export function WorkspacePage() {
             <div className="flex flex-wrap gap-2">
               {account.roles.map((role) => <Badge key={role} variant="secondary">{roleLabels[role]}</Badge>)}
             </div>
+            {demoIdentityEnabled && account.roles.includes("MANAGEMENT_APPROVER") && account.username.toLowerCase().startsWith("demo-") &&
+              <Button asChild variant="outline"><Link to="/app/demo/role-approval">Approve demo roles</Link></Button>}
             <Button asChild variant="outline">
               <Link to="/app/account">Open account summary <ArrowUpRight aria-hidden="true" data-icon="inline-end" /></Link>
             </Button>

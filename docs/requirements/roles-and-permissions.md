@@ -1,40 +1,45 @@
 # IMS — Roles and Permissions
 
-**Version:** 0.1.0  
-**Date:** 2026-11-30  
-**Status:** Proposed MVP authorization baseline; company validation pending  
+**Version:** 0.2.0\
+**Date:** 2026-12-06\
+**Status:** Company responsibilities reconciled with the Gate 1 authorization catalogue\
 **Canonical path:** `docs/requirements/roles-and-permissions.md`  
 **Related documents:** [SRS.md](SRS.md), [business-rules.md](business-rules.md)
 
 ## 1. Purpose and authority
 
-This document elaborates the SRS section 3 and FR-AUTH-01–04, FR-AUD-01–02, FR-REC-01–04, FR-ADM-01 and BR-15. It defines application authorization, not an unverified company hierarchy. The SRS remains the requirements baseline; the business-rules document governs stock and job invariants. Changes affecting these documents must be coordinated in the same pull request.
+This document elaborates SRS section 3 and FR-AUTH-01–04, FR-AUD-01/02, FR-REC-01–04, FR-ADM-01 and BR-15. Coordinate changes to company scope, enforcement and tests. The [company decision register](company-validation.md#q-03--responsibilities-and-authority) records evidence and open policies.
 
-The initial company interview explicitly identified management/directors and the factory manager as staff who should be able to enter or edit stock information, with other employees able to view stock. Assistant managers and supervisors contribute to existing record updates, but their digital posting privileges were not explicitly approved. The precise adjustment approval, account administration, audit access and export responsibilities remain unresolved (SRS Q-03). All detailed permission assignments in this document are proposed engineering defaults, subject to company validation before live use. 'Edit stock' means authorized transaction posting, not arbitrary modification of balances or historical ledger entries.
+Section 3 describes the company access target. Section 4 records the tested Gate 1 bundle definitions, including keys whose endpoints remain planned. Changes to seeds, response scopes and frontend capability checks require the reviewed [role follow-up](../planning/development-backlog.md#proposed-follow-up-issues).
 
 ## 2. Authorization model
 
-Use server-enforced role-based access control (RBAC) with action-specific permissions. A user has one named account and one or more approved role assignments. A role is a bundle of permissions; permissions are checked at the application service/API boundary. Use stable permission identifiers from section 4 in authorization policies, tests and issue descriptions. The MVP uses predefined role bundles, not a custom role editor or per-user permission overrides.
+Use server-enforced role-based access control with action-specific permissions. Each person uses one named account with approved roles. Use stable permission identifiers and enforce resource and field scope at application and API boundaries. Predefined bundles remain the model.
 
 A role name never overrides a business invariant. Effective permissions are the union of the user's active role grants, subject to account status, resource state, independent approval requirements and applicable data restrictions. Deny by default. Unauthenticated or disabled users have no business permissions. Even a user with both Factory Manager and Management Approver roles cannot approve their own adjustment request. System administrators do not automatically inherit business access.
 
-## 3. Proposed roles
+## 3. Company responsibilities
 
-| Code | Role | Intended users | Responsibility and scope |
-|---|---|---|---|
-| `MANAGEMENT_APPROVER` | Management Approver | Authorized directors/management | Business oversight, inventory operation, approval of adjustments and exceptional corrections, business audit review. |
-| `FACTORY_MANAGER` | Factory Manager | Authorized factory manager | Manage catalogue, suppliers and jobs; post routine stock events; reserve/release materials, count stock and request adjustments. |
-| `STAFF_VIEWER` | Staff Viewer | Assistant manager and supervisor by default | Read catalogue, suppliers, inventory, movement history, jobs, reconciliation status and standard business reports. No mutations until expressly approved. |
-| `OPERATIONAL_VIEWER` | Operational Viewer | Manufacturing staff and installation technicians, where accounts are needed | View active material names/codes, units and stock availability; no supplier contacts, full job records, audit logs or exports. |
-| `SYSTEM_ADMIN` | System Administrator | Company-designated technical/account administrator | Create, activate, deactivate, recover and assign accounts; administer account metadata; review identity/security audit events. No stock or business report access by virtue of this role alone. |
+The table describes the company target. Authority still depends on the implemented action and applicable reviewed policy.
 
-Operational users without an account may perform physical work recorded by an authorized operator. Never share an account or attribute a digital posting to a technician who did not submit it. A separately recorded physical performer, where necessary and approved, does not replace the authenticated posting actor.
+| Responsibility | Authorized scope | Boundaries and open policies |
+|---|---|---|
+| Management Approver (Directors and General Manager) | Inventory oversight, reports and supplier contacts. Authorized Directors independently approve opening and count adjustments and approve applicable write-off/wastage. Two Working Directors provide coverage. | Review exact exceptional authority and maintain distinct requester/approver. Scope business audit to Management pending RP-D04. |
+| Factory Manager | Maintain materials, suppliers and thresholds, post routine stock, prepare opening, sign off BOM, set allocation priority, release/reallocate and see contacts/reports. | Applicable overrun authority awaits Q-06 policy. No automatic security audit or opening/count approval. Business audit access is disputed between Q-03 and Q-09. |
+| Storekeeper / designated Assistant Manager | Routine verified receipt and issue. Authorized returns, opening preparation and supervised maintenance. | Use a proposed narrow role and minimal supplier selection. Review delegation, contacts and reports before adding grants. No approval, priority, override or audit by default. |
+| Production / Site Supervisor | Read-only approved stock availability and job allocation. | The company label “Staff Viewer” differs from the broad Gate 1 bundle. Use the restricted stock projection as a starting point and add scoped job reads. Deny supplier, history, reports, audit and posting. |
+| Workshop workers / technicians | Physical activities recorded through authorized operators. | No individual system accounts required. |
+| System Administrator | Managing Director or designated IT consultant manages named accounts, roles and resets, with scoped security audit. | Separate business grants. Named privileged access and controlled recovery. |
 
-The Management Approver and Factory Manager are operational application roles, not software developer roles. Student developers should use isolated development accounts and synthetic data. After handover, the company owns production user provisioning and operational approvals.
+Combine legitimate role grants and enforce resource scope and independent actors on the resulting action. Shared workstations use distinct named accounts. Clear account-specific state on sign-out or switching. Any approved physical performer field remains separate from the authenticated posting actor.
+
+IMS-030 requirement reduction submission requires the Factory Manager role plus `jobs.exception.request`, `jobs.activate` and `jobs.read`. A requester can read their own evidence. A Director with `jobs.exception.approve`, `controls.director.decide` and `jobs.read` can read the evidence and decide a request submitted by another staff member. These grants also apply when recovering or replaying a decision.
 
 ## 4. Permission catalogue and role matrix
 
-**Legend:** Y = granted; — = not granted. M = Management Approver; F = Factory Manager; S = Staff Viewer; O = Operational Viewer; A = System Administrator. Conditions in section 5 apply even where access is granted. The matrix is the authoritative proposed role-to-permission mapping; the SRS table is its summary. Do not grant additional capabilities implicitly through UI visibility or role naming.
+**Gate 1 catalogue.** Y means granted, — means absent. M = `MANAGEMENT_APPROVER`, F = `FACTORY_MANAGER`, S = `STAFF_VIEWER`, O = `OPERATIONAL_VIEWER`, A = `SYSTEM_ADMIN`. The contract test compares these exact keys, descriptions and grants to the seeded definitions. Handler and resource checks further restrict access. A key may be present while its endpoint remains planned.
+
+IMS-019 uses the existing standard `jobs.read` grant for draft list/detail/history. Draft mutations and recovery also require their corresponding create/update permission. IMS-020 uses `jobs.read` for reservation/event reads (disclosing `currentAvailable` only with standard `stock.balance.read` + `materials.read` scope), `jobs.read` + standard `stock.balance.read` + `materials.read` for read-only draft allocation previews, `jobs.reserve` + `jobs.read` for active-job allocation, `jobs.release` + `jobs.read` for explicit release, and `jobs.release` + `jobs.reserve` + `jobs.read` for atomic two-job reallocation. Confirmed runtime activation (`POST /api/v1/jobs/{id}/activate`, [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md)) requires `jobs.activate` + `jobs.reserve` + `jobs.read`; self-prepared BOM activation is permitted (`Q04-D2`), while preparation authority (`jobs.create` / `jobs.update`) never implies `jobs.activate`. IMS-021 (`POST /api/v1/stock/issues`, [ADR-021](../adr/021-source-aware-stock-issues.md)) requires `stock.issue.post` + standard balance/movement read scope, plus live `jobs.read` whenever any issue line is job-linked (`reserved` or `unreservedJob`), including on replay and `GET /operations/{id}` recovery; `GET /stock/movements?jobId=...` requires `jobs.read` and movement/posting reads redact job identifiers, consumed-reservation links and job-bearing `issueReference` without `jobs.read`. In the synthetic Gate 1 role matrix, both `MANAGEMENT_APPROVER` and `FACTORY_MANAGER` carry `jobs.activate`; final company role reconciliation (Storekeeper/Supervisor) remains open under Q-03.
 
 ### 4.1 Identity and administration
 
@@ -73,6 +78,9 @@ Every active authenticated account may view its own account summary, change its 
 | `stock.issue.post` | Post reserved/unreserved issue, including approved non-job purpose | Y | Y | — | — | — |
 | `stock.return.post` | Post verified reusable return linked to original issue | Y | Y | — | — | — |
 | `stock.waste.post` | Record in-stock damage or post-issue waste | Y | Y | — | — | — |
+| `stock.writeoff.request` | Submit verified in-stock write-off requests within standard stock scope | — | — | — | — | — |
+| `stock.postissuewaste.request` | Submit verified post-issue waste requests within stock and job scope | — | — | — | — | — |
+| `controls.director.decide` | Exercise an explicit Director appointment with the required decision and resource scope | — | — | — | — | — |
 | `stock.correction.request` | Propose compensating correction of a posted record | Y | Y | — | — | — |
 | `stock.correction.approve` | Approve and post a valid compensating correction requested by another user | Y | — | — | — | — |
 | `jobs.read` | View job records and material requirements/readiness | Y | Y | Y | — | — |
@@ -82,7 +90,12 @@ Every active authenticated account may view its own account summary, change its 
 | `jobs.reserve` | Allocate available stock to active job | Y | Y | — | — | — |
 | `jobs.release` | Release remaining job reservation | Y | Y | — | — | — |
 | `jobs.close` | Complete or cancel a job and release outstanding reservations | Y | Y | — | — | — |
+| `jobs.exception.request` | Submit a documented and revision-bound job exception request | — | Y | — | — | — |
 | `jobs.exception.approve` | Authorize documented requirement/closure exceptions | Y | — | — | — | — |
+
+Posting a reusable return also requires standard stock visibility through `materials.read`, `stock.balance.read` and `stock.movements.read`. A job-linked source requires `jobs.read` for posting, history, replay and recovery. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
+
+IMS-023 uses `jobs.read` for readiness and historical closure evidence and adds `jobs.close` for completion, cancellation, replay and recovery. The closure grant covers Q05-D6 automatic release. Standard stock scope controls free-stock quantities and revisions. The existing Management Approver and Factory Manager bundles support closure in engineering. Factory Manager operational ownership and final staff provisioning follow the company decisions. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ### 4.4 Reconciliation, migration and reporting
 
@@ -99,9 +112,11 @@ Every active authenticated account may view its own account summary, change its 
 | `reports.export` | Export authorized report scope, if SRS FR-RPT-04 implemented | Y | Y | — | — | — |
 | `audit.business.read` | Review business audit events and relevant metadata | Y | — | — | — | — |
 
-Bulk import preview/validation (FR-IMP-02) is optional; use the corresponding catalogue/opening preparation permissions if implemented. Approve opening stock only after company sign-off. Independent preparer and approver is proposed for opening baselines as an additional E4 safeguard, to be confirmed under Q-03/Q-07. It is not an established company procedure. Routine stock receipt/issue/return remains single-operator posting, rather than requiring approval of every event.
+Manual opening requires signed count evidence and independent Director approval. Optional import prepares drafts under the same corresponding permissions. Routine receipts and issues use a named authorized operator. Returns also require their approved scope and source checks.
 
 ## 5. Conditional authorization and separation of duties
+
+The three stock-control permissions with no base-role grants require recorded account appointments. A requester uses the family capability with standard stock scope. Waste also requires `jobs.read`. An appointed Director uses `controls.director.decide` with `stock.waste.post` and the same resource scope, and must be distinct from the stored requester. Queue, decision, replay and recovery all use current grants. Named company appointments belong to reviewed provisioning. [Stock-control authorization](../adr/029-controlled-write-off-and-post-issue-waste.md)
 
 ### 5.1 Adjustments and corrections
 
@@ -121,15 +136,17 @@ flowchart TD
 
 Only pending requests can be approved or rejected. An approval must re-check request status, committed stock version, reservation conflicts and domain invariants inside the same transaction as the posting. Repeated approval calls must not create duplicate movements. If stale, return a reconciliation-required result; never approve against outdated evidence. Record the decision actor, timestamp, reason and posted movement reference. Posted and rejected records remain immutable. The same control model applies to proposed correction requests; detailed compensation types remain subject to BR-08 and the domain design. These correction approval permissions elaborate a proposed workflow rather than silently changing approved company practice.
 
+IMS-028 proposes separate submitter, independent reviewer and historical access scopes for write-off, waste, corrections and job exceptions. Current catalogue keys are only part of an eventual decision. Company appointment, exact resource scope and the reviewed variant must also apply. The proposed role mapping awaits Q-03 and Q-06 review. [Capability and disclosure matrix](../architecture/exception-correction-proposal.md#authorization-independence-and-disclosure)
+
 ### 5.2 Job states and exceptional actions
 
-The Factory Manager and Management Approver may activate, allocate, issue and close jobs only when the lifecycle and inventory rules permit. Closure/cancellation releases outstanding reservations atomically; prior issues remain recorded. Authorized returns/corrections to historical jobs remain possible without reopening them. No role may create new issues/reservations for closed jobs. A requirement/closure exception requires an explicit recorded Management Approver decision, not a flag supplied by a caller. The exact independent approval requirement for job exceptions should be agreed before live use; until then, require a distinct authorized approver for any exception requested by staff. No exception may waive physical stock invariants, return limits or audit requirements.
+Factory Manager signs off the BOM digitally (optional external `signOffReference`, `Q04-D3`) and may approve a BOM they prepared themselves (`Q04-D2`); independent dual-actor checks remain strictly enforced for opening stock, count adjustments, write-offs and corrections. Public activation (`POST /api/v1/jobs/{id}/activate`) commits BOM approval, automatic maximum initial allocation and `draft -> active` atomically (`Q05-D1`–`D5`). Authorized operators issue within approved quantities, lifecycle and capacity (`POST /api/v1/stock/issues`). Ordinary job completion is digitally authorized by the Factory Manager after supervisor confirmation (`Q04-D4`) and completion/cancellation automatically releases outstanding reservations (`Q05-D6`, implemented in IMS-023). Unsupported replacement/overrun, requirement reduction and exceptional closure remain disabled until Q-06 and IMS-028 are reviewed. A bound approval records the exact job, material, quantity and revision. Any independent decision compares the actual actor with the persisted requester. Approval cannot waive stock invariants or immutable history.
 
 ### 5.3 Master data and visibility
 
-Archiving is not deletion. Preserve historic material, supplier, job and user references. Neither business role may reinterpret historic units or override precision rules. Operational Viewers receive only the approved stock lookup fields; hide internal identifiers where unnecessary, supplier contacts, job/customer detail, movement actor details, audit events and export actions. Use restricted API response models, not client-side concealment. Staff Viewers receive standard business read access, not unrestricted security/audit data. Confirm both viewer scopes with management.
+Preserve historical material, unit, supplier, job and user references on archive. Gate 1 Operational Viewer gets an allowlisted active material and stock projection. Gate 1 Staff Viewer has standard movement and balance reads and supplier summaries. Company Supervisors need restricted job allocations plus approved stock availability. Future Storekeeper workflows need minimal posting and recovery data.
 
-For IMS-012, `suppliers.read` grants the supplier summary, including permitted archived records. Effective `suppliers.read` and `suppliers.update` together allow contact name, phone, email and notes in the server projection. Staff Viewer receives the summary while RP-D04 awaits company confirmation. Mutations, replay and recovery also verify current detail scope. [Supplier catalogue ADR](../adr/017-supplier-catalogue-scope.md)
+At Gate 1, `suppliers.read` grants supplier summaries. Read plus `suppliers.update` grants contact person, phone, email and notes. Linked receipts currently require supplier read. Create a separately scoped active supplier selector and posting evidence for Storekeeper. Broader grants expand discoverability or contacts. Recheck the scope for queries, history, mutation responses, replay and recovery. [Supplier catalogue ADR](../adr/017-supplier-catalogue-scope.md)
 
 ### 5.4 Account administration and privilege changes
 
@@ -169,7 +186,7 @@ The UI should display navigation and buttons according to the authenticated user
 | Job and catalogue changes | Actor, entity ID, action, changed business fields, timestamp and reason where required. |
 | Authorization denials | Appropriate sanitized action/resource category and outcome for investigation; avoid unnecessary personal data and excessive duplicate logging. |
 
-All application audit records are read-only; there is no `audit.update` or `audit.delete` permission. Retention and controlled archival are hosting/management policy decisions, not ordinary application operations. Business and security audit views expose only their relevant scope; ordinary business users may still see transaction actors and approval status in authorized operational records. Protect exports, backups and logs with appropriate access controls. Retain historical actor references even after account deactivation.
+Audit is immutable. Keep security events in designated admin scope and propose Management-only business audit pending the Q-03/Q-09 contradiction. Company retention and access apply by record class. Operational DTOs may expose only authorized actor and evidence context. Audit query endpoints remain planned.
 
 ## 8. Authorization acceptance tests
 
@@ -194,39 +211,43 @@ These are proposed test scenarios using synthetic users and data. Add integratio
 | RBAC-T15 | Authorized user returns reusable material against valid historical issue | Allowed without reopening job; original issue and audit link retained | FR-STK-05, BR-05/14 |
 | RBAC-T16 | Staff Viewer invokes account administration or password reset for another account | Denied | FR-AUTH-03/04 |
 | RBAC-T17 | Approved account administrator resets a password | Reset audited; credential not exposed; prior affected sessions invalidated | FR-AUTH-04, NFR-01 |
-| RBAC-T18 | Opening stock preparer attempts to approve own baseline | Denied under proposed independent approval policy | FR-IMP-01, BR-09 |
+| RBAC-T18 | Opening stock preparer attempts to approve own baseline | Denied, including combined roles | FR-IMP-01, BR-09 |
 | RBAC-T19 | Role is revoked after user opens a permitted UI page; old UI submits a transaction | Backend denies subsequent submission | FR-AUTH-02/03 |
 | RBAC-T20 | User attempts to invoke an unregistered action or inject a role/actor into payload | No implicit grant; identity derived from authenticated context | BR-15 |
 | RBAC-T21 | User attempts multi-line posting including an unauthorized action | Entire posting rejected; no partial stock or audit success | FR-STK-08, BR-15 |
 | RBAC-T22 | Business approver views business audit; account administrator views security audit | Each sees only granted scope; neither can modify events | FR-AUD-01/02 |
+| RBAC-T23 | Company Supervisor requests assigned and unrelated job allocations and calls supplier, history and report endpoints | Only approved stock and authorized job fields returned. Out-of-scope rows and fields remain undisclosed | Q-03c/e, AT-06 |
+| RBAC-T24 | Storekeeper posts linked receipt and recovers it after a session change | Active supplier selector and authorized result work. Contacts, unrelated history and revoked access stay denied | Q-03b/e, Q-08, AT-06 |
+| RBAC-T25 | Write-off or bound exception submitted without applicable independent authority | Denied or pending without stock changes | Q-06, AT-04/06 |
 
 Test every permission key for at least one granted and one denied role, plus relevant account/resource states. Validate the matrix against frontend capability mapping and API policy declarations. Include permission revocation and data-scope tests in the release gate. These tests are a plan, not completed verification.
 
 ## 9. Outstanding decisions and handover
 
-| Decision | Proposed default | Validation required |
-|---|---|---|
-| RP-D01 (Q-03) | Management and factory manager post routine transactions; assistant manager/supervisor view only | Confirm named staff who actually enter stock and maintain catalogue. |
-| RP-D02 (Q-03) | Distinct management approver for adjustment, correction and proposed job exceptions | Confirm sufficient distinct authorized people, approval timing and fallback if none is available. Do not implement automatic self-approval; revise the SRS and business rules if a different controlled model is agreed. |
-| RP-D03 (Q-03/Q-11) | Company-designated account administrator, separate from default business grants | Confirm account ownership, role-grant authorization, reset and recovery authority. |
-| RP-D04 (Q-03/Q-09) | Staff Viewer sees standard reports, Operational Viewer stock lookup only | Confirm supplier/job visibility, audit access and export policy. |
-| RP-D05 (Q-03/Q-07) | Opening baseline prepared and independently approved after sign-off | Confirm migration preparer, approver and evidence required. |
-| RP-D06 (Q-11) | Named accounts; company owns hosting, recovery and access review | Confirm support owner, access review cadence, audit retention and privileged infrastructure access. |
+| Decision | Disposition |
+|---|---|
+| RP-D01 (Q-03) | Storekeeper routine posting confirmed. Approve exact return, maintenance, opening, contact and report delegation. |
+| RP-D02 (Q-03/Q-06) | Independent opening and count approval confirmed. Review approval thresholds, replacements/overruns and independence for exceptional actions. |
+| RP-D03 (Q-03/Q-11) | Named Managing Director or designated IT administrator confirmed. Agree role grant and controlled recovery evidence. |
+| RP-D04 (Q-03/Q-09) | Company Supervisor scope is restricted. Agree fields and job access. Q-03 allows Factory Manager full audit and Q-09 reserves audit to Management. Proposed interim business audit is Management-only and separate from security audit. |
+| RP-D05 (Q-03/Q-07) | Factory Manager/authorized Storekeeper prepares signed-count manual opening. Independent Director approves. Confirm actual approver roster, evidence and mobile UAT. |
+| RP-D06 (Q-11) | Company-owned hosting and named accounts confirmed. Agree support ownership, access review, retention and infrastructure access. |
 
-Before production, create an approved user-to-role register (outside the public repository), verify each role using synthetic UAT accounts, confirm recovery and at least one independent approval path, and remove temporary developer/test accounts. Provide a handover guide for onboarding, deactivation, role changes and escalation. Any change from the provisional matrix must be reviewed in the SRS and business rules, with related tests updated. Production use remains blocked until the company approves the permission matrix and account ownership.
+Verify each role with authorized synthetic UAT and record named provisioning in company storage. Verify scoped recovery, independent approvals, live grant changes and safe workstation switching. Remove test users and approve the deployment matrix before live operation.
 
 ## 10. Implementation notes and handoff
 
-- IMS-008 seeds the 41 keys and five role bundles above. The backend checks the catalogue against this section and verifies PostgreSQL seeds. Account state and effective grants come from the current server-side session.
+- IMS-008 seeds the 41 keys and five Gate 1 bundles above. The catalogue contract test checks the exact keys, descriptions and grants. Update seeds, scopes, client checks, contracts and docs together with the approved role implementation.
 - Use the shared permission policies, application authorization and transaction revalidation in later command and query handlers. Use `IndependentApproval` with the persisted requester or preparer. Use the database coordinator for account privilege changes.
-- The Operational Viewer lookup scope permits only active material lookup. Use an allowlisted projection for code, name, unit and availability. Wider projections and their fields remain subject to RP-D04 and API-D04.
+- Gate 1 Operational Viewer gets active code, name, unit and availability. The company Supervisor job projection depends on RP-D04 and API-D04 field review.
 - IMS-009 owns typed client integration. IMS-010 uses the current session to display scoped navigation. Server-side authorization remains authoritative.
 - IMS-008 tests the guard behavior in RBAC-T05/06/09/10/11/18/19/20 using synthetic requests. Actual stock posting, stale count conflicts and repeated approval integrity under RBAC-T06/07/08 belong to the feature workflows.
 
-The permissions in this document remain proposed until company validation. See the [authorization ADR](../adr/011-authorization-foundation.md) and [backend integration guide](../../backend/README.md#protect-application-operations).
+See the [authorization ADR](../adr/011-authorization-foundation.md), [backend guide](../../backend/README.md#protect-application-operations) and [company validation](company-validation.md) for the Gate 1 catalogue and release target.
 
 ## Revision history
 
 | Version | Date | Description |
 |---|---|---|
 | 0.1.0 | 2026-11-30 | Initial role definitions, permission catalogue, authorization conditions, acceptance scenarios and outstanding decisions. |
+| 0.2.0 | 2026-12-06 | Reconciled company responsibilities and target scopes alongside the tested Gate 1 matrix. |

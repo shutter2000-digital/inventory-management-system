@@ -1,14 +1,18 @@
 using Inventory.Api;
+using Inventory.Api.Audit;
 using Inventory.Api.Auth;
 using Inventory.Api.Catalogue;
 using Inventory.Api.Contracts;
 using Inventory.Api.Health;
+using Inventory.Api.Jobs;
 using Inventory.Api.Opening;
 using Inventory.Api.OpenApi;
 using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
+using Inventory.Api.Users;
 using Inventory.Infrastructure.Catalogue;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Jobs;
 using Inventory.Infrastructure.Opening;
 using Inventory.Infrastructure.Persistence;
 using Inventory.Infrastructure.Transactions;
@@ -36,10 +40,11 @@ builder.Services.AddInventoryProblemDetails();
 builder.Services.AddInventoryOpenApi();
 builder.Services.AddInventoryPersistence(services =>
     DatabaseConnections.Runtime(services.GetRequiredService<IConfiguration>()));
-builder.Services.AddInventoryIdentity();
+builder.Services.AddInventoryIdentity(enableCredentialTokens: true);
 builder.Services.AddInventoryCatalogue();
 builder.Services.AddInventoryTransactions();
 builder.Services.AddInventoryOpening();
+builder.Services.AddInventoryJobs();
 builder.AddStaffAuthentication();
 builder.Services.AddScoped<AccountSecurityChanges>();
 builder.Services.AddScoped<SchemaReadiness>();
@@ -52,11 +57,18 @@ app.UseInventoryProblemDetails();
 app.UseStaffAuthentication();
 var api = app.MapGroup("/api/v1");
 api.MapStaffAuthentication();
+api.MapDemoIdentity(app);
+api.MapStaffAccountReads();
+api.MapStaffAccountWrites();
+api.MapAuditReads();
 api.MapCatalogue();
 api.MapSuppliers();
 api.MapOperationRecovery();
 api.MapOpening();
 api.MapStock();
+api.MapStockReports();
+api.MapReportExports();
+api.MapJobs();
 
 if (app.Environment.IsDevelopment())
 {

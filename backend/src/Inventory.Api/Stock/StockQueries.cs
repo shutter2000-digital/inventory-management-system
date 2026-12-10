@@ -10,7 +10,9 @@ internal static class StockQueries
     internal static readonly string[] OpeningStatuses = ["pending", "established"];
     internal static readonly string[] LowStockStatuses = Enum.GetNames<LowStockStatus>()
         .Select(status => status.ToLowerInvariant()).ToArray();
-    internal static readonly string[] MovementKinds = ["opening", "receipt", "issue", "in_stock_waste"];
+    internal static readonly string[] MovementKinds = ["opening", "receipt", "issue", "in_stock_waste", "reusable_return", "adjustment", "receipt_correction"];
+    internal static readonly string[] IssueLineKinds = ["reserved", "unreservedJob", "unreservedNonJob"];
+    internal static readonly string[] IssueSources = ["reserved", "unreserved_job", "non_job"];
     internal const string MovementSort = "effectiveDate";
 
     private static readonly HashSet<string> AllowedBalanceSorts = new(BalanceSorts, StringComparer.Ordinal);
@@ -26,6 +28,7 @@ internal static class StockQueries
     {
         ["materialId"] = IsUuid,
         ["supplierId"] = IsUuid,
+        ["jobId"] = IsUuid,
         ["type"] = static value => MovementKinds.Contains(value, StringComparer.Ordinal),
         ["from"] = IsDate,
         ["to"] = IsDate
@@ -61,7 +64,8 @@ internal static class StockQueries
 
         query = new StockMovementQuery(list.Offset, list.PageSize, search,
             !source.ContainsKey("direction") || list.Direction == SortDirection.Descending,
-            Id(filters, "materialId"), Id(filters, "supplierId"), filters.GetValueOrDefault("type"), dates!.From, dates.To);
+            Id(filters, "materialId"), Id(filters, "supplierId"), filters.GetValueOrDefault("type"), dates!.From, dates.To,
+            Id(filters, "jobId"));
         return null;
     }
 

@@ -4,6 +4,106 @@ export type ClientOptions = {
     baseUrl: `${string}://${string}` | (string & {});
 };
 
+export type AccountAuthorizationDto = {
+    isActive: boolean;
+    roleCodes: Array<string>;
+};
+
+export type ActivateJobAllocationRequest = {
+    expectedStockVersion: RevisionString;
+    materialId: string;
+    proposedAllocation: DecimalString;
+    requiredQuantity: DecimalString;
+    requirementId: string;
+};
+
+export type ActivateJobRequest = {
+    allocations: Array<ActivateJobAllocationRequest>;
+    expectedJobVersion: RevisionString;
+    expectedRequirementRevision: RevisionString;
+    reason: string;
+    signOffReference?: null | string;
+};
+
+export type ActivateJobResultDto = {
+    allocations: Array<ActivationLineResultDto>;
+    approvedAt: string;
+    approvedBy: string;
+    committedAt: string;
+    effectiveDate: string;
+    job: JobDetailDto;
+    operationId: string;
+    reason: string;
+    resultReferences: Array<OperationReference>;
+    reviewedDraftRevision: RevisionString;
+    signOffReference: null | string;
+};
+
+export type ActivationLineResultDto = {
+    allocatedQuantity: DecimalString;
+    baseUnitId: string;
+    eventId: null | string;
+    materialId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    quantityPrecision: number;
+    requiredQuantity: DecimalString;
+    requirementId: string;
+    reservationId: null | string;
+    shortage: DecimalString;
+    unitSymbol: string;
+};
+
+export type AdjustmentDto = {
+    baseUnitId: string;
+    countId: string;
+    decidedAt: null | string;
+    decidedBy: null | string;
+    decisionReason: null | string;
+    expectedOnHand: DecimalString;
+    id: string;
+    materialId: string;
+    observedQuantity: DecimalString;
+    physicalVersionAtCount: RevisionString;
+    postingId: null | string;
+    quantityDelta: DecimalString;
+    quantityPrecision: number;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    status: string;
+    version: RevisionString;
+};
+
+export type AllocationPlanDto = {
+    activationEnabled: boolean;
+    actorCanActivate: boolean;
+    asOf: string;
+    canActivate: boolean;
+    emptyBom: boolean;
+    jobCardReference: string;
+    jobId: string;
+    jobStatus: 'draft' | 'active' | 'completed' | 'cancelled';
+    jobVersion: RevisionString;
+    lines: Array<AllocationPlanLineDto>;
+    planEligible: boolean;
+    requirementRevision: RevisionString;
+};
+
+export type AllocationPlanLineDto = {
+    availableQuantity: null | DecimalString;
+    eligible: boolean;
+    ineligibilityReason: null | 'material_inactive' | 'opening_required';
+    material: JobMaterialDto;
+    proposedAllocation: DecimalString;
+    proposedShortage: DecimalString;
+    requiredQuantity: DecimalString;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    stockPhysicalVersion: RevisionString;
+    stockVersion: RevisionString;
+};
+
 export type ApiFieldError = {
     code: string;
     message: string;
@@ -18,6 +118,62 @@ export type ApiProblemDetails = {
     title: string;
     traceId: string;
     type: string;
+};
+
+export type ApproveJobReductionRequest = {
+    reason: string;
+    reviewToken: string;
+};
+
+export type ApproveStockControlRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
+    reviewToken: string;
+};
+
+export type ApproveWasteReplacementDto = {
+    reason: string;
+    reviewToken: string;
+};
+
+export type AuditRedactionDto = {
+    path: string;
+    reason: 'sensitive' | 'unrecognized' | 'unreadable';
+};
+
+export type AuditReferenceDto = {
+    id: string;
+    type: string;
+};
+
+export type BusinessAuditActorDto = {
+    displayName: string;
+    id: string;
+};
+
+export type BusinessAuditEventDto = {
+    action: string;
+    actor: null | BusinessAuditActorDto;
+    after: null | JsonNode;
+    before: null | JsonNode;
+    correlationId: null | string;
+    id: string;
+    reason: null | string;
+    recordedAt: string;
+    redactions: Array<AuditRedactionDto>;
+    relatedReferences: Array<AuditReferenceDto>;
+    targetId: null | string;
+    targetType: string;
+};
+
+export type CancelJobRequest = {
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedApprovedRevision?: string;
+    expectedJobVersion: RevisionString;
+    reason: string;
+    reviewToken: string;
 };
 
 export type CatalogueArchiveRequest = {
@@ -41,8 +197,198 @@ export type ChangePasswordRequest = {
     newPassword: string;
 };
 
+export type ClosureActivity = {
+    id: string;
+    kind: string;
+    requirementId: string;
+    sourceIssueId?: null | string;
+};
+
+export type ClosureMaterialDto = {
+    approvedQuantity: null | DecimalString;
+    baseUnitId: string;
+    effectiveNetIssued: DecimalString;
+    grossIssued: string;
+    materialId: string;
+    originalApprovedQuantity: null | DecimalString;
+    outstandingReserved: DecimalString;
+    quantityPrecision: number;
+    requirementId: string;
+    reusableReturned: string;
+    unitSymbol: string;
+};
+
+export type ClosureReleaseDto = {
+    baseUnitId: string;
+    eventId: string;
+    eventNo: number;
+    materialId: string;
+    quantityPrecision: number;
+    releasedQuantity: DecimalString;
+    requirementId: string;
+    reservationId: string;
+    reservationVersion: RevisionString;
+    unitSymbol: string;
+};
+
+export type CommittedIssueConsumptionDto = {
+    consumedQuantity: DecimalString;
+    eventId: string;
+    eventNo: number;
+    jobId: string;
+    materialId: string;
+    movementId: string;
+    positionVersion: RevisionString;
+    previousRemainingQuantity: DecimalString;
+    remainingQuantity: DecimalString;
+    requirementId: string;
+    reservationId: string;
+    reservationVersion: RevisionString;
+};
+
+export type CommittedIssueLineDto = {
+    baseUnitId: string;
+    issuedQuantity: DecimalString;
+    jobId: null | string;
+    kind: 'reserved' | 'unreservedJob' | 'unreservedNonJob';
+    lineNo: number;
+    materialId: string;
+    movementId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    purpose: null | string;
+    quantityDelta: DecimalString;
+    quantityPrecision: number;
+    requirementEffectiveNetIssued: null | DecimalString;
+    requirementId: null | string;
+    requirementOutstandingReserved: null | DecimalString;
+    requirementRemainingUnallocated: null | DecimalString;
+    unitSymbol: string;
+};
+
+export type CommittedReservationLineDto = {
+    allocatedQuantity: DecimalString;
+    baseUnitId: string;
+    deltaQuantity: DecimalString;
+    eventId: string;
+    eventKind: 'allocated' | 'released';
+    eventNo: number;
+    materialId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    previousRemainingQuantity: DecimalString;
+    quantityPrecision: number;
+    remainingQuantity: DecimalString;
+    requirementId: string;
+    requirementRemainingUnallocated: DecimalString;
+    reservationId: string;
+    reservationVersion: RevisionString;
+    unitSymbol: string;
+};
+
+export type CompleteJobRequest = {
+    customerHandoverConfirmed: boolean;
+    expectedApprovedRevision: RevisionString;
+    expectedJobVersion: RevisionString;
+    externalHandoverReference?: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    reason: string;
+    reviewToken: string;
+    supervisorConfirmation: string;
+};
+
+export type CreateAdjustmentRequest = {
+    countId: string;
+    reason: string;
+};
+
+export type CreateExceptionalClosureRequest = {
+    confirmation?: null | ExceptionalClosureConfirmationDto;
+    lines: Array<ExceptionalClosureLineDto>;
+    reason: string;
+    reviewToken: string;
+    variant: string;
+};
+
+export type CreateJobOverrunDto = {
+    expectedBasisToken: string;
+    quantity: DecimalString;
+    reason: string;
+    requirementId: string;
+};
+
+export type CreateJobReductionRequest = {
+    confirmScopeRevision: boolean;
+    expectedApprovedRevision: RevisionString;
+    expectedJobVersion: RevisionString;
+    expectedRequirementVersion: RevisionString;
+    proposedApprovedQuantity: DecimalString;
+    reason: string;
+    releasePlan?: null | Array<ReductionReservationReleaseDto>;
+    requirementId: string;
+    reviewToken: string;
+    scopeReference: string;
+};
+
+export type CreateJobRequest = {
+    jobCardReference: string;
+    requirements: Array<JobLineRequest>;
+    title: string;
+};
+
+export type CreatePostIssueWasteRequest = {
+    evidence: StockControlEvidenceDto;
+    expectedJobVersion: RevisionString;
+    expectedSourceToken: string;
+    issueMovementId: string;
+    quantity: DecimalString;
+    reason: string;
+    supersedesRequestId?: null | string;
+    verificationNote: string;
+};
+
+export type CreateStaffAccountRequest = {
+    displayName: string;
+    reason: string;
+    username: string;
+};
+
+export type CreateWasteReplacementDto = {
+    expectedBasisToken: string;
+    quantity: DecimalString;
+    reason: string;
+    wasteId: string;
+};
+
+export type CreateWriteOffRequest = {
+    evidence: StockControlEvidenceDto;
+    expectedPhysicalVersion: RevisionString;
+    expectedStockVersion: RevisionString;
+    inspectionNote: string;
+    materialId: string;
+    quantity: DecimalString;
+    reason: string;
+    supersedesRequestId?: null | string;
+};
+
 export type CsrfResponse = {
     requestToken: string;
+};
+
+export type CurrentBalanceReport = {
+    asOf: string;
+    basis: string;
+    items: Array<ReportBalanceRow>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+    unitTotals: Array<ReportUnitTotal>;
+};
+
+export type DecideAdjustmentRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
 };
 
 /**
@@ -50,9 +396,430 @@ export type CsrfResponse = {
  */
 export type DecimalString = string;
 
+export type ExceptionalClosureBasisDto = {
+    activity: Array<ClosureActivity>;
+    approvedRevision: RevisionString;
+    jobId: string;
+    jobVersion: RevisionString;
+    materials: Array<ExceptionalClosureMaterialDto>;
+    originalRevision: RevisionString;
+    reservations: Array<ExceptionalClosureReservationDto>;
+    reviewToken: string;
+};
+
+export type ExceptionalClosureConfirmationDto = {
+    customerHandoverConfirmed: boolean;
+    externalHandoverReference?: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    supervisorConfirmation: string;
+};
+
+export type ExceptionalClosureDecision = {
+    actorId: string;
+    approved: boolean;
+    reason: string;
+    recordedAt: string;
+};
+
+export type ExceptionalClosureLineDto = {
+    accountedQuantity: string;
+    evidenceReference: string;
+    requirementId: string;
+    retentionReason?: null | string;
+    shortfallReason?: null | string;
+};
+
+export type ExceptionalClosureMaterialDto = {
+    approved: DecimalString;
+    installationTarget: string;
+    issued: string;
+    materialCode: string;
+    materialName: string;
+    ordinaryGrossIssued: string;
+    ordinaryIssued: DecimalString;
+    overrun: string;
+    precision: number | string;
+    replacement: DecimalString;
+    requirementId: string;
+    reserved: DecimalString;
+    returned: string;
+    unit: string;
+    waste: DecimalString;
+};
+
+export type ExceptionalClosureRequestDto = {
+    approvalBlocker: null | string;
+    basis: ExceptionalClosureBasisDto;
+    confirmation: null | JobHandoverConfirmation;
+    decision: null | ExceptionalClosureDecision;
+    id: string;
+    jobId: string;
+    lines: Array<ExceptionalClosureLineDto>;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    reviewToken: null | string;
+    status: string;
+    variant: string;
+};
+
+export type ExceptionalClosureReservationDto = {
+    id: string;
+    quantity: DecimalString;
+    requirementId: string;
+    version: RevisionString;
+};
+
 export type HealthResponse = {
     status: string;
 };
+
+export type IssueDispositionCapacityDto = {
+    effectivePostIssueWasteQuantity: DecimalString;
+    effectiveReturnedQuantity: DecimalString;
+    issuedQuantity: DecimalString;
+    remainingDispositionCapacity: DecimalString;
+};
+
+export type IssueDispositionDto = {
+    actor: StockHistoryActorDto;
+    effectiveDate: string;
+    eventNo: number;
+    id: string;
+    kind: 'reusable_return' | 'post_issue_waste';
+    quantity: DecimalString;
+    reason: null | string;
+    recordedAt: string;
+    returnMovementId: null | string;
+};
+
+export type IssueDispositionsDto = {
+    baseUnitId: string;
+    dispositions: PageResponseOfIssueDispositionDto;
+    effectivePostIssueWasteQuantity: DecimalString;
+    effectiveReturnedQuantity: DecimalString;
+    issueMovementId: string;
+    issuedQuantity: DecimalString;
+    jobId: null | string;
+    materialId: string;
+    remainingDispositionCapacity: DecimalString;
+    requirementId: null | string;
+    unit: StockBalanceUnitDto;
+};
+
+export type JobClosureEvidenceDto = {
+    actorId: string;
+    approvedRevision: null | RevisionString;
+    confirmation: null | JobHandoverConfirmationDto;
+    effectiveDate: string;
+    id: string;
+    jobId: string;
+    previousJobVersion: RevisionString;
+    previousStatus: 'draft' | 'active';
+    reason: string;
+    recordedAt: string;
+    resultingJobVersion: RevisionString;
+    reviewedMaterials: Array<ClosureMaterialDto>;
+    reviewedStateToken: string;
+    status: 'completed' | 'cancelled';
+};
+
+export type JobClosureResultDto = {
+    closure: JobClosureEvidenceDto;
+    committedAt: string;
+    operationId: string;
+    releasedReservations: Array<ClosureReleaseDto>;
+    resultReferences: Array<OperationReference>;
+};
+
+export type JobDetailDto = {
+    job: JobSummaryDto;
+    requirementRevision: JobRequirementRevisionDto;
+};
+
+export type JobHandoverConfirmation = {
+    customerHandoverConfirmed: boolean;
+    externalHandoverReference: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    supervisorConfirmation: string;
+};
+
+export type JobHandoverConfirmationDto = {
+    customerHandoverConfirmed: boolean;
+    externalHandoverReference: null | string;
+    installationConfirmed: boolean;
+    materialReconciliationConfirmed: boolean;
+    supervisorConfirmation: string;
+};
+
+export type JobLineRequest = {
+    materialId: string;
+    requiredQuantity: DecimalString;
+};
+
+export type JobMaterialDto = {
+    active: boolean;
+    baseUnitId: string;
+    code: string;
+    materialId: string;
+    name: string;
+    openingEstablished: boolean;
+    quantityPrecision: number;
+    unitSymbol: string;
+};
+
+export type JobMaterialReadinessDto = {
+    approvedQuantity: null | DecimalString;
+    coverage: null | 'covered' | 'partiallyCovered' | 'unallocated';
+    currentAvailable: null | DecimalString;
+    currentlyCoverableShortage: null | DecimalString;
+    effectiveNetIssued: DecimalString;
+    effectiveOverrun?: null | string;
+    effectivePostIssueWaste: DecimalString;
+    /**
+     * Exact signed decimal with at most 12 integer and six fractional digits.
+     */
+    effectiveWasteReplacement?: string;
+    executedOverrun?: null | string;
+    fullyNetIssued: boolean;
+    grossIssued: string;
+    material: JobMaterialDto;
+    nonWasteNetIssued: DecimalString;
+    originalApprovedQuantity: null | DecimalString;
+    outstandingReserved: DecimalString;
+    remainingIssueDemand: DecimalString;
+    requirementId: string;
+    requirementVersion: null | RevisionString;
+    reusableReturned: string;
+    stockPhysicalVersion: null | RevisionString;
+    stockVersion: null | RevisionString;
+    unallocatedDemand: DecimalString;
+};
+
+export type JobOverrunBasisDto = {
+    approvedQuantity: DecimalString;
+    approvedRevision: RevisionString;
+    available: DecimalString;
+    baseUnitId: string;
+    basisToken: string;
+    effectiveOverrun: string;
+    eligible: boolean;
+    executedOverrun: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    materialId: string;
+    ordinaryNetIssued: DecimalString;
+    originalApprovedRevision: RevisionString;
+    outstandingReserved: DecimalString;
+    physicalVersion: RevisionString;
+    precision: number | string;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    stockVersion: RevisionString;
+};
+
+export type JobOverrunDto = {
+    approvalBlocker: null | string;
+    approvedRevision: RevisionString;
+    baseUnitId: string;
+    decision: null | WasteReplacementDecisionDto;
+    id: string;
+    jobId: string;
+    materialId: string;
+    quantity: DecimalString;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    requirementId: string;
+    reviewToken: null | string;
+    reviewedOnHand: DecimalString;
+    reviewedPhysicalVersion: RevisionString;
+    reviewedReserved: DecimalString;
+    reviewedStockVersion: RevisionString;
+    status: string;
+};
+
+export type JobReadinessDto = {
+    actorCanClose: boolean;
+    asOf: string;
+    canCancel: boolean;
+    canComplete: boolean;
+    cancellationBlocker: null | string;
+    closure: null | JobClosureEvidenceDto;
+    completionBlocker: null | string;
+    currentApprovedRevision: null | RevisionString;
+    currentAvailabilityDisclosed: boolean;
+    currentRequirementRevision: RevisionString;
+    hasApprovedRequirements: boolean;
+    jobCardReference: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    materialObligationsActionable: boolean;
+    originalApprovedRevision: null | RevisionString;
+    postIssueWasteRecordingSupported: boolean;
+    replacementApprovalSupported: boolean;
+    requirements: Array<JobMaterialReadinessDto>;
+    reviewToken: null | string;
+    status: 'draft' | 'active' | 'completed' | 'cancelled';
+};
+
+export type JobReallocationOperationDto = {
+    allocated: Array<CommittedReservationLineDto>;
+    committedAt: string;
+    destinationApprovedRevision: RevisionString;
+    destinationJobId: string;
+    destinationJobVersion: RevisionString;
+    effectiveDate: string;
+    operation: string;
+    operationId: string;
+    reason: string;
+    released: Array<CommittedReservationLineDto>;
+    resultReferences: Array<OperationReference>;
+    sourceJobId: string;
+    sourceJobVersion: RevisionString;
+};
+
+export type JobReductionDecisionDto = {
+    actorId: string;
+    approvedRevision: null | RevisionString;
+    reason: string;
+    recordedAt: string;
+};
+
+export type JobReductionRequestDto = {
+    approvalBlocker?: null | string;
+    approvedRevision: RevisionString;
+    decision?: null | JobReductionDecisionDto;
+    effectiveNetIssued: DecimalString;
+    id: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    originalApprovedRevision: RevisionString;
+    outstandingReserved: DecimalString;
+    previousQuantity: DecimalString;
+    proposedQuantity: DecimalString;
+    reason: string;
+    releasePlan?: null | Array<ReductionReservationReleaseDto>;
+    requestedAt: string;
+    requestedBy: string;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    reviewToken?: null | string;
+    scopeReference: string;
+    status: string;
+};
+
+export type JobRequirementCommitmentDto = {
+    allocatedTotal: DecimalString;
+    approvedQuantity: DecimalString;
+    consumedTotal: DecimalString;
+    currentAvailable: null | DecimalString;
+    currentAvailableDisclosed: boolean;
+    effectiveNetIssued: DecimalString;
+    material: JobMaterialDto;
+    outstandingReserved: DecimalString;
+    releasedTotal: DecimalString;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    shortage: DecimalString;
+    unallocatedDemand: DecimalString;
+};
+
+export type JobRequirementDto = {
+    id: string;
+    material: JobMaterialDto;
+    requiredQuantity: DecimalString;
+    version: RevisionString;
+};
+
+export type JobRequirementRevisionDto = {
+    approvedAt: null | string;
+    approvedBy: null | string;
+    createdAt: string;
+    createdBy: string;
+    jobId: string;
+    lines: Array<JobRequirementDto>;
+    reason: null | string;
+    revision: RevisionString;
+    signOffReference?: null | string;
+};
+
+export type JobReservationDto = {
+    allocatedQuantity: DecimalString;
+    consumedQuantity: DecimalString;
+    createdAt: string;
+    createdBy: string;
+    eventCount: number;
+    id: string;
+    material: JobMaterialDto;
+    releasedQuantity: DecimalString;
+    remainingQuantity: DecimalString;
+    requirementId: string;
+    version: RevisionString;
+};
+
+export type JobReservationOperationDto = {
+    approvedRevision: RevisionString;
+    committedAt: string;
+    effectiveDate: string;
+    jobId: string;
+    jobVersion: RevisionString;
+    operation: string;
+    operationId: string;
+    reason: null | string;
+    reservations: Array<CommittedReservationLineDto>;
+    resultReferences: Array<OperationReference>;
+};
+
+export type JobReservationsResponseDto = {
+    currentApprovedRevision: null | RevisionString;
+    currentRequirementRevision: RevisionString;
+    hasApprovedRequirements: boolean;
+    jobCardReference: string;
+    jobId: string;
+    originalApprovedRevision: null | RevisionString;
+    requirements: Array<JobRequirementCommitmentDto>;
+    reservations: PageResponseOfJobReservationDto;
+    status: 'draft' | 'active' | 'completed' | 'cancelled';
+    version: RevisionString;
+};
+
+export type JobSummaryDto = {
+    createdAt: string;
+    createdBy: string;
+    currentApprovedRevision: null | RevisionString;
+    currentRequirementRevision: RevisionString;
+    id: string;
+    jobCardReference: string;
+    originalApprovedRevision: null | RevisionString;
+    requirementCount: number;
+    status: 'draft' | 'active' | 'completed' | 'cancelled';
+    title: string;
+    updatedAt: string;
+    updatedBy: string;
+    version: RevisionString;
+};
+
+export type JobUsageDto = {
+    baseUnitId: string;
+    currentApproved: null | DecimalString;
+    grossIssued: string;
+    jobId: string;
+    jobStatus: string;
+    materialCode: string;
+    materialId: string;
+    netIssued: DecimalString;
+    originalApproved: null | DecimalString;
+    postIssueWaste: DecimalString;
+    reserved: DecimalString;
+    reusableReturned: string;
+    shortage: DecimalString;
+    unit: string;
+};
+
+export type JsonNode = unknown;
 
 export type LoginRequest = {
     password: string;
@@ -262,6 +1029,48 @@ export type OperationalMaterialLookup = {
     unit: string;
 };
 
+export type PageResponseOfAdjustmentDto = {
+    items: Array<AdjustmentDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfBusinessAuditEventDto = {
+    items: Array<BusinessAuditEventDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfIssueDispositionDto = {
+    items: Array<IssueDispositionDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfJobReservationDto = {
+    items: Array<JobReservationDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfJobSummaryDto = {
+    items: Array<JobSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfJobUsageDto = {
+    items: Array<JobUsageDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfMaterialCategoryDto = {
     items: Array<MaterialCategoryDto>;
     page: number;
@@ -283,8 +1092,43 @@ export type PageResponseOfOpeningBatchSummaryDto = {
     totalCount: number;
 };
 
+export type PageResponseOfReceiptCorrectionSummaryDto = {
+    items: Array<ReceiptCorrectionSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfReservationEventDto = {
+    items: Array<ReservationEventDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfSecurityAuditEventDto = {
+    items: Array<SecurityAuditEventDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PageResponseOfStockBalanceDto = {
     items: Array<StockBalanceDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfStockControlSummaryDto = {
+    items: Array<StockControlSummaryDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
+export type PageResponseOfStockCountDto = {
+    items: Array<StockCountDto>;
     page: number;
     pageSize: number;
     totalCount: number;
@@ -311,8 +1155,137 @@ export type PageResponseOfUnitOfMeasureDto = {
     totalCount: number;
 };
 
+export type PageResponseOfUserDto = {
+    items: Array<UserDto>;
+    page: number;
+    pageSize: number;
+    totalCount: number;
+};
+
 export type PasswordChangeResponse = {
     requiresSignIn: boolean;
+};
+
+export type PostIssueWasteBasisDto = {
+    capacity: IssueDispositionCapacityDto;
+    issueMovementId: string;
+    jobVersion: RevisionString;
+    requirementId: string;
+    verificationNote: string;
+};
+
+export type PostIssueWasteEffectDto = {
+    capacity: IssueDispositionCapacityDto;
+    dispositionId: string;
+    effectiveDate: string;
+    quantity: DecimalString;
+};
+
+export type PostIssueWasteSourceDto = {
+    blocker: null | string;
+    capacity: IssueDispositionCapacityDto;
+    eligible: boolean;
+    issueMovementId: string;
+    job: StockControlJobDto;
+    jobVersion: RevisionString;
+    material: StockControlMaterialDto;
+    requirementId: string;
+    sourceToken: string;
+};
+
+export type ReallocateJobStockLineRequest = {
+    destinationRequirementId: string;
+    expectedSourceReservationVersion: RevisionString;
+    materialId: string;
+    quantity: DecimalString;
+    sourceRequirementId: string;
+    sourceReservationId: string;
+};
+
+export type ReallocateJobStockRequest = {
+    destinationJobId: string;
+    expectedDestinationApprovedRevision: RevisionString;
+    expectedDestinationJobVersion: RevisionString;
+    expectedSourceJobVersion: RevisionString;
+    lines: Array<ReallocateJobStockLineRequest>;
+    reason: string;
+    sourceJobId: string;
+};
+
+export type ReceiptCorrectionCreateDto = {
+    evidence: ReceiptCorrectionEvidenceDto;
+    lines: Array<ReceiptCorrectionLineDto>;
+    reason: string;
+};
+
+export type ReceiptCorrectionDecisionDto = {
+    actorId: string;
+    availableAfter: null | DecimalString;
+    movementId: null | string;
+    onHandAfter: null | DecimalString;
+    postingId: null | string;
+    quantityDelta: null | DecimalString;
+    reason: string;
+    recordedAt: string;
+    reservedAfter: null | DecimalString;
+};
+
+export type ReceiptCorrectionDto = {
+    approvalBlocker: null | string;
+    baseUnitId: string;
+    currentTarget: null | ReceiptCorrectionTargetDto;
+    decision: null | ReceiptCorrectionDecisionDto;
+    evidence: ReceiptCorrectionEvidenceDto;
+    reason: string;
+    reconciliationReference: string;
+    reviewToken: null | string;
+    reviewedOnHand: DecimalString;
+    reviewedPhysicalVersion: RevisionString;
+    reviewedReserved: DecimalString;
+    reviewedStockVersion: RevisionString;
+    summary: ReceiptCorrectionSummaryDto;
+    version: RevisionString;
+};
+
+export type ReceiptCorrectionEvidenceDto = {
+    kind: string;
+    reference: string;
+};
+
+export type ReceiptCorrectionLineDto = {
+    expectedPhysicalVersion: RevisionString;
+    expectedStockVersion: RevisionString;
+    expectedTargetToken: string;
+    quantity: DecimalString;
+    reconciliationReference: string;
+    reservationTreatment: string;
+    targetMovementId: string;
+};
+
+export type ReceiptCorrectionSummaryDto = {
+    id: string;
+    materialId: string;
+    movementId: string;
+    quantity: DecimalString;
+    requestedAt: string;
+    requestedBy: string;
+    status: string;
+};
+
+export type ReceiptCorrectionTargetDto = {
+    available: DecimalString;
+    baseUnitId: string;
+    eligible: boolean;
+    laterDeduction: boolean;
+    materialId: string;
+    movementId: string;
+    physicalVersion: RevisionString;
+    postingId: string;
+    precision: number | string;
+    receivedQuantity: DecimalString;
+    remainingCorrectionQuantity: DecimalString;
+    stockVersion: RevisionString;
+    targetToken: string;
 };
 
 export type ReceiptLineRequest = {
@@ -335,18 +1308,204 @@ export type ReceiptRequest = ({
     supplierId?: null | string;
 };
 
+export type RecordStockCountRequest = {
+    expectedPhysicalVersion: RevisionString;
+    materialId: string;
+    notes?: null | string;
+    observedQuantity: DecimalString;
+};
+
+export type ReductionReservationReleaseDto = {
+    expectedReservationVersion: RevisionString;
+    quantity: DecimalString;
+    reservationId: string;
+};
+
+export type RejectJobReductionRequest = {
+    reason: string;
+};
+
+export type RejectStockControlRequest = {
+    expectedVersion: RevisionString;
+    reason: string;
+};
+
+export type RejectWasteReplacementDto = {
+    reason: string;
+};
+
+export type ReleaseJobReservationLineRequest = {
+    expectedReservationVersion: RevisionString;
+    materialId: string;
+    quantity: DecimalString;
+    requirementId: string;
+    reservationId: string;
+};
+
+export type ReleaseJobReservationRequest = {
+    expectedJobVersion: RevisionString;
+    lines: Array<ReleaseJobReservationLineRequest>;
+    reason: string;
+};
+
+export type ReportBalanceRow = {
+    active: boolean;
+    available: null | DecimalString;
+    baseUnitId: string;
+    categoryName: string;
+    code: string;
+    lowStockStatus: string;
+    lowStockThreshold: null | DecimalString;
+    materialId: string;
+    name: string;
+    onHand: null | DecimalString;
+    openingEstablished: boolean;
+    reserved: null | DecimalString;
+    unit: StockBalanceUnitDto;
+};
+
+export type ReportUnitTotal = {
+    available: string;
+    baseUnitId: string;
+    onHand: string;
+    reserved: string;
+    unit: string;
+};
+
+export type ReportingDashboard = {
+    activeCount: number;
+    basis: string;
+    initializedActiveCount: number;
+    lowStock: Array<ReportBalanceRow>;
+    lowStockCount: number;
+    recentMovements: Array<StockMovementDto>;
+    shortageCount: number;
+    shortages: Array<JobUsageDto>;
+};
+
+export type ReservationEventDto = {
+    actorDisplayName: string;
+    actorId: string;
+    effectiveDate: string;
+    eventNo: number;
+    id: string;
+    issueMovementId: null | string;
+    kind: 'allocated' | 'released' | 'consumed';
+    positionVersion: RevisionString;
+    quantity: DecimalString;
+    reason: null | string;
+    recordedAt: string;
+    reservationId: string;
+};
+
+export type ReserveJobStockLineRequest = {
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedStockVersion?: string;
+    materialId: string;
+    quantity: DecimalString;
+    requirementId: string;
+};
+
+export type ReserveJobStockRequest = {
+    expectedApprovedRevision: RevisionString;
+    expectedJobVersion: RevisionString;
+    lines: Array<ReserveJobStockLineRequest>;
+    reason?: null | string;
+};
+
+export type ReturnsWasteDto = {
+    baseUnitId: string;
+    effectiveDate: string;
+    id: string;
+    issueMovementId: null | string;
+    jobId: null | string;
+    jobReference: null | string;
+    kind: string;
+    materialCode: string;
+    materialId: string;
+    materialName: string;
+    postingId: null | string;
+    quantity: DecimalString;
+    recordedAt: string;
+    stockEffect: string;
+    unit: string;
+};
+
+export type ReturnsWasteReport = {
+    basis: string;
+    from: null | string;
+    items: Array<ReturnsWasteDto>;
+    materialTotals: Array<ReturnsWasteTotalDto>;
+    page: number;
+    pageSize: number;
+    to: null | string;
+    totalCount: number;
+};
+
+export type ReturnsWasteTotalDto = {
+    baseUnitId: string;
+    inStockWaste: string;
+    materialCode: string;
+    materialId: string;
+    postIssueWaste: string;
+    reusableReturned: string;
+    unit: string;
+};
+
 /**
  * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
  */
 export type RevisionString = string;
 
+export type RoleDto = {
+    code: string;
+    displayName: string;
+    permissions: Array<string>;
+};
+
+export type SecurityAuditActorDto = {
+    displayName: string;
+    id: string;
+    username: string;
+};
+
+export type SecurityAuditEventDto = {
+    action: string;
+    actor: null | SecurityAuditActorDto;
+    after: null | AccountAuthorizationDto;
+    approvalReference: null | string;
+    before: null | AccountAuthorizationDto;
+    correlationId: null | string;
+    id: string;
+    reason: null | string;
+    recordedAt: string;
+    redactions: Array<AuditRedactionDto>;
+    targetId: null | string;
+    targetType: string;
+};
+
 export type SessionDto = {
     displayName: string;
     mustChangePassword: boolean;
-    permissions: Array<'users.read' | 'users.create' | 'users.status.manage' | 'users.roles.assign' | 'users.password.reset' | 'audit.security.read' | 'materials.read' | 'materials.create' | 'materials.update' | 'materials.archive' | 'catalogue.configure' | 'suppliers.read' | 'suppliers.create' | 'suppliers.update' | 'suppliers.archive' | 'stock.balance.read' | 'stock.movements.read' | 'stock.receipt.post' | 'stock.issue.post' | 'stock.return.post' | 'stock.waste.post' | 'stock.correction.request' | 'stock.correction.approve' | 'jobs.read' | 'jobs.create' | 'jobs.update' | 'jobs.activate' | 'jobs.reserve' | 'jobs.release' | 'jobs.close' | 'jobs.exception.approve' | 'counts.read' | 'counts.record' | 'adjustments.read' | 'adjustments.request' | 'adjustments.approve' | 'opening.prepare' | 'opening.approve' | 'reports.read' | 'reports.export' | 'audit.business.read'>;
+    permissions: Array<'users.read' | 'users.create' | 'users.status.manage' | 'users.roles.assign' | 'users.password.reset' | 'audit.security.read' | 'materials.read' | 'materials.create' | 'materials.update' | 'materials.archive' | 'catalogue.configure' | 'suppliers.read' | 'suppliers.create' | 'suppliers.update' | 'suppliers.archive' | 'stock.balance.read' | 'stock.movements.read' | 'stock.receipt.post' | 'stock.issue.post' | 'stock.return.post' | 'stock.waste.post' | 'stock.writeoff.request' | 'stock.postissuewaste.request' | 'controls.director.decide' | 'stock.correction.request' | 'stock.correction.approve' | 'jobs.read' | 'jobs.create' | 'jobs.update' | 'jobs.activate' | 'jobs.reserve' | 'jobs.release' | 'jobs.close' | 'jobs.exception.request' | 'jobs.exception.approve' | 'counts.read' | 'counts.record' | 'adjustments.read' | 'adjustments.request' | 'adjustments.approve' | 'opening.prepare' | 'opening.approve' | 'reports.read' | 'reports.export' | 'audit.business.read'>;
     roles: Array<'MANAGEMENT_APPROVER' | 'FACTORY_MANAGER' | 'STAFF_VIEWER' | 'OPERATIONAL_VIEWER' | 'SYSTEM_ADMIN'>;
     userId: string;
     username: string;
+};
+
+export type SetJobRequirementRequest = {
+    expectedJobVersion: RevisionString;
+    expectedRequirementVersion: null | RevisionString;
+    reason: string;
+    requiredQuantity: DecimalString;
+};
+
+export type SetStaffAccountStatusRequest = {
+    expectedVersion: RevisionString;
+    isActive: boolean;
+    reason: string;
 };
 
 export type StockAvailabilityDto = {
@@ -379,18 +1538,162 @@ export type StockBalanceUnitDto = {
     symbol: string;
 };
 
+export type StockControlDecisionDto = {
+    decidedAt: string;
+    decidedBy: StockHistoryActorDto;
+    operationId: string;
+    outcome: 'posted' | 'rejected';
+    reason: string;
+    resultingVersion: RevisionString;
+};
+
+export type StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto = {
+    approvalBlocker: null | string;
+    decision: null | StockControlDecisionDto;
+    effect: null | PostIssueWasteEffectDto;
+    evidence: StockControlEvidenceDto;
+    reason: string;
+    resultReferences: Array<OperationReference>;
+    reviewToken: null | string;
+    reviewedBasis: null | PostIssueWasteBasisDto;
+    summary: StockControlSummaryDto;
+    supersedesRequestId: null | string;
+};
+
+export type StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto = {
+    approvalBlocker: null | string;
+    decision: null | StockControlDecisionDto;
+    effect: null | WriteOffEffectDto;
+    evidence: StockControlEvidenceDto;
+    reason: string;
+    resultReferences: Array<OperationReference>;
+    reviewToken: null | string;
+    reviewedBasis: null | WriteOffBasisDto;
+    summary: StockControlSummaryDto;
+    supersedesRequestId: null | string;
+};
+
+export type StockControlEvidenceDto = {
+    kind: string;
+    reference: string;
+};
+
+export type StockControlJobDto = {
+    id: string;
+    reference: string;
+};
+
+export type StockControlMaterialDto = {
+    baseUnitId: string;
+    code: string;
+    id: string;
+    name: string;
+    unit: StockBalanceUnitDto;
+};
+
+export type StockControlSummaryDto = {
+    decidedAt: null | string;
+    family: 'writeOff' | 'postIssueWaste';
+    id: string;
+    job: null | StockControlJobDto;
+    material: StockControlMaterialDto;
+    quantity: DecimalString;
+    requestedAt: string;
+    requestedBy: StockHistoryActorDto;
+    status: 'pending' | 'posted' | 'rejected';
+    version: RevisionString;
+};
+
+export type StockCountDto = {
+    baseUnitId: string;
+    countedAt: string;
+    countedBy: string;
+    difference: DecimalString;
+    expectedOnHand: DecimalString;
+    id: string;
+    materialId: string;
+    notes: null | string;
+    observedQuantity: DecimalString;
+    physicalVersionAtCount: RevisionString;
+    quantityPrecision: number;
+    recordedAt: string;
+};
+
 export type StockHistoryActorDto = {
     displayName: string;
     id: string;
 };
 
+export type StockIssueAllocationRequest = {
+    expectedReservationVersion: RevisionString;
+    quantity: DecimalString;
+    reservationId: string;
+};
+
+export type StockIssueLineRequest = {
+    allocations?: null | Array<StockIssueAllocationRequest>;
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedApprovedRevision?: string;
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedJobVersion?: string;
+    /**
+     * Opaque nonnegative signed 64-bit revision. Maximum 9223372036854775807.
+     */
+    expectedStockVersion?: string;
+    jobId?: null | string;
+    kind: 'reserved' | 'unreservedJob' | 'unreservedNonJob';
+    materialId: string;
+    purpose?: null | string;
+    quantity: DecimalString;
+    requirementId?: null | string;
+};
+
+export type StockIssueRequest = {
+    effectiveDate?: null | string;
+    lines: Array<StockIssueLineRequest>;
+    notes?: null | string;
+    reference?: null | string;
+};
+
+export type StockIssueResultDto = {
+    affectedJobs: Array<string>;
+    balances: Array<StockBalanceDto>;
+    committedAt: string;
+    consumedReservations: Array<CommittedIssueConsumptionDto>;
+    dispositionIds: Array<string>;
+    effectiveDate: string;
+    lines: Array<CommittedIssueLineDto>;
+    movementIds: Array<string>;
+    notes: null | string;
+    operationId: string;
+    postingId: string;
+    reference: null | string;
+    reservationEventIds: Array<string>;
+    resultReferences: Array<OperationReference>;
+};
+
+export type StockMovementConsumptionDto = {
+    eventId: string;
+    positionVersion: RevisionString;
+    quantity: DecimalString;
+    reservationId: string;
+};
+
 export type StockMovementDto = {
     actor: StockHistoryActorDto;
     baseUnitId: string;
+    consumedReservations?: null | Array<StockMovementConsumptionDto>;
+    dispositionId?: null | string;
     effectiveDate: string;
     id: string;
+    issueSource?: null | 'reserved' | 'unreserved_job' | 'non_job';
+    jobCardReference?: null | string;
     jobId?: null | string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
     lineNo: number;
     materialCode: string;
     materialId: string;
@@ -414,12 +1717,56 @@ export type StockPostingDto = {
     deliveryReference: null | string;
     effectiveDate: string;
     id: string;
-    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
+    issueReference?: null | string;
+    kind: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
     movements: Array<StockMovementDto>;
     openingBatchId: null | string;
     reason: null | string;
     recordedAt: string;
     supplierId: null | string;
+};
+
+export type StockReturnLineDto = {
+    baseUnitId: string;
+    dispositionId: string;
+    effectiveReturnedQuantity: DecimalString;
+    issueMovementId: string;
+    jobId: null | string;
+    lineNo: number;
+    materialId: string;
+    positionPhysicalVersion: RevisionString;
+    positionVersion: RevisionString;
+    quantity: DecimalString;
+    reason: string;
+    remainingDispositionCapacity: DecimalString;
+    requirementId: null | string;
+    returnMovementId: string;
+    unit: StockBalanceUnitDto;
+};
+
+export type StockReturnLineRequest = {
+    issueMovementId: string;
+    quantity: DecimalString;
+    reason: string;
+};
+
+export type StockReturnRequest = {
+    effectiveDate?: null | string;
+    lines: Array<StockReturnLineRequest>;
+};
+
+export type StockReturnResultDto = {
+    affectedJobs: Array<string>;
+    balances: Array<StockBalanceDto>;
+    committedAt: string;
+    dispositionIds: Array<string>;
+    effectiveDate: string;
+    lines: Array<StockReturnLineDto>;
+    movementIds: Array<string>;
+    operationId: string;
+    postingId: string;
+    recordedAt: string;
+    resultReferences: Array<OperationReference>;
 };
 
 export type SupplierCreateRequest = {
@@ -488,6 +1835,250 @@ export type UnitUpdateRequest = {
     precision: number;
     symbol: string;
 };
+
+export type UserDto = {
+    createdAt: string;
+    displayName: string;
+    id: string;
+    isActive: boolean;
+    mustChangePassword: boolean;
+    roleCodes: Array<string>;
+    updatedAt: string;
+    username: string;
+    version: RevisionString;
+};
+
+export type WasteReplacementDecisionDto = {
+    actorId: string;
+    movementId: null | string;
+    postingId: null | string;
+    reason: string;
+    recordedAt: string;
+};
+
+export type WasteReplacementDto = {
+    approvalBlocker: null | string;
+    approvedRevision: RevisionString;
+    baseUnitId: string;
+    decision: null | WasteReplacementDecisionDto;
+    id: string;
+    jobId: string;
+    materialId: string;
+    quantity: DecimalString;
+    reason: string;
+    requestedAt: string;
+    requestedBy: string;
+    requirementId: string;
+    reviewToken: null | string;
+    reviewedOnHand: DecimalString;
+    reviewedPhysicalVersion: RevisionString;
+    reviewedReserved: DecimalString;
+    reviewedStockVersion: RevisionString;
+    status: string;
+    wasteId: string;
+};
+
+export type WasteReplacementSourceDto = {
+    approvedQuantity: DecimalString;
+    approvedRevision: RevisionString;
+    available: DecimalString;
+    baseUnitId: string;
+    basisToken: string;
+    effectiveReplacements: DecimalString;
+    eligible: boolean;
+    jobId: string;
+    jobVersion: RevisionString;
+    materialId: string;
+    ordinaryNetIssued: DecimalString;
+    originalApprovedRevision: RevisionString;
+    outstandingReserved: DecimalString;
+    physicalVersion: RevisionString;
+    precision: number | string;
+    remainingUsableDemand: DecimalString;
+    requirementId: string;
+    requirementVersion: RevisionString;
+    stockVersion: RevisionString;
+    unusedWasteQuantity: DecimalString;
+    wasteId: string;
+    wasteQuantity: DecimalString;
+};
+
+export type WriteOffBasisDto = {
+    available: DecimalString;
+    inspectionNote: string;
+    onHand: DecimalString;
+    physicalVersion: RevisionString;
+    reserved: DecimalString;
+    stockVersion: RevisionString;
+};
+
+export type WriteOffEffectDto = {
+    available: DecimalString;
+    effectiveDate: string;
+    movementId: string;
+    onHand: DecimalString;
+    physicalVersion: RevisionString;
+    postingId: string;
+    quantityDelta: DecimalString;
+    reserved: DecimalString;
+    stockVersion: RevisionString;
+};
+
+export type ListBusinessAuditEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number; maximum offset 100,000.
+         */
+        page?: number;
+        /**
+         * Number of events per page.
+         */
+        pageSize?: number;
+        /**
+         * Events sort by recording instant; ties use the event UUID.
+         */
+        sort?: 'recordedAt';
+        /**
+         * Defaults to descending (newest first).
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Exact acting staff account.
+         */
+        actorId?: string;
+        /**
+         * Exact action code.
+         */
+        action?: string;
+        /**
+         * Exact target type.
+         */
+        targetType?: string;
+        /**
+         * Exact target identifier.
+         */
+        targetId?: string;
+        /**
+         * Inclusive UTC instant, such as 2026-01-31T00:00:00Z.
+         */
+        from?: string;
+        /**
+         * Exclusive UTC instant; must be later than from.
+         */
+        to?: string;
+    };
+    url: '/api/v1/audit/business';
+};
+
+export type ListBusinessAuditEventsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListBusinessAuditEventsError = ListBusinessAuditEventsErrors[keyof ListBusinessAuditEventsErrors];
+
+export type ListBusinessAuditEventsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfBusinessAuditEventDto;
+};
+
+export type ListBusinessAuditEventsResponse = ListBusinessAuditEventsResponses[keyof ListBusinessAuditEventsResponses];
+
+export type ListSecurityAuditEventsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number; maximum offset 100,000.
+         */
+        page?: number;
+        /**
+         * Number of events per page.
+         */
+        pageSize?: number;
+        /**
+         * Events sort by recording instant; ties use the event UUID.
+         */
+        sort?: 'recordedAt';
+        /**
+         * Defaults to descending (newest first).
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Exact acting staff account.
+         */
+        actorId?: string;
+        /**
+         * Exact action code.
+         */
+        action?: string;
+        /**
+         * Exact target type.
+         */
+        targetType?: string;
+        /**
+         * Exact target identifier.
+         */
+        targetId?: string;
+        /**
+         * Inclusive UTC instant, such as 2026-01-31T00:00:00Z.
+         */
+        from?: string;
+        /**
+         * Exclusive UTC instant; must be later than from.
+         */
+        to?: string;
+    };
+    url: '/api/v1/audit/security';
+};
+
+export type ListSecurityAuditEventsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListSecurityAuditEventsError = ListSecurityAuditEventsErrors[keyof ListSecurityAuditEventsErrors];
+
+export type ListSecurityAuditEventsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfSecurityAuditEventDto;
+};
+
+export type ListSecurityAuditEventsResponse = ListSecurityAuditEventsResponses[keyof ListSecurityAuditEventsResponses];
 
 export type ChangeStaffPasswordData = {
     body: ChangePasswordRequest;
@@ -1005,6 +2596,2187 @@ export type ArchiveMaterialCategoryResponses = {
 };
 
 export type ArchiveMaterialCategoryResponse = ArchiveMaterialCategoryResponses[keyof ArchiveMaterialCategoryResponses];
+
+export type GetReportingDashboardData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/dashboard';
+};
+
+export type GetReportingDashboardErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetReportingDashboardError = GetReportingDashboardErrors[keyof GetReportingDashboardErrors];
+
+export type GetReportingDashboardResponses = {
+    /**
+     * OK
+     */
+    200: ReportingDashboard;
+};
+
+export type GetReportingDashboardResponse = GetReportingDashboardResponses[keyof GetReportingDashboardResponses];
+
+export type ListJobsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive search of external reference and title.
+         */
+        search?: string;
+        /**
+         * Filter by lifecycle state.
+         */
+        status?: 'draft' | 'active' | 'completed' | 'cancelled';
+        /**
+         * Defaults to updatedAt.
+         */
+        sort?: 'updatedAt' | 'jobCardReference';
+        /**
+         * Defaults to descending for updatedAt and ascending for jobCardReference. UUID breaks ties.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/jobs';
+};
+
+export type ListJobsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListJobsError = ListJobsErrors[keyof ListJobsErrors];
+
+export type ListJobsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfJobSummaryDto;
+};
+
+export type ListJobsResponse = ListJobsResponses[keyof ListJobsResponses];
+
+export type CreateJobDraftData = {
+    body: CreateJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/jobs';
+};
+
+export type CreateJobDraftErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobDraftError = CreateJobDraftErrors[keyof CreateJobDraftErrors];
+
+export type CreateJobDraftResponses = {
+    /**
+     * Created
+     */
+    201: JobDetailDto;
+};
+
+export type CreateJobDraftResponse = CreateJobDraftResponses[keyof CreateJobDraftResponses];
+
+export type ReallocateJobStockData = {
+    body: ReallocateJobStockRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/jobs/reservations/reallocate';
+};
+
+export type ReallocateJobStockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReallocateJobStockError = ReallocateJobStockErrors[keyof ReallocateJobStockErrors];
+
+export type ReallocateJobStockResponses = {
+    /**
+     * OK
+     */
+    200: JobReallocationOperationDto;
+};
+
+export type ReallocateJobStockResponse = ReallocateJobStockResponses[keyof ReallocateJobStockResponses];
+
+export type GetJobData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}';
+};
+
+export type GetJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobError = GetJobErrors[keyof GetJobErrors];
+
+export type GetJobResponses = {
+    /**
+     * OK
+     */
+    200: JobDetailDto;
+};
+
+export type GetJobResponse = GetJobResponses[keyof GetJobResponses];
+
+export type ActivateJobData = {
+    body: ActivateJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/activate';
+};
+
+export type ActivateJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ActivateJobError = ActivateJobErrors[keyof ActivateJobErrors];
+
+export type ActivateJobResponses = {
+    /**
+     * OK
+     */
+    200: ActivateJobResultDto;
+};
+
+export type ActivateJobResponse = ActivateJobResponses[keyof ActivateJobResponses];
+
+export type PreviewJobAllocationPlanData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/allocation-plan';
+};
+
+export type PreviewJobAllocationPlanErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type PreviewJobAllocationPlanError = PreviewJobAllocationPlanErrors[keyof PreviewJobAllocationPlanErrors];
+
+export type PreviewJobAllocationPlanResponses = {
+    /**
+     * OK
+     */
+    200: AllocationPlanDto;
+};
+
+export type PreviewJobAllocationPlanResponse = PreviewJobAllocationPlanResponses[keyof PreviewJobAllocationPlanResponses];
+
+export type CancelJobData = {
+    body: CancelJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/cancel';
+};
+
+export type CancelJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CancelJobError = CancelJobErrors[keyof CancelJobErrors];
+
+export type CancelJobResponses = {
+    /**
+     * OK
+     */
+    200: JobClosureResultDto;
+};
+
+export type CancelJobResponse = CancelJobResponses[keyof CancelJobResponses];
+
+export type CompleteJobData = {
+    body: CompleteJobRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/complete';
+};
+
+export type CompleteJobErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CompleteJobError = CompleteJobErrors[keyof CompleteJobErrors];
+
+export type CompleteJobResponses = {
+    /**
+     * OK
+     */
+    200: JobClosureResultDto;
+};
+
+export type CompleteJobResponse = CompleteJobResponses[keyof CompleteJobResponses];
+
+export type CreateExceptionalJobClosureData = {
+    body: CreateExceptionalClosureRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests';
+};
+
+export type CreateExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateExceptionalJobClosureError = CreateExceptionalJobClosureErrors[keyof CreateExceptionalJobClosureErrors];
+
+export type CreateExceptionalJobClosureResponses = {
+    /**
+     * Created
+     */
+    201: ExceptionalClosureRequestDto;
+};
+
+export type CreateExceptionalJobClosureResponse = CreateExceptionalJobClosureResponses[keyof CreateExceptionalJobClosureResponses];
+
+export type GetExceptionalJobClosureBasisData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/basis';
+};
+
+export type GetExceptionalJobClosureBasisErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetExceptionalJobClosureBasisError = GetExceptionalJobClosureBasisErrors[keyof GetExceptionalJobClosureBasisErrors];
+
+export type GetExceptionalJobClosureBasisResponses = {
+    /**
+     * OK
+     */
+    200: ExceptionalClosureBasisDto;
+};
+
+export type GetExceptionalJobClosureBasisResponse = GetExceptionalJobClosureBasisResponses[keyof GetExceptionalJobClosureBasisResponses];
+
+export type GetExceptionalJobClosureData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}';
+};
+
+export type GetExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetExceptionalJobClosureError = GetExceptionalJobClosureErrors[keyof GetExceptionalJobClosureErrors];
+
+export type GetExceptionalJobClosureResponses = {
+    /**
+     * OK
+     */
+    200: ExceptionalClosureRequestDto;
+};
+
+export type GetExceptionalJobClosureResponse = GetExceptionalJobClosureResponses[keyof GetExceptionalJobClosureResponses];
+
+export type ApproveExceptionalJobClosureData = {
+    body: ApproveJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}/approve';
+};
+
+export type ApproveExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveExceptionalJobClosureError = ApproveExceptionalJobClosureErrors[keyof ApproveExceptionalJobClosureErrors];
+
+export type ApproveExceptionalJobClosureResponses = {
+    /**
+     * OK
+     */
+    200: JobClosureResultDto;
+};
+
+export type ApproveExceptionalJobClosureResponse = ApproveExceptionalJobClosureResponses[keyof ApproveExceptionalJobClosureResponses];
+
+export type RejectExceptionalJobClosureData = {
+    body: RejectJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/exceptional-closure-requests/{requestId}/reject';
+};
+
+export type RejectExceptionalJobClosureErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectExceptionalJobClosureError = RejectExceptionalJobClosureErrors[keyof RejectExceptionalJobClosureErrors];
+
+export type RejectExceptionalJobClosureResponses = {
+    /**
+     * OK
+     */
+    200: ExceptionalClosureRequestDto;
+};
+
+export type RejectExceptionalJobClosureResponse = RejectExceptionalJobClosureResponses[keyof RejectExceptionalJobClosureResponses];
+
+export type CreateJobOverrunData = {
+    body: CreateJobOverrunDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests';
+};
+
+export type CreateJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobOverrunError = CreateJobOverrunErrors[keyof CreateJobOverrunErrors];
+
+export type CreateJobOverrunResponses = {
+    /**
+     * Created
+     */
+    201: JobOverrunDto;
+};
+
+export type CreateJobOverrunResponse = CreateJobOverrunResponses[keyof CreateJobOverrunResponses];
+
+export type GetJobOverrunBasisData = {
+    body?: never;
+    path: {
+        id: string;
+        requirementId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/requirements/{requirementId}';
+};
+
+export type GetJobOverrunBasisErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobOverrunBasisError = GetJobOverrunBasisErrors[keyof GetJobOverrunBasisErrors];
+
+export type GetJobOverrunBasisResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunBasisDto;
+};
+
+export type GetJobOverrunBasisResponse = GetJobOverrunBasisResponses[keyof GetJobOverrunBasisResponses];
+
+export type GetJobOverrunData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/{requestId}';
+};
+
+export type GetJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobOverrunError = GetJobOverrunErrors[keyof GetJobOverrunErrors];
+
+export type GetJobOverrunResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunDto;
+};
+
+export type GetJobOverrunResponse = GetJobOverrunResponses[keyof GetJobOverrunResponses];
+
+export type ApproveJobOverrunData = {
+    body: ApproveWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/{requestId}/approve';
+};
+
+export type ApproveJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveJobOverrunError = ApproveJobOverrunErrors[keyof ApproveJobOverrunErrors];
+
+export type ApproveJobOverrunResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunDto;
+};
+
+export type ApproveJobOverrunResponse = ApproveJobOverrunResponses[keyof ApproveJobOverrunResponses];
+
+export type RejectJobOverrunData = {
+    body: RejectWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/overrun-requests/{requestId}/reject';
+};
+
+export type RejectJobOverrunErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectJobOverrunError = RejectJobOverrunErrors[keyof RejectJobOverrunErrors];
+
+export type RejectJobOverrunResponses = {
+    /**
+     * OK
+     */
+    200: JobOverrunDto;
+};
+
+export type RejectJobOverrunResponse = RejectJobOverrunResponses[keyof RejectJobOverrunResponses];
+
+export type GetJobReadinessData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/readiness';
+};
+
+export type GetJobReadinessErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobReadinessError = GetJobReadinessErrors[keyof GetJobReadinessErrors];
+
+export type GetJobReadinessResponses = {
+    /**
+     * OK
+     */
+    200: JobReadinessDto;
+};
+
+export type GetJobReadinessResponse = GetJobReadinessResponses[keyof GetJobReadinessResponses];
+
+export type CreateJobRequirementReductionData = {
+    body: CreateJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests';
+};
+
+export type CreateJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobRequirementReductionError = CreateJobRequirementReductionErrors[keyof CreateJobRequirementReductionErrors];
+
+export type CreateJobRequirementReductionResponses = {
+    /**
+     * Created
+     */
+    201: JobReductionRequestDto;
+};
+
+export type CreateJobRequirementReductionResponse = CreateJobRequirementReductionResponses[keyof CreateJobRequirementReductionResponses];
+
+export type GetJobRequirementReductionData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}';
+};
+
+export type GetJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobRequirementReductionError = GetJobRequirementReductionErrors[keyof GetJobRequirementReductionErrors];
+
+export type GetJobRequirementReductionResponses = {
+    /**
+     * OK
+     */
+    200: JobReductionRequestDto;
+};
+
+export type GetJobRequirementReductionResponse = GetJobRequirementReductionResponses[keyof GetJobRequirementReductionResponses];
+
+export type ApproveJobRequirementReductionData = {
+    body: ApproveJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/approve';
+};
+
+export type ApproveJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveJobRequirementReductionError = ApproveJobRequirementReductionErrors[keyof ApproveJobRequirementReductionErrors];
+
+export type ApproveJobRequirementReductionResponses = {
+    /**
+     * OK
+     */
+    200: JobReductionRequestDto;
+};
+
+export type ApproveJobRequirementReductionResponse = ApproveJobRequirementReductionResponses[keyof ApproveJobRequirementReductionResponses];
+
+export type RejectJobRequirementReductionData = {
+    body: RejectJobReductionRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-reduction-requests/{requestId}/reject';
+};
+
+export type RejectJobRequirementReductionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectJobRequirementReductionError = RejectJobRequirementReductionErrors[keyof RejectJobRequirementReductionErrors];
+
+export type RejectJobRequirementReductionResponses = {
+    /**
+     * OK
+     */
+    200: JobReductionRequestDto;
+};
+
+export type RejectJobRequirementReductionResponse = RejectJobRequirementReductionResponses[keyof RejectJobRequirementReductionResponses];
+
+export type GetJobRequirementRevisionData = {
+    body?: never;
+    path: {
+        id: string;
+        revision: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirement-revisions/{revision}';
+};
+
+export type GetJobRequirementRevisionErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobRequirementRevisionError = GetJobRequirementRevisionErrors[keyof GetJobRequirementRevisionErrors];
+
+export type GetJobRequirementRevisionResponses = {
+    /**
+     * OK
+     */
+    200: JobRequirementRevisionDto;
+};
+
+export type GetJobRequirementRevisionResponse = GetJobRequirementRevisionResponses[keyof GetJobRequirementRevisionResponses];
+
+export type SetDraftJobRequirementData = {
+    body: SetJobRequirementRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        materialId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/requirements/{materialId}';
+};
+
+export type SetDraftJobRequirementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type SetDraftJobRequirementError = SetDraftJobRequirementErrors[keyof SetDraftJobRequirementErrors];
+
+export type SetDraftJobRequirementResponses = {
+    /**
+     * OK
+     */
+    200: JobDetailDto;
+};
+
+export type SetDraftJobRequirementResponse = SetDraftJobRequirementResponses[keyof SetDraftJobRequirementResponses];
+
+export type GetJobReservationsData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Optional stable requirement UUID filter.
+         */
+        requirementId?: string;
+        /**
+         * Optional material UUID filter.
+         */
+        materialId?: string;
+        /**
+         * Filter by whether remaining quantity is positive.
+         */
+        onlyOutstanding?: 'true' | 'false';
+        /**
+         * Defaults to createdAt.
+         */
+        sort?: 'createdAt';
+        /**
+         * Defaults to descending on creation timestamp and UUID.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/jobs/{id}/reservations';
+};
+
+export type GetJobReservationsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobReservationsError = GetJobReservationsErrors[keyof GetJobReservationsErrors];
+
+export type GetJobReservationsResponses = {
+    /**
+     * OK
+     */
+    200: JobReservationsResponseDto;
+};
+
+export type GetJobReservationsResponse = GetJobReservationsResponses[keyof GetJobReservationsResponses];
+
+export type ReserveJobStockData = {
+    body: ReserveJobStockRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/reservations';
+};
+
+export type ReserveJobStockErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReserveJobStockError = ReserveJobStockErrors[keyof ReserveJobStockErrors];
+
+export type ReserveJobStockResponses = {
+    /**
+     * Created
+     */
+    201: JobReservationOperationDto;
+};
+
+export type ReserveJobStockResponse = ReserveJobStockResponses[keyof ReserveJobStockResponses];
+
+export type ReleaseJobReservationData = {
+    body: ReleaseJobReservationRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/reservations/release';
+};
+
+export type ReleaseJobReservationErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ReleaseJobReservationError = ReleaseJobReservationErrors[keyof ReleaseJobReservationErrors];
+
+export type ReleaseJobReservationResponses = {
+    /**
+     * OK
+     */
+    200: JobReservationOperationDto;
+};
+
+export type ReleaseJobReservationResponse = ReleaseJobReservationResponses[keyof ReleaseJobReservationResponses];
+
+export type ListJobReservationEventsData = {
+    body?: never;
+    path: {
+        id: string;
+        reservationId: string;
+    };
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Defaults to recordedAt.
+         */
+        sort?: 'recordedAt';
+        /**
+         * Defaults to ascending on recorded time, operation event sequence and UUID.
+         */
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/jobs/{id}/reservations/{reservationId}/events';
+};
+
+export type ListJobReservationEventsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListJobReservationEventsError = ListJobReservationEventsErrors[keyof ListJobReservationEventsErrors];
+
+export type ListJobReservationEventsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfReservationEventDto;
+};
+
+export type ListJobReservationEventsResponse = ListJobReservationEventsResponses[keyof ListJobReservationEventsResponses];
+
+export type CreateJobWasteReplacementData = {
+    body: CreateWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests';
+};
+
+export type CreateJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateJobWasteReplacementError = CreateJobWasteReplacementErrors[keyof CreateJobWasteReplacementErrors];
+
+export type CreateJobWasteReplacementResponses = {
+    /**
+     * Created
+     */
+    201: WasteReplacementDto;
+};
+
+export type CreateJobWasteReplacementResponse = CreateJobWasteReplacementResponses[keyof CreateJobWasteReplacementResponses];
+
+export type GetJobWasteReplacementSourceData = {
+    body?: never;
+    path: {
+        id: string;
+        wasteId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/sources/{wasteId}';
+};
+
+export type GetJobWasteReplacementSourceErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobWasteReplacementSourceError = GetJobWasteReplacementSourceErrors[keyof GetJobWasteReplacementSourceErrors];
+
+export type GetJobWasteReplacementSourceResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementSourceDto;
+};
+
+export type GetJobWasteReplacementSourceResponse = GetJobWasteReplacementSourceResponses[keyof GetJobWasteReplacementSourceResponses];
+
+export type GetJobWasteReplacementData = {
+    body?: never;
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/{requestId}';
+};
+
+export type GetJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetJobWasteReplacementError = GetJobWasteReplacementErrors[keyof GetJobWasteReplacementErrors];
+
+export type GetJobWasteReplacementResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementDto;
+};
+
+export type GetJobWasteReplacementResponse = GetJobWasteReplacementResponses[keyof GetJobWasteReplacementResponses];
+
+export type ApproveJobWasteReplacementData = {
+    body: ApproveWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/{requestId}/approve';
+};
+
+export type ApproveJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveJobWasteReplacementError = ApproveJobWasteReplacementErrors[keyof ApproveJobWasteReplacementErrors];
+
+export type ApproveJobWasteReplacementResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementDto;
+};
+
+export type ApproveJobWasteReplacementResponse = ApproveJobWasteReplacementResponses[keyof ApproveJobWasteReplacementResponses];
+
+export type RejectJobWasteReplacementData = {
+    body: RejectWasteReplacementDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+        requestId: string;
+    };
+    query?: never;
+    url: '/api/v1/jobs/{id}/waste-replacement-requests/{requestId}/reject';
+};
+
+export type RejectJobWasteReplacementErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectJobWasteReplacementError = RejectJobWasteReplacementErrors[keyof RejectJobWasteReplacementErrors];
+
+export type RejectJobWasteReplacementResponses = {
+    /**
+     * OK
+     */
+    200: WasteReplacementDto;
+};
+
+export type RejectJobWasteReplacementResponse = RejectJobWasteReplacementResponses[keyof RejectJobWasteReplacementResponses];
 
 export type ListMaterialsData = {
     body?: never;
@@ -1892,6 +5664,888 @@ export type GetOperationStatusResponses = {
 
 export type GetOperationStatusResponse = GetOperationStatusResponses[keyof GetOperationStatusResponses];
 
+export type ReportStockDiscrepanciesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'requestedAt';
+        direction?: 'asc' | 'desc';
+        status?: 'pending' | 'posted' | 'rejected';
+    };
+    url: '/api/v1/reports/discrepancies';
+};
+
+export type ReportStockDiscrepanciesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockDiscrepanciesError = ReportStockDiscrepanciesErrors[keyof ReportStockDiscrepanciesErrors];
+
+export type ReportStockDiscrepanciesResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfAdjustmentDto;
+};
+
+export type ReportStockDiscrepanciesResponse = ReportStockDiscrepanciesResponses[keyof ReportStockDiscrepanciesResponses];
+
+export type ReportStockCountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'recordedAt';
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/reports/discrepancies/counts';
+};
+
+export type ReportStockCountsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockCountsError = ReportStockCountsErrors[keyof ReportStockCountsErrors];
+
+export type ReportStockCountsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockCountDto;
+};
+
+export type ReportStockCountsResponse = ReportStockCountsResponses[keyof ReportStockCountsResponses];
+
+export type ReportJobUsageData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Page number.
+         */
+        page?: number;
+        /**
+         * Page size.
+         */
+        pageSize?: number;
+        /**
+         * Exact job.
+         */
+        jobId?: string;
+        /**
+         * Exact material.
+         */
+        materialId?: string;
+        /**
+         * Only positive shortages on active jobs.
+         */
+        shortagesOnly?: boolean;
+    };
+    url: '/api/v1/reports/job-usage';
+};
+
+export type ReportJobUsageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportJobUsageError = ReportJobUsageErrors[keyof ReportJobUsageErrors];
+
+export type ReportJobUsageResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfJobUsageDto;
+};
+
+export type ReportJobUsageResponse = ReportJobUsageResponses[keyof ReportJobUsageResponses];
+
+export type ExportJobUsageData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/job-usage/export';
+};
+
+export type ExportJobUsageErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportJobUsageError = ExportJobUsageErrors[keyof ExportJobUsageErrors];
+
+export type ExportJobUsageResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportJobUsageResponse = ExportJobUsageResponses[keyof ExportJobUsageResponses];
+
+export type ReportStockMovementsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive delivery reference search. Requires suppliers.read.
+         */
+        search?: string;
+        /**
+         * Orders by effective date, then recorded timestamp, posting UUID and line number.
+         */
+        sort?: 'effectiveDate';
+        /**
+         * Defaults to descending. Line order within a posting is always ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Filter by material, including archived materials.
+         */
+        materialId?: string;
+        /**
+         * Filter by supplier, including archived suppliers. Requires suppliers.read.
+         */
+        supplierId?: string;
+        /**
+         * Filter by job UUID for job-linked issues and returns. Requires jobs.read.
+         */
+        jobId?: string;
+        /**
+         * Filter by physical movement kind.
+         */
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
+        /**
+         * Inclusive lower effective-date bound.
+         */
+        from?: string;
+        /**
+         * Inclusive upper effective-date bound.
+         */
+        to?: string;
+    };
+    url: '/api/v1/reports/movements';
+};
+
+export type ReportStockMovementsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockMovementsError = ReportStockMovementsErrors[keyof ReportStockMovementsErrors];
+
+export type ReportStockMovementsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockMovementDto;
+};
+
+export type ReportStockMovementsResponse = ReportStockMovementsResponses[keyof ReportStockMovementsResponses];
+
+export type ExportStockMovementsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/movements/export';
+};
+
+export type ExportStockMovementsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportStockMovementsError = ExportStockMovementsErrors[keyof ExportStockMovementsErrors];
+
+export type ExportStockMovementsResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportStockMovementsResponse = ExportStockMovementsResponses[keyof ExportStockMovementsResponses];
+
+export type ReportReturnsWasteData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Orders by effective date, then recorded timestamp and UUID.
+         */
+        sort?: 'effectiveDate';
+        /**
+         * Defaults to descending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Exact material, including archived materials.
+         */
+        materialId?: string;
+        /**
+         * Only one returns or wastage kind.
+         */
+        type?: 'reusable_return' | 'in_stock_waste' | 'post_issue_waste';
+        /**
+         * Inclusive lower Colombo effective-date bound.
+         */
+        from?: string;
+        /**
+         * Inclusive upper Colombo effective-date bound.
+         */
+        to?: string;
+    };
+    url: '/api/v1/reports/returns-waste';
+};
+
+export type ReportReturnsWasteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportReturnsWasteError = ReportReturnsWasteErrors[keyof ReportReturnsWasteErrors];
+
+export type ReportReturnsWasteResponses = {
+    /**
+     * OK
+     */
+    200: ReturnsWasteReport;
+};
+
+export type ReportReturnsWasteResponse = ReportReturnsWasteResponses[keyof ReportReturnsWasteResponses];
+
+export type ExportReturnsWasteData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/returns-waste/export';
+};
+
+export type ExportReturnsWasteErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportReturnsWasteError = ExportReturnsWasteErrors[keyof ExportReturnsWasteErrors];
+
+export type ExportReturnsWasteResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportReturnsWasteResponse = ExportReturnsWasteResponses[keyof ExportReturnsWasteResponses];
+
+export type ReportStockBalancesData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+        /**
+         * Literal case-insensitive material name or code search.
+         */
+        search?: string;
+        /**
+         * Defaults to name.
+         */
+        sort?: 'name' | 'code' | 'available';
+        /**
+         * Defaults to ascending, with UUID as the tie-breaker.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Filter by material category.
+         */
+        categoryId?: string;
+        /**
+         * Filter active or archived materials.
+         */
+        active?: boolean;
+        /**
+         * Filter by durable opening establishment.
+         */
+        openingStatus?: 'pending' | 'established';
+        /**
+         * Filter by low-stock status.
+         */
+        lowStock?: 'low' | 'normal' | 'unconfigured' | 'uninitialized';
+    };
+    url: '/api/v1/reports/stock-balances';
+};
+
+export type ReportStockBalancesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ReportStockBalancesError = ReportStockBalancesErrors[keyof ReportStockBalancesErrors];
+
+export type ReportStockBalancesResponses = {
+    /**
+     * OK
+     */
+    200: CurrentBalanceReport;
+};
+
+export type ReportStockBalancesResponse = ReportStockBalancesResponses[keyof ReportStockBalancesResponses];
+
+export type ExportStockBalancesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/reports/stock-balances/export';
+};
+
+export type ExportStockBalancesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ExportStockBalancesError = ExportStockBalancesErrors[keyof ExportStockBalancesErrors];
+
+export type ExportStockBalancesResponses = {
+    /**
+     * OK
+     */
+    200: string;
+};
+
+export type ExportStockBalancesResponse = ExportStockBalancesResponses[keyof ExportStockBalancesResponses];
+
+export type ListStaffRolesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/api/v1/roles';
+};
+
+export type ListStaffRolesErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStaffRolesError = ListStaffRolesErrors[keyof ListStaffRolesErrors];
+
+export type ListStaffRolesResponses = {
+    /**
+     * OK
+     */
+    200: Array<RoleDto>;
+};
+
+export type ListStaffRolesResponse = ListStaffRolesResponses[keyof ListStaffRolesResponses];
+
+export type ListStockAdjustmentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'requestedAt';
+        direction?: 'asc' | 'desc';
+        status?: 'pending' | 'posted' | 'rejected';
+    };
+    url: '/api/v1/stock/adjustments';
+};
+
+export type ListStockAdjustmentsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStockAdjustmentsError = ListStockAdjustmentsErrors[keyof ListStockAdjustmentsErrors];
+
+export type ListStockAdjustmentsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfAdjustmentDto;
+};
+
+export type ListStockAdjustmentsResponse = ListStockAdjustmentsResponses[keyof ListStockAdjustmentsResponses];
+
+export type RequestStockAdjustmentData = {
+    body: CreateAdjustmentRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/adjustments';
+};
+
+export type RequestStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RequestStockAdjustmentError = RequestStockAdjustmentErrors[keyof RequestStockAdjustmentErrors];
+
+export type RequestStockAdjustmentResponses = {
+    /**
+     * Created
+     */
+    201: AdjustmentDto;
+};
+
+export type RequestStockAdjustmentResponse = RequestStockAdjustmentResponses[keyof RequestStockAdjustmentResponses];
+
+export type GetStockAdjustmentData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/adjustments/{id}';
+};
+
+export type GetStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetStockAdjustmentError = GetStockAdjustmentErrors[keyof GetStockAdjustmentErrors];
+
+export type GetStockAdjustmentResponses = {
+    /**
+     * OK
+     */
+    200: AdjustmentDto;
+};
+
+export type GetStockAdjustmentResponse = GetStockAdjustmentResponses[keyof GetStockAdjustmentResponses];
+
+export type ApproveStockAdjustmentData = {
+    body: DecideAdjustmentRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/adjustments/{id}/approve';
+};
+
+export type ApproveStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveStockAdjustmentError = ApproveStockAdjustmentErrors[keyof ApproveStockAdjustmentErrors];
+
+export type ApproveStockAdjustmentResponses = {
+    /**
+     * OK
+     */
+    200: AdjustmentDto;
+};
+
+export type ApproveStockAdjustmentResponse = ApproveStockAdjustmentResponses[keyof ApproveStockAdjustmentResponses];
+
+export type RejectStockAdjustmentData = {
+    body: DecideAdjustmentRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/adjustments/{id}/reject';
+};
+
+export type RejectStockAdjustmentErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectStockAdjustmentError = RejectStockAdjustmentErrors[keyof RejectStockAdjustmentErrors];
+
+export type RejectStockAdjustmentResponses = {
+    /**
+     * OK
+     */
+    200: AdjustmentDto;
+};
+
+export type RejectStockAdjustmentResponse = RejectStockAdjustmentResponses[keyof RejectStockAdjustmentResponses];
+
 export type ListStockBalancesData = {
     body?: never;
     path?: never;
@@ -2009,6 +6663,633 @@ export type GetStockBalanceResponses = {
 
 export type GetStockBalanceResponse = GetStockBalanceResponses[keyof GetStockBalanceResponses];
 
+export type ListCorrectionRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        scope?: 'mine' | 'review';
+        status?: 'pending' | 'posted' | 'rejected';
+    };
+    url: '/api/v1/stock/corrections';
+};
+
+export type ListCorrectionRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListCorrectionRequestsError = ListCorrectionRequestsErrors[keyof ListCorrectionRequestsErrors];
+
+export type ListCorrectionRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfReceiptCorrectionSummaryDto;
+};
+
+export type ListCorrectionRequestsResponse = ListCorrectionRequestsResponses[keyof ListCorrectionRequestsResponses];
+
+export type CreateCorrectionRequestData = {
+    body: ReceiptCorrectionCreateDto;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/corrections';
+};
+
+export type CreateCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateCorrectionRequestError = CreateCorrectionRequestErrors[keyof CreateCorrectionRequestErrors];
+
+export type CreateCorrectionRequestResponses = {
+    /**
+     * Created
+     */
+    201: ReceiptCorrectionDto;
+};
+
+export type CreateCorrectionRequestResponse = CreateCorrectionRequestResponses[keyof CreateCorrectionRequestResponses];
+
+export type GetReceiptCorrectionTargetData = {
+    body?: never;
+    path: {
+        movementId: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/targets/movements/{movementId}';
+};
+
+export type GetReceiptCorrectionTargetErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetReceiptCorrectionTargetError = GetReceiptCorrectionTargetErrors[keyof GetReceiptCorrectionTargetErrors];
+
+export type GetReceiptCorrectionTargetResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionTargetDto;
+};
+
+export type GetReceiptCorrectionTargetResponse = GetReceiptCorrectionTargetResponses[keyof GetReceiptCorrectionTargetResponses];
+
+export type GetCorrectionRequestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/{id}';
+};
+
+export type GetCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetCorrectionRequestError = GetCorrectionRequestErrors[keyof GetCorrectionRequestErrors];
+
+export type GetCorrectionRequestResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionDto;
+};
+
+export type GetCorrectionRequestResponse = GetCorrectionRequestResponses[keyof GetCorrectionRequestResponses];
+
+export type ApproveCorrectionRequestData = {
+    body: ApproveStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/{id}/approve';
+};
+
+export type ApproveCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveCorrectionRequestError = ApproveCorrectionRequestErrors[keyof ApproveCorrectionRequestErrors];
+
+export type ApproveCorrectionRequestResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionDto;
+};
+
+export type ApproveCorrectionRequestResponse = ApproveCorrectionRequestResponses[keyof ApproveCorrectionRequestResponses];
+
+export type RejectCorrectionRequestData = {
+    body: RejectStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/corrections/{id}/reject';
+};
+
+export type RejectCorrectionRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectCorrectionRequestError = RejectCorrectionRequestErrors[keyof RejectCorrectionRequestErrors];
+
+export type RejectCorrectionRequestResponses = {
+    /**
+     * OK
+     */
+    200: ReceiptCorrectionDto;
+};
+
+export type RejectCorrectionRequestResponse = RejectCorrectionRequestResponses[keyof RejectCorrectionRequestResponses];
+
+export type ListStockCountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        materialId?: string;
+        from?: string;
+        to?: string;
+        sort?: 'recordedAt';
+        direction?: 'asc' | 'desc';
+    };
+    url: '/api/v1/stock/counts';
+};
+
+export type ListStockCountsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStockCountsError = ListStockCountsErrors[keyof ListStockCountsErrors];
+
+export type ListStockCountsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockCountDto;
+};
+
+export type ListStockCountsResponse = ListStockCountsResponses[keyof ListStockCountsResponses];
+
+export type RecordStockCountData = {
+    body: RecordStockCountRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/counts';
+};
+
+export type RecordStockCountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RecordStockCountError = RecordStockCountErrors[keyof RecordStockCountErrors];
+
+export type RecordStockCountResponses = {
+    /**
+     * Created
+     */
+    201: StockCountDto;
+};
+
+export type RecordStockCountResponse = RecordStockCountResponses[keyof RecordStockCountResponses];
+
+export type GetStockCountData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/counts/{id}';
+};
+
+export type GetStockCountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetStockCountError = GetStockCountErrors[keyof GetStockCountErrors];
+
+export type GetStockCountResponses = {
+    /**
+     * OK
+     */
+    200: StockCountDto;
+};
+
+export type GetStockCountResponse = GetStockCountResponses[keyof GetStockCountResponses];
+
+export type PostStockIssueData = {
+    body: StockIssueRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/issues';
+};
+
+export type PostStockIssueErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type PostStockIssueError = PostStockIssueErrors[keyof PostStockIssueErrors];
+
+export type PostStockIssueResponses = {
+    /**
+     * Created
+     */
+    201: StockIssueResultDto;
+};
+
+export type PostStockIssueResponse = PostStockIssueResponses[keyof PostStockIssueResponses];
+
+export type GetIssueDispositionsData = {
+    body?: never;
+    path: {
+        movementId: string;
+    };
+    query?: {
+        /**
+         * Positive page with an offset of at most 100,000.
+         */
+        page?: number;
+        /**
+         * Page size from 1 to 100.
+         */
+        pageSize?: number;
+    };
+    url: '/api/v1/stock/issues/{movementId}/dispositions';
+};
+
+export type GetIssueDispositionsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetIssueDispositionsError = GetIssueDispositionsErrors[keyof GetIssueDispositionsErrors];
+
+export type GetIssueDispositionsResponses = {
+    /**
+     * OK
+     */
+    200: IssueDispositionsDto;
+};
+
+export type GetIssueDispositionsResponse = GetIssueDispositionsResponses[keyof GetIssueDispositionsResponses];
+
 export type LookupStockAvailabilityData = {
     body?: never;
     path?: never;
@@ -2088,9 +7369,13 @@ export type ListStockMovementsData = {
          */
         supplierId?: string;
         /**
+         * Filter by job UUID for job-linked issues and returns. Requires jobs.read.
+         */
+        jobId?: string;
+        /**
          * Filter by physical movement kind.
          */
-        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste';
+        type?: 'opening' | 'receipt' | 'issue' | 'in_stock_waste' | 'reusable_return' | 'adjustment' | 'receipt_correction';
         /**
          * Inclusive lower effective-date bound.
          */
@@ -2175,6 +7460,354 @@ export type GetStockMovementResponses = {
 };
 
 export type GetStockMovementResponse = GetStockMovementResponses[keyof GetStockMovementResponses];
+
+export type ListPostIssueWasteRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        scope?: 'mine' | 'review';
+        status?: 'pending' | 'posted' | 'rejected';
+        materialId?: string;
+        requestedFrom?: string;
+        requestedTo?: string;
+    };
+    url: '/api/v1/stock/post-issue-waste-requests';
+};
+
+export type ListPostIssueWasteRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListPostIssueWasteRequestsError = ListPostIssueWasteRequestsErrors[keyof ListPostIssueWasteRequestsErrors];
+
+export type ListPostIssueWasteRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockControlSummaryDto;
+};
+
+export type ListPostIssueWasteRequestsResponse = ListPostIssueWasteRequestsResponses[keyof ListPostIssueWasteRequestsResponses];
+
+export type CreatePostIssueWasteRequestData = {
+    body: CreatePostIssueWasteRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests';
+};
+
+export type CreatePostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreatePostIssueWasteRequestError = CreatePostIssueWasteRequestErrors[keyof CreatePostIssueWasteRequestErrors];
+
+export type CreatePostIssueWasteRequestResponses = {
+    /**
+     * Created
+     */
+    201: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type CreatePostIssueWasteRequestResponse = CreatePostIssueWasteRequestResponses[keyof CreatePostIssueWasteRequestResponses];
+
+export type GetPostIssueWasteSourceContextData = {
+    body?: never;
+    path: {
+        issueMovementId: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/contexts/{issueMovementId}';
+};
+
+export type GetPostIssueWasteSourceContextErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetPostIssueWasteSourceContextError = GetPostIssueWasteSourceContextErrors[keyof GetPostIssueWasteSourceContextErrors];
+
+export type GetPostIssueWasteSourceContextResponses = {
+    /**
+     * OK
+     */
+    200: PostIssueWasteSourceDto;
+};
+
+export type GetPostIssueWasteSourceContextResponse = GetPostIssueWasteSourceContextResponses[keyof GetPostIssueWasteSourceContextResponses];
+
+export type GetPostIssueWasteRequestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/{id}';
+};
+
+export type GetPostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetPostIssueWasteRequestError = GetPostIssueWasteRequestErrors[keyof GetPostIssueWasteRequestErrors];
+
+export type GetPostIssueWasteRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type GetPostIssueWasteRequestResponse = GetPostIssueWasteRequestResponses[keyof GetPostIssueWasteRequestResponses];
+
+export type ApprovePostIssueWasteRequestData = {
+    body: ApproveStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/{id}/approve';
+};
+
+export type ApprovePostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApprovePostIssueWasteRequestError = ApprovePostIssueWasteRequestErrors[keyof ApprovePostIssueWasteRequestErrors];
+
+export type ApprovePostIssueWasteRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type ApprovePostIssueWasteRequestResponse = ApprovePostIssueWasteRequestResponses[keyof ApprovePostIssueWasteRequestResponses];
+
+export type RejectPostIssueWasteRequestData = {
+    body: RejectStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/post-issue-waste-requests/{id}/reject';
+};
+
+export type RejectPostIssueWasteRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectPostIssueWasteRequestError = RejectPostIssueWasteRequestErrors[keyof RejectPostIssueWasteRequestErrors];
+
+export type RejectPostIssueWasteRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfPostIssueWasteBasisDtoAndPostIssueWasteEffectDto;
+};
+
+export type RejectPostIssueWasteRequestResponse = RejectPostIssueWasteRequestResponses[keyof RejectPostIssueWasteRequestResponses];
 
 export type GetStockPostingData = {
     body?: never;
@@ -2289,6 +7922,382 @@ export type PostStockReceiptResponses = {
 };
 
 export type PostStockReceiptResponse = PostStockReceiptResponses[keyof PostStockReceiptResponses];
+
+export type PostStockReturnData = {
+    body: StockReturnRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/returns';
+};
+
+export type PostStockReturnErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type PostStockReturnError = PostStockReturnErrors[keyof PostStockReturnErrors];
+
+export type PostStockReturnResponses = {
+    /**
+     * Created
+     */
+    201: StockReturnResultDto;
+};
+
+export type PostStockReturnResponse = PostStockReturnResponses[keyof PostStockReturnResponses];
+
+export type ListInStockWriteOffRequestsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        page?: number;
+        pageSize?: number;
+        scope?: 'mine' | 'review';
+        status?: 'pending' | 'posted' | 'rejected';
+        materialId?: string;
+        requestedFrom?: string;
+        requestedTo?: string;
+    };
+    url: '/api/v1/stock/write-off-requests';
+};
+
+export type ListInStockWriteOffRequestsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListInStockWriteOffRequestsError = ListInStockWriteOffRequestsErrors[keyof ListInStockWriteOffRequestsErrors];
+
+export type ListInStockWriteOffRequestsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfStockControlSummaryDto;
+};
+
+export type ListInStockWriteOffRequestsResponse = ListInStockWriteOffRequestsResponses[keyof ListInStockWriteOffRequestsResponses];
+
+export type CreateInStockWriteOffRequestData = {
+    body: CreateWriteOffRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/stock/write-off-requests';
+};
+
+export type CreateInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateInStockWriteOffRequestError = CreateInStockWriteOffRequestErrors[keyof CreateInStockWriteOffRequestErrors];
+
+export type CreateInStockWriteOffRequestResponses = {
+    /**
+     * Created
+     */
+    201: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type CreateInStockWriteOffRequestResponse = CreateInStockWriteOffRequestResponses[keyof CreateInStockWriteOffRequestResponses];
+
+export type GetInStockWriteOffRequestData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/write-off-requests/{id}';
+};
+
+export type GetInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetInStockWriteOffRequestError = GetInStockWriteOffRequestErrors[keyof GetInStockWriteOffRequestErrors];
+
+export type GetInStockWriteOffRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type GetInStockWriteOffRequestResponse = GetInStockWriteOffRequestResponses[keyof GetInStockWriteOffRequestResponses];
+
+export type ApproveInStockWriteOffRequestData = {
+    body: ApproveStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/write-off-requests/{id}/approve';
+};
+
+export type ApproveInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type ApproveInStockWriteOffRequestError = ApproveInStockWriteOffRequestErrors[keyof ApproveInStockWriteOffRequestErrors];
+
+export type ApproveInStockWriteOffRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type ApproveInStockWriteOffRequestResponse = ApproveInStockWriteOffRequestResponses[keyof ApproveInStockWriteOffRequestResponses];
+
+export type RejectInStockWriteOffRequestData = {
+    body: RejectStockControlRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/stock/write-off-requests/{id}/reject';
+};
+
+export type RejectInStockWriteOffRequestErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type RejectInStockWriteOffRequestError = RejectInStockWriteOffRequestErrors[keyof RejectInStockWriteOffRequestErrors];
+
+export type RejectInStockWriteOffRequestResponses = {
+    /**
+     * OK
+     */
+    200: StockControlDetailDtoOfWriteOffBasisDtoAndWriteOffEffectDto;
+};
+
+export type RejectInStockWriteOffRequestResponse = RejectInStockWriteOffRequestResponses[keyof RejectInStockWriteOffRequestResponses];
 
 export type ListSuppliersData = {
     body?: never;
@@ -2941,6 +8950,255 @@ export type ArchiveUnitOfMeasureResponses = {
 };
 
 export type ArchiveUnitOfMeasureResponse = ArchiveUnitOfMeasureResponses[keyof ArchiveUnitOfMeasureResponses];
+
+export type ListStaffAccountsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Positive page number; maximum offset 100,000.
+         */
+        page?: number;
+        /**
+         * Number of accounts per page.
+         */
+        pageSize?: number;
+        /**
+         * Trimmed literal case-insensitive username or display name search.
+         */
+        search?: string;
+        /**
+         * Defaults to username; ties use ascending account UUID.
+         */
+        sort?: 'username' | 'displayName';
+        /**
+         * Defaults to ascending.
+         */
+        direction?: 'asc' | 'desc';
+        /**
+         * Filter active or inactive accounts; omitted includes both.
+         */
+        active?: boolean;
+    };
+    url: '/api/v1/users';
+};
+
+export type ListStaffAccountsErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type ListStaffAccountsError = ListStaffAccountsErrors[keyof ListStaffAccountsErrors];
+
+export type ListStaffAccountsResponses = {
+    /**
+     * OK
+     */
+    200: PageResponseOfUserDto;
+};
+
+export type ListStaffAccountsResponse = ListStaffAccountsResponses[keyof ListStaffAccountsResponses];
+
+export type CreateStaffAccountData = {
+    body: CreateStaffAccountRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path?: never;
+    query?: never;
+    url: '/api/v1/users';
+};
+
+export type CreateStaffAccountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type CreateStaffAccountError = CreateStaffAccountErrors[keyof CreateStaffAccountErrors];
+
+export type CreateStaffAccountResponses = {
+    /**
+     * Created
+     */
+    201: UserDto;
+};
+
+export type CreateStaffAccountResponse = CreateStaffAccountResponses[keyof CreateStaffAccountResponses];
+
+export type GetStaffAccountData = {
+    body?: never;
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}';
+};
+
+export type GetStaffAccountErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+};
+
+export type GetStaffAccountError = GetStaffAccountErrors[keyof GetStaffAccountErrors];
+
+export type GetStaffAccountResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type GetStaffAccountResponse = GetStaffAccountResponses[keyof GetStaffAccountResponses];
+
+export type SetStaffAccountStatusData = {
+    body: SetStaffAccountStatusRequest;
+    headers: {
+        /**
+         * Request token from the current antiforgery bootstrap.
+         */
+        'X-CSRF-Token': string;
+        /**
+         * UUID identifying this deliberate operation.
+         */
+        'Idempotency-Key': string;
+    };
+    path: {
+        id: string;
+    };
+    query?: never;
+    url: '/api/v1/users/{id}/set-status';
+};
+
+export type SetStaffAccountStatusErrors = {
+    /**
+     * Bad Request
+     */
+    400: ApiProblemDetails;
+    /**
+     * Unauthorized
+     */
+    401: ApiProblemDetails;
+    /**
+     * Forbidden
+     */
+    403: ApiProblemDetails;
+    /**
+     * Not Found
+     */
+    404: ApiProblemDetails;
+    /**
+     * Conflict
+     */
+    409: ApiProblemDetails;
+    /**
+     * Payload Too Large
+     */
+    413: ApiProblemDetails;
+    /**
+     * Unsupported Media Type
+     */
+    415: ApiProblemDetails;
+    /**
+     * Unprocessable Entity
+     */
+    422: ApiProblemDetails;
+    /**
+     * Internal Server Error
+     */
+    500: ApiProblemDetails;
+    /**
+     * Service Unavailable
+     */
+    503: ApiProblemDetails;
+};
+
+export type SetStaffAccountStatusError = SetStaffAccountStatusErrors[keyof SetStaffAccountStatusErrors];
+
+export type SetStaffAccountStatusResponses = {
+    /**
+     * OK
+     */
+    200: UserDto;
+};
+
+export type SetStaffAccountStatusResponse = SetStaffAccountStatusResponses[keyof SetStaffAccountStatusResponses];
 
 export type GetLivenessData = {
     body?: never;

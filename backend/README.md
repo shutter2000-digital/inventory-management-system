@@ -1,6 +1,6 @@
 # IMS backend
 
-Use .NET SDK **10.0.404** with ASP.NET Core runtime **10.0.15**. Run the commands from the IMS repository root.
+Use .NET SDK **10.0.405** with ASP.NET Core runtime **10.0.16**. Run the commands from the IMS repository root.
 
 ## Projects
 
@@ -141,6 +141,34 @@ Catalogue writes use `IBusinessOperations` to start the READ COMMITTED transacti
 
 See the [authorization ADR](../docs/adr/011-authorization-foundation.md) for concurrency and operating decisions and the [canonical permission matrix](../docs/requirements/roles-and-permissions.md#4-permission-catalogue-and-role-matrix) for the proposed grants.
 
+## Read business and security audit (IMS-036)
+
+`GET /api/v1/audit/business` requires `audit.business.read` and `GET /api/v1/audit/security` requires `audit.security.read`, at the endpoint and in the handler. Neither permission grants the other resource. The runtime reads the scope views `control.business_audit_events` and `control.security_audit_events` and remains insert-only on `control.audit_events`. `AuditRedaction` withholds credential, session, recovery and contact values, and lists each one in `redactions` without returning it. Security details are limited to the reviewed account-authorization shape. Business audit writes are unchanged and still commit with their operation. [Decision and limits](../docs/adr/025-audit-read-api.md)
+
+```powershell
+dotnet test backend/tests/Inventory.UnitTests -c Release --filter 'FullyQualifiedName~AuditRedactionTests'
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --filter 'FullyQualifiedName~AuditReadsTests|FullyQualifiedName~AuditAnonymousTests|FullyQualifiedName~PostgreSqlMigrationTests|FullyQualifiedName~OpenApiContractTests'
+```
+
+The integration suite needs Docker. It covers separate permissions for each resource across all bundles and anonymous callers, same-commit stock receipt evidence, synthetic sensitive values planted through the migration owner, the security allowlist, newest-first paging, exact filters, half-open time ranges, rejected queries and refused mutation methods. The migration test checks view SELECT, hidden scope and receipt columns, and denied insert, update and delete through the views. The interim Management-only business audit grant (Q-03f) and the redaction denylist await company review.
+
+## Staff account administration (IMS-032)
+
+`GET /api/v1/users` and `GET /api/v1/users/{id}` require `users.read` at the endpoint and handler. `GET /api/v1/roles` requires `users.read` or `users.roles.assign`. They reuse current session validation, the existing Identity tables and persisted Gate 1 role bundles. User queries project only administrative fields; no credential, contact or recovery data is returned. The API design documents paging, literal search, ordering, filters, errors and the string authorization version.
+
+The [IMS-032 #32](https://github.com/shutter2000-digital/inventory-management-system/issues/32) write slice additionally supports creating an inactive credential-less account, changing account status with a credential required for activation. Writes require the matching action grant, `users.read`, CSRF and a durable operation key. Status writes check the expected version under the account lock. The existing executor takes the account-security advisory lock before the actor row, retains the result in an operation receipt, and commits security audit evidence with the effect. The StaffAccountReceipts migration extends the receipt guard for these two actions and preserves the business audit requirement for all other operations. Role edits and recovery delivery are gated by the [account administration decisions](../docs/requirements/ims-032-account-administration.md). [Staff account receipts ADR](../docs/adr/030-staff-account-receipts.md)
+
+Verify with synthetic data on disposable PostgreSQL (Docker in Linux container mode); the fixture never uses `.env` or a live Neon database:
+
+```sh
+dotnet restore backend/Inventory.slnx --locked-mode
+dotnet build backend/Inventory.slnx -c Release --no-restore
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-build --filter 'FullyQualifiedName~StaffAccountReadsTests|FullyQualifiedName~StaffAccountAnonymousTests|FullyQualifiedName~StaffAccountWritesTests|FullyQualifiedName~AuthenticationTests|FullyQualifiedName~AuthorizationPolicyTests|FullyQualifiedName~AccountSecurityTests|FullyQualifiedName~OpenApiContractTests'
+node frontend/scripts/generate-api.mjs --check --no-build
+```
+
+The account-read suite covers safe fields, inactive-account visibility, literal wildcard search, deterministic pagination, exact version strings, current grant changes, mandatory password change, all non-admin bundles, either role-catalogue permission, malformed requests and missing accounts. IMS-032 remains incomplete until its remaining acceptance criteria and human review are satisfied.
+
 ## Verify the catalogue with synthetic data
 
 Run the catalogue integration tests from the repository root with Docker in Linux container mode. The fixture creates disposable PostgreSQL, synthetic staff, categories, units and materials for each scenario. It exercises the HTTP API with the runtime role and checks persisted effects using the disposable migrator.
@@ -222,6 +250,44 @@ dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --f
 
 For an interactive check, migrate the dedicated local database with `pwsh -File scripts/dev.ps1 -Mode Host -Database Local -Migrate`. Use a synthetic Factory Manager and a distinct Management Approver to establish opening, then sign in as a manager and renew CSRF. Post `/api/v1/stock/receipts` with a deliberate operation UUID, a delivery reference and approved material quantities as strings. Link an active supplier or include the exception explanation in `notes`. Read the returned posting and current balances, then repeat with the same key and payload to verify replay. If a reply is lost, check the operation-status route first. [Receipt API](../docs/architecture/api-design.md#verified-receipts) · [Receipt and visibility ADR](../docs/adr/018-stock-receipt-evidence-and-visibility.md)
 
+## Job draft foundation
+
+Use the [job HTTP contract](../docs/architecture/api-design.md#7-jobs-and-allocation-uc-02-uc-10-uc-11) for draft creation, bounded reads, one historical revision and requirement edits. Use synthetic job references, titles and exact decimal quantities. A draft POST may have an empty requirements array. PUT supplies the current job and line version, or explicit null to add a material, plus a reason. Staff Viewer is a standard reader. Management and Factory Manager can create/edit with the corresponding read scope. Shared operation receipts and audit commit with every new snapshot. Read current detail separately from a historical replay.
+
+The IMS-019 migration adds only job and requirement snapshot tables. Use the existing isolated PostgreSQL tests to verify archive/unit rules, act on actual locks, and verify the staged writes and pending/committed receipt boundary. Pending opening is visible in planning and must be established before future allocation. The shared writer locks jobs before positions. See the [ADR and IMS-020 handoff](../docs/adr/019-job-draft-revisions.md) for pointer, grant, activation and reservation rules.
+
+## Durable stock reservations, runtime activation and source-aware issues (IMS-020 / IMS-021 / ADR-022)
+
+IMS-020 adds `ims.reservations` and `ims.reservation_events`, wired through `IBusinessOperations` and `IStockWriter.StageReservations`. Runtime routes cover read-only draft allocation previews (`GET /api/v1/jobs/{id}/allocation-plan`), bounded reservation and event reads (`GET /api/v1/jobs/{id}/reservations`, `GET /api/v1/jobs/{id}/reservations/{reservationId}/events`), exact active-job allocation (`POST /api/v1/jobs/{id}/reservations`), explicit release (`POST /api/v1/jobs/{id}/reservations/release`), and atomic two-job reallocation (`POST /api/v1/jobs/reservations/reallocate`). Separate release and reserve return stock to general availability between requests and are not an atomic transfer.
+
+Following project-owner confirmation of Q-04 (`Q04-D1`–`D4`) and Q-05 (`Q05-D1`–`D6`), `JobActivationCommands` (`POST /api/v1/jobs/{id}/activate`, `jobs.activate` + `jobs.reserve` + `jobs.read`) promotes the former internal activation candidate into production DI under narrow `ims_runtime` grants (`UPDATE (status, original_approved_revision, current_approved_revision)` on `ims.jobs` and `INSERT (approved_by, approved_at, sign_off_reference)` on `ims.job_requirement_revisions`), strictly guarded by `protect_job_identity`, `check_job_revision_claim`, `check_reservation_event_claim` and `require_valid_job_activation`. Activation enforces authenticated digital BOM sign-off (self-prepared draft approval allowed per `Q04-D2`; optional external `signOffReference` per `Q04-D3`; required operational audit `reason`), automatic maximum initial allocation (`min(required, available)` per `Q05-D2`, rejecting deliberate under-allocation with `409 job.staleAllocationPlan` and DB trigger `23514`), zero-allocation reservation omission (`Q05-D3`), and strict `expectedStockVersion` checking. [Confirmed activation ADR](../docs/adr/022-confirmed-job-activation-and-sign-off.md)
+
+IMS-021 adds `POST /api/v1/stock/issues` (`PostStockIssue`, `201 Created`, `Location: /api/v1/stock/postings/{postingId}`) wired through `IStockWriter.StageIssue` (while `IStockWriter.StagePhysical` keeps rejecting job-bearing lock plans). It supports mutually exclusive `reserved`, `unreservedJob` and `unreservedNonJob` lines plus explicit mixed lines in one atomic transaction, advancing `physical_version` and `version` once per affected material. Reservation consumption emits immutable `consumed` events linked via `issue_movement_id` (`compensating_restore` and `compensating_release` remain disabled). Authoritative `effectiveNetIssued` (committed job issues less reusable returns) drives demand capacity `U = max(0, Q - I - S)` and reservation reads (`consumedTotal`, `consumedQuantity`). Movement history supports `GET /api/v1/stock/movements?jobId=...` (`403` without `jobs.read`), and movement/posting reads, replay and operation recovery strictly enforce live `jobs.read` redaction/denial on job-bearing records. [Stock issues ADR](../docs/adr/021-source-aware-stock-issues.md)
+
+### Verified reusable returns (IMS-022)
+
+`POST /api/v1/stock/returns` creates positive physical movements and immutable dispositions against original issue IDs. `GET /api/v1/stock/issues/{movementId}/dispositions` provides live source capacity and paged history. `ims.effective_net_issued` supplies job demand calculations and reconciliation. Archived sources are referred to the Factory Manager. Use the isolated tests to verify locks, rollback, exact quantities, authorization and populated migration behavior. [Reusable returns ADR](../docs/adr/023-reusable-returns-and-issue-dispositions.md)
+
+IMS-022 exposes independent write-off and post-issue waste through `/api/v1/stock/write-off-requests` and `/api/v1/stock/post-issue-waste-requests`. The request and reviewer permissions come from documented appointments with current stock and applicable job scope. Properly reviewed appointments are provisioned separately by the authorized operator. The runtime can read those records and cannot grant them. Provisioning requires the actual named account and authority evidence. [Contracts, verification and operator scope](../docs/testing/ims-022-waste-writeoff.md)
+
+### Job readiness and normal closure (IMS-023)
+
+`GetJobReadiness` reads approved and original quantities, issues, returns, remaining commitments and closure evidence under one database snapshot. `CompleteJob` records authenticated handover and material reconciliation. `CancelJob` supports Draft or Active jobs with all issued material reconciled. Pass the reviewed job version, approved revision where applicable, and readiness token. Both actions commit the immutable decision, any reservation release, audit and receipt together. A return that changes the reviewed net issued quantity requires a new readiness review before cancellation. [Closure ADR](../docs/adr/024-job-readiness-and-normal-closure.md)
+
+The PostgreSQL tests cover rollback during completion and cancellation, retrying after rollback with the original operation key, and both lock orderings when a final reusable return races with cancellation.
+
+```sh
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --no-restore --filter 'FullyQualifiedName~JobClosure|FullyQualifiedName~JobReservation|FullyQualifiedName~JobActivation|FullyQualifiedName~StockIssue|FullyQualifiedName~StockReturn|FullyQualifiedName~PostgreSqlMigrationTests'
+```
+
+### Physical counts and independent adjustments (IMS-027)
+
+`POST /api/v1/stock/counts` saves an immutable observation against a reviewed physical version. `POST /api/v1/stock/adjustments` derives the discrepancy from a count. A distinct authorized reviewer approves or rejects the pending request. Approval rechecks the current physical version and reservations and commits one signed `adjustment` movement, its posting, decision, audit and operation receipt in one transaction. List and detail endpoints expose count and decision history. [Stock reconciliation ADR](../docs/adr/026-stock-counts-and-independent-adjustments.md) · [API contract](../docs/architecture/api-design.md#8-counts-adjustment-and-correction-uc-05-uc-13)
+
+```sh
+dotnet test backend/tests/Inventory.IntegrationTests -c Release --filter 'FullyQualifiedName~StockReconciliation|FullyQualifiedName~PostgreSqlMigrationTests|FullyQualifiedName~CatalogueTests'
+```
+
 ## Author migrations
 
 ```sh
@@ -242,3 +308,5 @@ dotnet test backend/tests/Inventory.IntegrationTests --no-build
 ```
 
 Integration tests use ASP.NET Core's in-process host and Testcontainers. Check that Docker is running in Linux container mode if PostgreSQL tests fail to initialize. For a local readiness failure, check the Compose health status, database name, port, runtime password and migration command outcome. See the [infrastructure guide](../infra/README.md) for changes to an existing local volume.
+
+The same-origin CI suite reconciles tagged job fulfillment and operation evidence in a read-only PostgreSQL transaction before the disposable UI database is removed. It complements the backend concurrency, rollback and migration suites. [Gate 2 verification](../docs/testing/gate-2.md)

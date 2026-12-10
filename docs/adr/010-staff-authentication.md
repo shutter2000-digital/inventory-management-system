@@ -2,6 +2,8 @@
 
 **Status** — IMS-007 engineering baseline. Company approval for operating policy is pending.
 
+**IMS-001 follow-up.** The company confirmed named accounts on shared workstations, with designated company/IT account administration and separate business grants. Verify switching and actor-scoped recovery on staff devices. See [Q-03 and Q-10](../requirements/company-validation.md#q-03--responsibilities-and-authority).
+
 Keep ASP.NET Core Identity for credential verification, normalization, password validation and lockout. Use the framework cookie handler and Data Protection to protect a random 256-bit session reference. Store only its SHA-256 hash in `identity.sessions`, along with a UUID, user ID, authorization version, UTC lifecycle timestamps and revocation information. Reconstruct the principal and roles from PostgreSQL on each authenticated request. [ADR-011](011-authorization-foundation.md) describes effective permission resolution.
 
 The proposed idle timeout is 30 minutes and the absolute lifetime is 12 hours. Cookies are browser-session cookies and their protected tickets expire at the absolute limit. Server-side expiry can end the session earlier. Refresh idle expiry at most once per minute when a valid session is used, capped at the absolute limit. If a last request falls inside the throttle window, the session can expire up to that interval earlier than an exact last-request deadline. A guarded renewal cannot resurrect a revoked or expired session. Operators will prune expired and revoked sessions using a reviewed deployment procedure with a privileged maintenance role. Retention and scheduling need approval.

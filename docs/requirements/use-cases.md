@@ -1,8 +1,8 @@
 # IMS — Use Cases and Operational Workflows
 
-**Version:** 0.1.0  
-**Date:** 2026-11-30  
-**Status:** Proposed MVP workflow baseline; company validation pending  
+**Version:** 0.2.0\
+**Date:** 2026-12-06\
+**Status:** Company workflows reconciled with Gate 1 and planned release behavior\
 **Canonical path:** `docs/requirements/use-cases.md`  
 **Related documents:** [SRS](SRS.md), [Inventory business rules](business-rules.md), [Roles and permissions](roles-and-permissions.md)
 
@@ -10,9 +10,9 @@
 
 This specification elaborates the seven use cases in SRS section 7 without renumbering them, and adds supporting use cases UC-08–UC-14 to cover the remaining MVP requirements. It defines observable actor interactions, expected outcomes and exception handling, not screen layouts, API endpoints or database tables. It is intended to guide design, development and user acceptance testing (UAT). The SRS controls scope; the business rules control inventory invariants; the roles document controls permission grants. A workflow cannot bypass any of those controls.
 
-The initial company interview established manual stock records, physical checking, job cards, manual usage records and the need for consolidated stock inflows, outflows and balances. Reservations, job states, independent approvals and other detailed controls below are proposed designs requiring confirmation, not descriptions of current company procedures. Use synthetic data until authorized to use real records.
+Gate 1 includes the catalogue, verified manual opening, receipts and scoped stock reads. Gate 2 backend capabilities include draft jobs, reservations, confirmed activation, source-aware issues, reusable returns, readiness, and ordinary job completion and cancellation. The job and issue UI, exceptional approvals, reconciliation, reporting and audit read workflows continue under separate issues. [Company decision register](company-validation.md) · [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
-**Actors:** MA = Management Approver; FM = Factory Manager; SV = Staff Viewer; OV = Operational Viewer; SA = System Administrator. The roles refer to the predefined system roles in `roles-and-permissions.md`, not a confirmed company reporting hierarchy. Multiple roles are possible, but no combination can bypass independent approval or domain constraints. Customers and suppliers are external business stakeholders, not application users in this MVP.
+**Actors.** MA = Management Approver, FM = Factory Manager, SK = Storekeeper or designated Assistant Manager, SUP = Production/Site Supervisor, SA = System Administrator. SK and SUP require the company-target [role scopes](roles-and-permissions.md#3-company-responsibilities). Gate 1 Staff Viewer and Operational Viewer are engineering bundles. Independent approval applies with combined roles.
 
 **Notation:** H = usable on-hand stock; R = remaining active reservations; A = H − R. Quantities are in the material's approved base unit. All numerical examples are synthetic.
 
@@ -20,20 +20,20 @@ The initial company interview established manual stock records, physical checkin
 
 | ID | Use case | Primary actor(s) | MVP priority | Requirement trace |
 |---|---|---|---|---|
-| UC-01 | Receive stock | FM / MA | Must | FR-STK-01/03/08, FR-SUP-01 |
-| UC-02 | Allocate material | FM / MA | Must | FR-JOB-02/03/05 |
-| UC-03 | Issue material | FM / MA | Must | FR-STK-02/08, FR-JOB-04 |
-| UC-04 | Return or record waste | FM / MA | Must | FR-STK-05/06/08 |
+| UC-01 | Receive stock | FM / authorized SK | Must | FR-STK-01/03/08, FR-SUP-01 |
+| UC-02 | Allocate material | FM | Must | FR-JOB-02/03/05 |
+| UC-03 | Issue material | FM / authorized SK | Must | FR-STK-02/08, FR-JOB-04 |
+| UC-04 | Return or record waste | FM / authorized SK, Director for write-off | Must | FR-STK-05/06/08 |
 | UC-05 | Reconcile physical stock | FM / MA; distinct MA approver | Must | FR-REC-01–04 |
-| UC-06 | Review stock status | MA / FM / SV; limited OV | Must | FR-STK-03/04, FR-RPT-01/02 |
+| UC-06 | Review stock status | MA / FM, restricted SUP | Must | FR-STK-03/04, FR-RPT-01/02 |
 | UC-07 | Manage accounts | SA | Must | FR-AUTH-03/04, FR-AUD-01/02 |
 | UC-08 | Authenticate and end session | Named staff | Must | FR-AUTH-01/02 |
 | UC-09 | Maintain catalogue and suppliers | FM / MA | Must | FR-MAT-01–04, FR-SUP-01, FR-ADM-01 |
-| UC-10 | Create, activate and maintain job | FM / MA | Must | FR-JOB-01/02/05 |
+| UC-10 | Create, activate and maintain job | FM sign-off, authorized requirement preparation | Must | FR-JOB-01/02/05 |
 | UC-11 | Complete or cancel job | FM / MA | Must | FR-JOB-06 |
-| UC-12 | Prepare and approve opening stock | FM / MA; distinct MA approver | Must; bulk import should | FR-IMP-01/02 |
+| UC-12 | Prepare and approve opening stock | FM / authorized SK and distinct Director | Must, bulk preview optional | FR-IMP-01/02 |
 | UC-13 | Correct posted transactions | FM / MA; distinct MA approver | Must | FR-STK-07/08, FR-AUD-01 |
-| UC-14 | Review reports and audit evidence | Scoped authorized users | Must; export/trends should | FR-RPT-02–04, FR-AUD-01/02 |
+| UC-14 | Review reports and audit evidence | MA / FM for reports, separate audit scopes | Must, output priority pending | FR-RPT-02–04, FR-AUD-01/02 |
 
 All use cases inherit FR-AUTH-02, BR-15 and relevant audit requirements. Optional features are not release blockers unless approved as scope changes.
 
@@ -49,6 +49,7 @@ For every protected action, authenticate an active account, check the action-spe
 | Insufficient availability / stale state | Return current permitted state and explain conflict; user reviews and resubmits a revised operation. Never silently reduce a requested quantity. |
 | Duplicate identical posting operation ID | Return previous committed outcome; do not create another movement. |
 | Same operation ID with changed payload | Reject conflicting reuse. A revised operation requires a new identifier. |
+| Distinct operation repeats delivery evidence | Apply the reviewed Q-08 duplicate policy at the supplier scope. |
 | Unknown outcome after network interruption | Recover/retry the same operation ID and unchanged payload before permitting a new posting. |
 | Concurrent conflicting updates | Serialize or detect and safely retry; revalidate within transaction; preserve H ≥ R ≥ 0. |
 | Internal failure | Roll back business mutation; show safe error; log sanitized diagnostic context. |
@@ -59,48 +60,38 @@ The UI may hide inaccessible actions and explain disabled actions, but direct AP
 
 ### UC-01 — Receive stock
 
-- **Actor / permission:** FM or MA (`stock.receipt.post`); catalogue/supplier lookup as authorized.
-- **Trigger:** A delivery has been physically received and verified.
-- **Preconditions:** Active material and approved unit; supplier and delivery reference where applicable; authorized actor.
-- **Inputs:** Material(s), positive quantities, supplier, delivery reference, effective date and relevant notes. System derives actual actor and recorded timestamp.
-- **Main flow:** (1) Find or select material and supplier. (2) Enter received quantity in base unit and delivery reference. (3) Review all lines against delivery. (4) Submit using a durable operation ID. (5) Server verifies unit, reference, current material state and duplicates. (6) Commit receipt movement(s) and audit evidence; show updated H/R/A and low-stock status.
-- **Alternative flows:** If a supplier is missing, create it through UC-09 where authorized. If received quantities differ from expected, capture verified receipt and supporting discrepancy information; no automatic purchase order creation. Invalid or archived material, invalid precision and disallowed backdating are rejected.
-- **Postconditions:** H increases by received quantity, R unchanged; movements searchable by reference. No supplier payment or accounting entry is generated.
-- **Acceptance:** BR-T01/13/14; AT-01/02/03. Receive 10 pieces from zero → H/R/A = 10/0/10.
+FM or authorized SK verifies the usable quantity actually received and converts to each material's configured base unit. Select active materials with established opening and the applicable active supplier. Record the delivery note or invoice reference and a written reason for a genuine supplier-less emergency purchase. Storekeeper needs the reviewed role before provisioning.
+
+Review lines and submit using one operation ID. Recheck inputs and authorization under lock. New postings use the current Colombo date until Q-12 changes it. A new operation with repeated delivery evidence follows the reviewed Q-08 warning/block policy. Same-key recovery uses the original lawful result. Commit all movements and evidence, then show only permitted balances and receipt details. H increases by accepted quantity. R stays unchanged. Covers BR-T01/13/14/20/21 and AT-01/02/03.
 
 ### UC-02 — Allocate material
 
-- **Actor / permission:** FM or MA (`jobs.reserve`, `jobs.release`).
-- **Trigger:** An authorized active job needs materials.
-- **Preconditions:** Job active, approved requirement exists, material active, sufficient unallocated requirement and availability.
-- **Main flow:** (1) Open job and review requirement, net issue, existing reservation and general availability. (2) Enter explicit reserve quantity. (3) Server validates quantity against both available stock and unallocated demand. (4) Commit reservation and audit event, without creating a physical stock movement. (5) Display readiness, unallocated quantity and current balances.
-- **Alternatives:** User may explicitly choose a smaller partial reservation; system never silently changes amount. If shortage exists, display it and allow staff to arrange replenishment or revise scheduling outside IMS. To release, select existing reservation, enter positive amount up to its remaining quantity and commit authorized release. Requirement exceptions follow UC-10.
-- **Postconditions:** Reservation changes R and A only. No allocation for draft or terminal job; no automatic reservation or purchase.
-- **Acceptance:** BR-T02/04/05; AT-01/02. From 10/0/10, reserve 3 → 10/3/7, release 1 → 10/2/8.
+FM reviews the confirmed job, requirement version and proposed automatic maximum allocation plan (`min(required, available)`, `Q05-D2`). Reserve immediately with UC-10 via atomic activation (`Q05-D1`), which validates live availability and strict `stock_positions.version` under lock, rejects deliberate under-allocation or stale previews (`409 job.staleAllocationPlan`), shows shortages and commits without a separate awaiting-allocation state. Newly received stock stays generally available until explicitly allocated (`Q05-D4`).
+
+Authorized later reserve/release requires an active job, explicit quantity, affected job/material, reason for release/reallocation and durable events. Only R and A change. Example path H/R/A 10/0/10 → 10/3/7 after allocation of 3 → 10/2/8 after release of 1. Covers BR-T02/04/05/19 and AT-01/03.
 
 ### UC-03 — Issue material
 
-- **Actor / permission:** FM or MA (`stock.issue.post`).
+- **Actor and permission.** Authorized FM or SK with `stock.issue.post` in the reviewed target role.
 - **Trigger:** Material physically leaves usable stock for an active job or approved non-job purpose.
 - **Preconditions:** Active material; valid active job or documented non-job purpose; positive quantity; sufficient own reservation and/or available stock; requirement limits respected.
 - **Main flow:** (1) Select job and requirement or approved non-job purpose. (2) Review own remaining reservation and available quantity. (3) Enter reserved and unreserved issue lines explicitly. (4) Review and submit. (5) Server checks current balances, requirements and ownership of reservations. (6) Commit issue movement(s), consume the relevant reservation(s), update job information and audit. (7) Show current balance and issue reference.
 - **Alternatives:** Reject another job's reserved quantity, excessive unreserved issue, closed job or unapproved excess requirement. For mixed reserved/unreserved issues, all lines commit together or none do. A requirement exception must already be documented and approved; it never overrides stock invariants.
-- **Postconditions:** H decreases by total issued; R decreases only by the amount issued from that job's reservations. No invoice, advance payment or installation scheduling operation.
+- **Postconditions.** H falls by total issued and R falls only by that job's reserved portion. Capture the issue reference for an authorized printable slip if prioritized. Keep installation scheduling and payment external.
 - **Acceptance:** BR-T03/05/06/12/13; AT-01–03. From 10/3/7, issue 2 reserved → 8/1/7.
 
 ### UC-04 — Return or record waste
 
-- **Actor / permission:** FM or MA (`stock.return.post`, `stock.waste.post` as applicable).
-- **Trigger:** Previously issued material is returned or unusable material is identified.
-- **Main flow:** (1) Choose reusable return, in-stock damage/waste, or post-issue waste. (2) Select original issue for return/post-issue waste; select material for in-stock damage. (3) Enter quantity, reason and relevant condition/source evidence. (4) Validate disposition limits, unit, status and reserved-stock conflicts. (5) Commit the appropriate movement or disposition event with audit record. (6) Show resulting stock and job usage/waste information.
-- **Variants:** Reusable return increases H, does not recreate reservation; may reference a closed job. In-stock waste decreases H once; if it conflicts with R, resolve allocation first. Post-issue waste records a disposition but does not reduce H again. A replacement issue may require approved increased job requirement. Show waste as readiness exception pending Q-06.
-- **Failure:** Reject wrong issue/material, cumulative return plus waste exceeding effective original issue, unusable return, invalid precision or unresolved reservation conflict. Cut-remnant representation requires Q-01/Q-06 validation.
-- **Acceptance:** BR-T07–10/18; AT-01/04/05; RBAC-T15. If 3 issued and 1 returned, at most 2 more may be disposed of; subsequent waste of 1 does not change H.
+- Authorized FM/SK returns verified usable material to general stock linked to its original issue, including on terminal jobs. Physically verify continuous usable remnants of guide rails, bottom bars and slats under the 1.00 m guidance and record aggregate usable lengths. No new job reservation is created.
+- For in-stock damage, request a controlled Director-approved write-off with evidence and reason. The proposed conservative rule requires an independent actor. Resolve allocation conflicts, recheck H/R at commit and deduct once upon valid approval.
+- Link post-issue waste to original issue and job. Validate effective issue capacity against cumulative returns plus waste under lock. Waste after issue has no second physical deduction. Preserve original BOM and approved changes, with separate bound authority for replacement or overrun. Keep unsupported approval cases disabled until Q-06 is reviewed.
+
+Covers BR-T07–10/18, AT-01/04/05 and RBAC-T15/25.
 
 ### UC-05 — Reconcile physical stock
 
 - **Actors / permissions:** FM or MA (`counts.record`, `adjustments.request`); a distinct MA (`adjustments.approve`).
-- **Trigger:** Scheduled physical count, reported discrepancy or reconciliation need.
+- **Trigger.** Quarterly full count, monthly high-value spot check or reconciliation need.
 - **Preconditions:** Authorized count; current material/stock version; identified independent approver for adjustment.
 - **Main flow:** (1) Select material and capture expected H and version. (2) Record observed quantity, time, counter and notes. (3) Compute difference observed − expected; store count without changing H. (4) If nonzero, submit pending request with reason and evidence. (5) A distinct approver reviews evidence and latest committed state. (6) On approval, revalidate version, request status and final H ≥ R inside transaction; post adjustment and audit decision atomically. (7) Display posted reference and updated balance.
 - **Alternatives:** Zero difference closes count without adjustment. Approver rejects → no stock effect. Stale count → obtain fresh count or documented reconciliation and reauthorization. If observed stock is below R, retain observation, resolve affected allocations and revalidate evidence before approval. Self-approval or duplicate approval cannot post additional movement.
@@ -109,12 +100,7 @@ The UI may hide inaccessible actions and explain disabled actions, but direct AP
 
 ### UC-06 — Review stock status
 
-- **Actors / permissions:** FM/MA/SV/OV with `materials.read` and `stock.balance.read`; full movements require `stock.movements.read`; dashboard requires `reports.read`.
-- **Trigger:** User needs stock availability or an operational decision.
-- **Main flow:** (1) Open authorized stock lookup or dashboard. (2) Search/filter materials by code/name/category and status as allowed. (3) Display H/R/A with units and low-stock indicator. (4) Authorized users drill into movement history, job readiness or shortage information and review relevant references. (5) Refresh after postings or when needed.
-- **Alternatives:** OV sees only approved lookup fields, not supplier contacts, job details, full history or reports. Unconfigured thresholds shown distinctly; low stock when A ≤ configured threshold. Readiness is not a delivery promise. No unlike-unit aggregate.
-- **Postconditions:** No inventory mutation; user has current committed, scoped information.
-- **Acceptance:** BR-T17; AT-08; RBAC-T09/10. H=4, R=2, threshold=2 → A=2 and flag.
+MA/FM review authorized H/R/A and movement details. SUP uses allowlisted availability and approved job allocation. Exact fields and job scope await Q-03. No supplier, unrestricted history, report or audit access for SUP. Gate 1 Operational Viewer receives active code, name, unit and availability only. Flag low when A ≤ configured threshold and keep pending opening and missing thresholds distinct. Covers BR-T17, AT-08 and RBAC-T09/10/23.
 
 ### UC-07 — Manage accounts
 
@@ -128,23 +114,23 @@ The UI may hide inaccessible actions and explain disabled actions, but direct AP
 
 ### UC-08 — Authenticate and end session
 
-**Actor:** Named staff. **Precondition:** Account provisioned through UC-07. Enter credentials through approved login flow; server verifies active account, establishes secure authenticated session and exposes only permitted navigation. Invalid credentials or disabled accounts are denied without unnecessary disclosure. An active user may change their own password through approved workflow; sign-out invalidates applicable session. A later request checks current status/grants. Recovery is UC-07, not a public administrative bypass. **Postcondition:** Valid scoped session or no session. **Tests:** FR-AUTH-01/02, RBAC-T01/12/19, AT-06.
+Named staff authenticate and receive permitted navigation. On sign-out invalidate the applicable session and clear prior-account data and pending form context from shared views. The next user signs in with their own account. Operation recovery remains with the authorized original actor. Verify invalid credentials, grants and account switching in AT-06 and RBAC-T01/12/19.
 
 ### UC-09 — Maintain catalogue and suppliers
 
-**Actor:** FM/MA with applicable `materials.create/update/archive`, `catalogue.configure`, `suppliers.create/update/archive` permissions. Select create/update/archive, enter approved code/name/category/unit/precision/threshold or supplier reference/details, validate and commit master-data change with audit. Reject duplicate code, unsupported precision, unsafe reinterpretation of historical units or archive when H/R nonzero or unresolved transaction remains. Supplier archiving retains receipt history. Used units cannot be deleted or silently changed; no automatic unit conversions. **Postcondition:** Current catalogue and history consistent; archived materials excluded from routine new transactions. **Tests:** FR-MAT-01–04, FR-SUP-01, FR-ADM-01, BR-T14, AT-08.
+FM/MA maintain the approved Q-01 catalogue profile and Q-08 supplier fields. Storekeeper maintenance needs scoped delegation. Validate unique material codes by meaningful specification, approved base unit/precision and authorized threshold edits. Preserve historical quantities and archived supplier/material references. Supplier contacts are restricted. Covers FR-MAT-01–04, FR-SUP-01 and FR-ADM-01.
 
 ### UC-10 — Create, activate and maintain job
 
-**Actor:** FM/MA (`jobs.create`, `jobs.update`, `jobs.activate`; `jobs.exception.approve` for MA). Create draft using unique job card reference, optional description and planned date; add positive requirements in approved units. Confirm authorized business step (quotation/payment handled externally), activate, and display readiness. Update requirements subject to committed quantity constraints. Reject duplicate reference and unsupported state changes. If reducing requirements below commitments, release excess reservations first or obtain documented management exception, with distinct approver pending Q-03/Q-05. No exception allows negative availability or over-disposition. **Postcondition:** Draft or active job and auditable requirements; activation alone changes no stock. **Tests:** FR-JOB-01/02/05, BR-02–04/14, RBAC-T14.
+After external measurement, quote, acceptance and advance, create draft using unique external job reference and short title. Estimator, FM or authorized delegated staff prepares exact requirements (`Q04-D1`). FM signs off digitally (may approve a self-prepared draft per `Q04-D2`; optional external signed reference per `Q04-D3`) to freeze the first approved BOM and activate atomically with maximum eligible initial allocation (`Q05-D1`–`D3`). Later attributable revisions preserve commitments. Excess issue, replacement or reduction below commitments needs reviewed bounded authorization. Covers FR-JOB-01–05 and BR-T19.
 
 ### UC-11 — Complete or cancel job
 
-**Actor:** FM/MA (`jobs.close`; `jobs.exception.approve` if exception required). Review remaining requirements, issues, returns, waste and open exceptions; select completion or cancellation with required reason (and accepted discrepancy where applicable). Resolve required exceptions before closure. Commit terminal status and release all outstanding reservations atomically; retain all prior movements. Draft cancellation is permitted; no new allocation or issue for closed jobs. Cancellation does not return issued material automatically; use UC-04 for verified returns/waste or UC-13 for corrections. Reopening deferred. **Postcondition:** Completed/Cancelled job with R cleared for that job. **Tests:** AT-07, BR-T15, RBAC-T14/15.
+The Factory Manager digitally authorizes ordinary completion after installation, customer handover and supervisor confirmation under Q04-D4. Review material usage with current readiness evidence. Completion in IMS-023 requires effective issues equal to approved demand. Draft cancellation records a reason and preserves the draft. Active cancellation requires zero effective net issued. Either closure releases unused reservations atomically under Q05-D6. Authorized returns remain separate and retain their source links after closure. Covers FR-JOB-06, AT-07 and BR-T15. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
 
 ### UC-12 — Prepare and approve opening stock
 
-**Actors:** FM/MA (`opening.prepare`), distinct MA (`opening.approve`, proposed). Confirm count baseline, approved material mapping, base units, unique opening identity and company sign-off. Prepare manual entry or validated spreadsheet preview if optional bulk import implemented. Review quantity/code/unit errors; reject invalid batch before stock commit. Independent approver validates current migration state and approved source, commits opening movements and audit atomically; duplicate baseline identity cannot post twice. No direct balance overwrite or unverified historical reconstruction. Opening quantities of zero may be represented without zero-quantity movement; record approved baseline evidence. **Postcondition:** Reconciled opening ledger or no posting. **Tests:** AT-09, BR-09/15, BR-T01/13/14, RBAC-T18. Q-07 and sign-off block live migration.
+FM or authorized SK prepares manual opening from the full physical count with signed count-sheet references. Group categories within 100 lines and 128 KiB, with traceable evidence for split batches. A distinct Director approves each batch atomically, including on mobile. Establish once, preserve verified zero vs pending and distinguish observation, effective and recorded dates. Optional import only prepares validated drafts. Company confirms a first-of-month cutover after readiness. Covers AT-09, BR-09/15 and RBAC-T18.
 
 ### UC-13 — Correct posted transactions
 
@@ -152,32 +138,29 @@ The UI may hide inaccessible actions and explain disabled actions, but direct AP
 
 ### UC-14 — Review reports and audit evidence
 
-**Actors:** MA/FM/SV (`reports.read`), MA/FM (`reports.export` if implemented), MA (`audit.business.read`), SA (`audit.security.read`). Select authorized report (balances, movements, job usage, discrepancies), filters and period. Show units and current/as-of meaning; reconcile totals to ledger; do not use current reservations as historical values. Optional trend report groups comparable materials/units. Optional export matches authorized filters and prevents formula injection. Audit review exposes only business or security scope granted; actors and evidence retained, secrets omitted; no audit mutation. **Postcondition:** Read-only report or controlled export; no balance changes. **Tests:** FR-RPT-01–04, FR-AUD-01/02, AT-08/09, RBAC-T09/10/22.
+MA and FM see the eight FR-RPT-02 report areas, starting with current stock and date ranges. Show units, shortage and original BOM/revisions versus issues, returns and waste. Historical A needs matching effective-date H/R streams and an agreed recorded cutoff. Q-09 sets CSV/PDF/print and period priorities. Output follows the same authorized data filters and safe CSV formatting. Use distinct audit scopes. Business audit remains proposed Management-only while Q-03f is open. Security audit is designated-admin scope. Covers FR-RPT-01–04, FR-AUD-01/02, AT-08 and RBAC-T22.
 
 ## 6. Integrated workflows
 
 ### 6.1 Job fulfillment and material readiness
 
+The confirmed atomic activation interaction (`Q05-D1`–`D5`) commits BOM sign-off, activation and maximum eligible initial allocation together.
+
 ```mermaid
 flowchart TD
-    A[Approved external job card] --> B[Create draft and requirements]
-    B --> C[Activate job]
-    C --> D[Review requirements and availability]
-    D --> E{Enough available?}
-    E -->|Yes| F[Reserve explicit quantity]
-    E -->|No| G[Show shortage; consider partial allocation]
-    G --> H[Manager coordinates replenishment outside IMS]
-    H --> I[Receive verified delivery]
-    I --> D
-    G -->|Partial allocation chosen| F
-    F --> J[Issue verified materials]
-    J --> K[Record applicable return or waste]
-    K --> L{Usage and exceptions reconciled?}
-    L -->|No| D
-    L -->|Yes| M[Complete job and release remaining reservations]
+    A[Confirmed external job] --> B[Prepare exact requirements]
+    B --> C[Factory Manager reviews BOM and allocation]
+    C --> D[Commit sign-off, activation and available reservation]
+    D --> E[Show shortages and reserved coverage]
+    E --> F[Issue as needed including installation]
+    E --> G[Factory Manager reviews priority or replenishment]
+    G --> E
+    F --> H[Record returns or approved waste]
+    H --> I[Verify handover and reconcile use]
+    I --> J[Complete and release remaining reservations]
 ```
 
-Cancellation can occur from draft or active state through UC-11. Reserved material remains physically on hand until issued. Direct unreserved issue is allowed under UC-03; reservations are not mandatory for every issue. Procurement and installation scheduling decisions remain outside IMS.
+Cancellation releases unused reservations through UC-11. Non-job issues retain approved internal purposes.
 
 ### 6.2 Reconciliation and independent approval
 
@@ -203,33 +186,28 @@ Each scenario starts from independent synthetic data unless stated. The existing
 
 | Scenario | Actor sequence and action | Observable expected outcome | Trace |
 |---|---|---|---|
-| WF-01 Normal job | FM receives 10 motors, creates active job requiring 3, reserves 3, issues 3, returns 1, reviews usage and closes with approved reconciliation of remaining requirement if needed | 10/0/10 → 10/3/7 → 7/0/7 → 8/0/8; net issued 2, job history intact | UC-01–04, 10–11; AT-01/07 |
+| WF-01 Normal job | FM receives 10 synthetic units, signs off a job for 3 and activates through reviewed allocation, issues 3, returns 1 and reconciles after handover | 10/0/10 → 10/3/7 → 7/0/7 → 8/0/8, original BOM and job history retained | UC-01–04, 10–11, AT-01/07 |
 | WF-02 Shortage | Job A reserves 3 of 10; Job B requests 8 unreserved | Reject; 10/3/7 unchanged; user can explicitly revise quantity | UC-02/03; AT-02, BR-T05 |
 | WF-03 Waste | Issue 3; return 1; record post-issue waste 1; attempt return 2 more | First return increases H once; waste does not decrease H; excess return rejected | UC-04; AT-04 |
 | WF-04 Count approval | FM records count 8 versus H=10; submits −2; distinct MA approves valid pending request | H=10 until approval; H=8 after exactly one adjustment | UC-05; AT-05/06 |
 | WF-05 Stale count | Count at H=10; receipt 2 before approval | No stale approval; reconcile and reauthorize | UC-01/05; BR-T11 |
 | WF-06 Cancellation | Active job with 3 reserved and prior issue; cancel with reason | Remaining reservation released; issued stock not automatically returned | UC-11; AT-07 |
-| WF-07 Access and revocation | SV attempts direct posting; FM loses role before later request; SA attempts business report without business role | All unauthorized requests denied, no mutations or leaked data | UC-06–08; AT-06 |
+| WF-07 Access and revocation | SUP tries posting and supplier or unrelated job detail. SK posts and retries, then loses grant. SA tries business report without grant | Only scoped fields/actions allowed. Revocation hides old result | UC-06–08, AT-06 |
 | WF-08 Migration | Invalid opening batch; correct and obtain approved baseline; retry same operation | Invalid batch posts nothing; approved baseline posts once | UC-12; AT-09 |
 | WF-09 Concurrent posting | Two operators each issue 6 against 10 available | At most one succeeds; no negative stock; failed operation leaves no partial posting | UC-03; AT-03 |
 | WF-10 Traceability | MA reviews issue, related return/waste, adjustment and correction | Original references, actors, reasons and audit trail available; report reconciles | UC-13/14; AT-04/08 |
+| WF-11 Partial activation | Approved demand exceeds live A, or competing allocation changes preview | Partial reservation and shortage commit together through reviewed path. Stale action does not activate job | Q-05, UC-02/10 |
+| WF-12 Opening mobile and shared sign-out | Authorized SK prepares a split category batch, Director reviews on smartphone, store users switch named accounts | Acted-on batches are attributable, verified zero stays distinct and previous user data is inaccessible | Q-07/10, UC-08/12 |
+| WF-13 Receipt evidence and dates | Retry committed key, then submit new operation with repeated evidence or disallowed date | Original lawful replay is preserved. New requests apply reviewed controls without partial effects | Q-08/12, UC-01 |
+| WF-14 Write-off and printed evidence | Attempt unapproved write-off, then independently approve valid evidence. Print authorized slip/summary if prioritized | Only approved write-off changes stock. Printed fields reflect authorized record scope | Q-06/09/10, UC-03/04/14 |
 
-## 8. Open decisions and design handoff
+## 8. Open policies and verification handoff
 
-| Pending decision | Affected use cases | Consequence |
-|---|---|---|
-| Q-01 / Q-02: actual units, precision and locations | UC-01–06, 09, 12 | Final domain and database scope |
-| Q-03: edit rights, approvals, user administration | All; especially UC-05, 07, 12, 13 | Company authorization before production |
-| Q-04 / Q-05: job card, activation, reservations and closure | UC-02/03/10/11 | Lifecycle and requirement exception rules |
-| Q-06: remnants, damaged stock, post-issue waste and readiness | UC-04/05/10/11 | Disposition and replacement behavior |
-| Q-07 / Q-08: opening baseline, delivery references | UC-01/12 | Migration and receiving data |
-| Q-09 / Q-10: reports, thresholds and usage conditions | UC-06/14 | Screens, report acceptance and performance targets |
-| Q-11 / Q-12: hosting/ownership, dates, deferred scope | UC-01/07/12/14 and all operational access | Release and handover decisions |
-
-Resolve schema-blocking questions before finalizing the physical ERD. In the meantime, the proposed defaults support an isolated synthetic-data prototype. The next document is `../architecture/system-architecture.md`, followed by the domain model, database design and API contracts. Keep the requirement, rule, permission and use-case IDs in development issues and tests. Do not claim any scenario has passed until implemented and executed.
+Use the [company questionnaire](company-validation.md#company-follow-up-questionnaire) for exact role scopes, sign-off/reservation interaction, write-off/waste authority, closure evidence, duplicate/dating rules and output priorities. Verify devices, training, opening and operating ownership through UAT and deployment. The [Gate 1 record](../testing/gate-1.md) supplies historical evidence. New scenarios need their own execution.
 
 ## Revision history
 
 | Version | Date | Change |
 |---|---|---|
 | 0.1.0 | 2026-11-30 | Initial use-case elaboration, shared failure contract and UAT workflows |
+| 0.2.0 | 2026-12-06 | Reconciled company roles, stock and job workflows, reporting and UAT scenarios. |

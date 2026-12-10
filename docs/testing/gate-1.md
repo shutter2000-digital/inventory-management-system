@@ -1,5 +1,7 @@
 # IMS-018 — Gate 1 verification
 
+This record describes Gate 1 engineering verification. The subsequent [IMS-001 company register](../requirements/company-validation.md) gives current validation decisions and proposed compatibility work.
+
 This guide covers the synthetic opening-to-receipt workflow for [IMS-018](https://github.com/shutter2000-digital/inventory-management-system/issues/18).
 
 ## Baseline and verification scope
@@ -235,16 +237,4 @@ Use `ims_compose down --volumes` for the disposable project started by this guid
 
 ## Company validation and Gate 2
 
-The [SRS decision register](../requirements/SRS.md#11-outstanding-decisions-and-validation-questions) and [IMS-001](https://github.com/shutter2000-digital/inventory-management-system/issues/1) remain open. The following choices gate irreversible domain or schema decisions.
-
-| Question | Confirmation needed |
-| --- | --- |
-| Q-01 | Real material codes, categories, units and precision, including slat and paint measurement and any conversions. |
-| Q-02 | Single logical stock location and whether finished, damaged or remnant stock needs a distinct identity or location. |
-| Q-04 | Job-card reference and uniqueness scope, required fields, activation event and requirements estimation. |
-| Q-05 | Reservation authority and priority, partial issues, shortages, cancellation and release behavior. |
-| Q-06 | Usable returns, cut remnants, loss dispositions and replacement requirements. |
-
-Q-03 and Q-07 cover named permissions, independent approver availability, observation and sign-off, and approval of new zero baselines. Q-08 covers delivery references, supplier contact scope and supplier-less receipts. Q-09 and Q-10 cover thresholds, viewer disclosure, reports, devices and language. Q-11 covers hosting, operational ownership, retention, backups and recovery. Q-12 covers Colombo current-day posting, backdating and deferred procurement, costing and serial requirements.
-
-[IMS-019](https://github.com/shutter2000-digital/inventory-management-system/issues/19) can use the existing stable material ID, base unit, exact decimal rules and physical transaction executor for synthetic design and tests. Model the proposed Draft/Active lifecycle, a unique external job reference and versioned material requirements. Keep future writes behind the job lock phase, ordered before stock positions, and integrate durable reservation events with release, revision, audit and operation receipts in the same transaction. Requirements cannot fall below existing commitments without a reviewed exception contract. Current fail-closed behavior covers unavailable job locks and runtime reserved-quantity writes. Confirmation of the five questions above is needed before committing production schema or irreversible business rules.
+IMS-001 reconciled company requirements against this verified engineering snapshot. See the [decision register](../requirements/company-validation.md), [Gate 1 impact matrix](../requirements/company-validation.md#gate-1-implementation-impact) and [IMS-019 readiness assessment](../requirements/company-validation.md#gate-2-transaction-readiness). Gate 1 evidence remains tied to the recorded commits and run results. The company still needs device and workflow UAT and a separate live authorization. Future changes to role projections, repeated delivery evidence or backdating require their affected-slice regression evidence.

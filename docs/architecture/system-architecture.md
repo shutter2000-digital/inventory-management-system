@@ -2,16 +2,16 @@
 
 **Organization:** Shutter 2000 Plus (Pvt) Ltd  
 **Project:** NexaDigital — IS3200 Go-Digital Project  
-**Version:** 0.1.0  
-**Date:** 2026-11-30  
-**Status:** Proposed technical baseline for team review; company-dependent scope and production decisions remain open  
+**Version:** 0.2.0\
+**Date:** 2026-12-06\
+**Status:** Gate 1 engineering baseline and reconciled company target\
 **Canonical path:** `docs/architecture/system-architecture.md`
 
 ## 1. Purpose and design drivers
 
-This document defines the technical architecture for the internal Inventory Management System (IMS). It derives from [SRS.md](../requirements/SRS.md), [business-rules.md](../requirements/business-rules.md), [roles-and-permissions.md](../requirements/roles-and-permissions.md), [use-cases.md](../requirements/use-cases.md) and the original repository AGENTS.md scaffold. These requirements documents remain authoritative for their respective business and authorization rules. This architecture proposes implementation choices, not new company-approved procedures. No implementation, benchmark or deployment has yet been verified by this document.
+This document defines the internal IMS architecture. The [SRS](../requirements/SRS.md), [business rules](../requirements/business-rules.md), [roles](../requirements/roles-and-permissions.md), [use cases](../requirements/use-cases.md) and [company decision register](../requirements/company-validation.md) define the reviewed scope. [Gate 1 verification](../testing/gate-1.md) records the exercised engineering baseline. Later workflows require their own implementation and evidence.
 
-The system must maintain a dependable representation of usable stock, support job-linked material usage, enforce current access permissions, and provide traceable operational information. A stock count is an observation rather than a balance edit. The proposed MVP assumes one logical usable-stock location, named staff accounts, desktop-first online use and manual job reservations. These assumptions are subject to Q-01–Q-12 in the SRS.
+The company confirmed one usable-stock position per material, named staff, an online responsive English UI, verified manual opening and immediate job reservation when approved requirements are ready. The modular monolith, PostgreSQL transaction boundary and immutable physical ledger apply to both the Gate 1 implementation and Gate 2 design. Role changes, approval scopes, receipt evidence and dates have specific open policies.
 
 ### 1.1 Quality attributes and decisions
 
@@ -19,7 +19,7 @@ The system must maintain a dependable representation of usable stock, support jo
 |---|---|---|
 | Atomic stock operations | Single PostgreSQL database and transaction boundary; immutable movement history and transactional balance projection | FR-STK-07/08, BR-01–03, BR-15, NFR-02 |
 | Prevent double allocation and disposition | Explicit reservation and issue references, serialized conflicting updates and domain validation | FR-JOB-02–06, FR-STK-05/06, BR-02–06 |
-| Current authorization | Server-side session validation, permission policies and independent approval checks | FR-AUTH-01–04, NFR-01, RBAC-T01–22 |
+| Current authorization | Current server sessions, permission policies, scoped projections and independent approval | FR-AUTH-01–04, NFR-01, RBAC-T01–25 |
 | Low operating complexity | Modular monolith, browser client, one relational database, repeatable deployment | NFR-07/08 |
 | Reliable operation over unstable networks | Durable operation identifiers; explicit uncertain outcomes; safe retry | NFR-09, BR-15 |
 | Useful and trustworthy reports | Reconciled read models, explicit units, date cutoffs and scoped exports | FR-RPT-01–04 |
@@ -88,7 +88,7 @@ The table describes the target stack. See the [foundation setup](../../README.md
 | Local environment | Docker Compose; pnpm lockfile | Consistent DB and development setup |
 | CI/CD | GitHub Actions | Build, test and package checks; manual production release authorization |
 
-Avoid mandatory MediatR, generic repositories, AutoMapper, separate event infrastructure or a global state library unless a concrete need emerges. Use straightforward feature handlers and explicit mapping. Libraries for spreadsheets are optional until import/export format is confirmed; review licensing and security before selection. CSV/manual opening entry can fulfill the MVP baseline without requiring XLSX support. Use .NET package versions matching the target framework and provider compatibility.
+Use straightforward feature handlers and explicit mapping. Optional import uses approved manual opening drafts. CSV satisfies Excel-compatible export, with PDF and print priority under Q-09c. Review dependencies before selecting format tooling.
 
 ## 5. Backend design
 
@@ -191,9 +191,9 @@ Within Domain and Application, use feature folders such as `Inventory`, `Jobs`, 
 
 ### 7.1 Authoritative records and projections
 
-Use a committed physical stock movement ledger for on-hand H, active unconsumed reservation records/events for R and derive available A = H − R. Use a balance projection per material (one logical stock location for MVP) to support efficient reads and lockable writes. The projection is derived state; it is never independently editable. Persist reservation history sufficiently to reconstruct historical availability if offered. Do not label current reserved quantity as historical.
+Use the committed physical ledger for H and active reservation records/events for R, with A derived as H − R. One lockable position per material covers the confirmed factory scope. Writes maintain the projection transactionally. Reconstruct historical availability from matched event streams.
 
-Maintain exact decimal quantities end-to-end in C# and PostgreSQL `numeric`. Determine storage precision/scale and per-unit allowed decimal places in domain/database design after Q-01. Reject invalid precision before persistence to prevent database rounding. Transport quantities as validated decimal strings in API JSON (proposed), avoiding JavaScript binary-float arithmetic for stock decisions; render server-calculated quantities and units. Do not mix unlike units in reports. Internal IDs are distinct from human-readable material codes and job references; ID types and constraints belong in the ERD.
+Use exact C# decimals and PostgreSQL `numeric` with scale checks through six places. Configure company units with at most two decimal places for continuous measures and normally integers for counts (Q-01). Validate submitted scale before persistence. Transport decimal strings and display server-calculated quantities and comparable units. Human material codes and external job references are separate from stable internal identities.
 
 ### 7.2 Atomic command processing
 
@@ -223,9 +223,11 @@ sequenceDiagram
 
 Default proposal: PostgreSQL READ COMMITTED with explicit row locks for write contention. Every writer of stock, jobs, requirement/disposition limits, and relevant approvals must use the same transaction and lock protocol. Use a pre-created balance row when each material is created (including zero balance). Lock job rows before affected material balance rows, both in sorted stable ID order; then lock dependent reservation, issue/disposition or approval records in a defined order. For operations spanning multiple jobs/materials, determine the complete affected set first. Revalidate it after locking; if changed, abort and retry the whole transaction rather than extending lock order ad hoc. Catalogue archive/unit changes and stock posting must coordinate on the same material lock. Count/approval and correction must use the same protocol. Job closure locks the job and all affected material rows before releasing reservations. All writes require fresh state read inside the transaction, not data from a previous UI query. The exact SQL and version columns belong in database design; verify deadlock behavior in integration tests.
 
-Verified receipts lock positions, materials, categories, units and the linked supplier, then verify durable opening evidence and stage all lines through the transaction kernel. Stock balance and history pages use PostgreSQL Repeatable Read for a consistent observation of the page count and its rows. Operational Viewer availability uses an independent code-based projection of the committed stock position. [Receipt and visibility ADR](../adr/018-stock-receipt-evidence-and-visibility.md)
+Verified receipts lock positions, materials, categories, units and the linked supplier, and verify durable opening before staging. Add the reviewed Q-08 supplier-scoped duplicate evidence guard after an authorized committed replay check and inside the locked new receipt path. A supplier ID survives archive. Check existing evidence before any new database uniqueness mechanism. Stock balance/history pages use PostgreSQL Repeatable Read for a consistent page; Gate 1 Operational Viewer receives a separate code-based projection. [Receipt ADR](../adr/018-stock-receipt-evidence-and-visibility.md)
 
-IMS-014 supplies the shared executor, authorized receipt recovery, the physical position planner, and the PostgreSQL position/material locks and ledger. The job lock and reservation persistence phases depend on their future job model and fail closed in the current kernel. [Transaction kernel ADR](../adr/015-stock-transaction-kernel.md)
+IMS-014 provides the shared executor, authorized recovery, exact stock planner and PostgreSQL position/material locks. IMS-019 adds draft identity, immutable requirement revisions and real job roots to the same lock plan. IMS-020 adds durable `ims.reservations` and immutable `ims.reservation_events`, `IStockWriter.StageReservations` (advancing `stock_positions.version` once per affected material while preserving `on_hand` and `physical_version`, including net-zero cross-job reallocations), dependent-row locking (immutable `job_requirements` read under the locked parent `jobs` rows without granting `UPDATE` on `job_requirements` to `ims_runtime`, and owned `reservations` locked with `FOR NO KEY UPDATE`), deferred commit-time reconciliation triggers, read-only draft allocation previews, and runtime reserve/release/reallocate commands. Following confirmed Q-04/Q-05 policy (`Q04-D1`–`D4`, `Q05-D1`–`D6`), `JobActivationCommands` (`POST /api/v1/jobs/{id}/activate`) commits atomic BOM approval, automatic maximum initial allocation and `draft -> active` transition under narrow `ims_runtime` column grants and triggers. IMS-021 adds `IStockWriter.StageIssue` (`POST /api/v1/stock/issues`) staging combined physical issue movements and `consumed` reservation events atomically (advancing both `physical_version` and `version` once per affected material while keeping `StagePhysical` rejecting job-bearing lock plans). [Job drafts ADR](../adr/019-job-draft-revisions.md) · [Reservations ADR](../adr/020-stock-reservations-and-activation-gate.md) · [Stock issues ADR](../adr/021-source-aware-stock-issues.md) · [Confirmed activation ADR](../adr/022-confirmed-job-activation-and-sign-off.md)
+
+IMS-022 uses the same executor and canonical job and position locks for `IStockWriter.StageReturn`. Original issues and committed dispositions are read under those parent locks. One operation stages the positive physical movements, immutable dispositions, and audit and receipt outcome. PostgreSQL applies one physical and projection revision per affected material and reconciles the aggregate without a reservation adjustment. [Reusable returns ADR](../adr/023-reusable-returns-and-issue-dispositions.md)
 
 IMS-015 uses the same executor for manual opening drafts, submission and independent decision. It locks positions, materials and units before opening batch records. Approval commits establishment evidence, applicable physical movements, projection revisions, audit and receipt in one transaction. [Manual opening ADR](../adr/016-manual-opening-establishment.md)
 
@@ -239,9 +241,9 @@ A timed-out connection may have committed. Client retains the original ID and pa
 
 ### 7.4 Counts, approval and audit
 
-Record expected H, count timestamp and stock version when observing physical quantity. Use a version that detects relevant physical movement since count (even if net stock is unchanged); on approval recheck the count version, current reservations, request status and distinct approver inside the posting transaction. If stale or H after adjustment would be below R, return a conflict requiring new reconciliation or authorized reservation resolution. Approval of opening/correction is likewise independent under proposed permissions. Store business audit in the same transaction as the business change. Security denial and system error diagnostics may be recorded separately without implying a successful stock operation.
+Record expected H, count time and the physical ledger version, including changes from offsetting movements. On independent Director approval of opening or count adjustment, recheck the persisted requester, current evidence, request status and reservations under lock. Controlled write-off, post-issue waste and job exceptions need approved Q-06 authority and explicit bound evidence. Keep unapproved paths disabled. Record business audit with business writes. Security denial and system diagnostics may be recorded separately.
 
-Record server UTC timestamp, separate effective date, authenticated actor, action, reason and references. Display in Asia/Colombo. No backdating for routine postings in proposed MVP. Use consistent date cutoffs for historical queries. As-of H and R should be reconstructed from events up to a clearly defined cutoff; if reservation history is unavailable, label only historical on-hand and do not misrepresent availability. Report waste and shortages as explicit exceptions rather than claim operational readiness solely from net issue.
+Use separate effective business date, actual recording, approval and commit timestamps. Record physical occurrence evidence under the reviewed Q-12 policy. Current-day validation stays in place until delayed-entry controls are implemented. Rerun live stock and grant checks at actual commit. Historical reports identify effective cutoff and recorded boundary in a consistent snapshot with matched H/R streams. If R history is unavailable, report only reconstructable H for that period. Wastage and shortages remain explicit.
 
 ## 8. Authentication, authorization and security
 
@@ -258,7 +260,7 @@ Load current account status, session validity and effective role grants from aut
 - Deny by default; distinguish 401 and 403 and hide resource existence when scoped access requires it. Reject unauthorized lines atomically. No broad administrative bypass of stock invariants.
 - Validate API input, content type, length, quantity precision and entity references. Use parameterized queries/EF Core; avoid raw interpolated SQL. Limit bulk input size and row counts. Preview/validate untrusted CSV, disallow formula evaluation, neutralize spreadsheet formula injection on export. No direct upload to a publicly served path.
 - Configure restrictive security headers, content security policy compatible with SPA, no sensitive response caching, no verbose production exception details, and request limits. Use separate configuration/secrets per environment.
-- Business/security audit scopes are distinct. Application has no audit delete/update endpoint. Least-privilege database runtime account cannot change schema; migration role separate. Protect backups, restrict access to production and rotate secrets. Do not claim tamper-proof records against infrastructure administrators; document access and retention controls.
+- Scope business/security audit independently. Q-03 and Q-09 disagree on Factory Manager business audit. Propose Management-only business retrieval and designated-admin security retrieval until resolved. Keep audit storage immutable to routine runtime operations.
 - No real company data, secrets, raw interview transcripts or unapproved assets in repository, demo seed or logs. Synthetic development fixtures only. Retention/privacy and hosting obligations require company approval.
 
 ## 9. API and frontend design conventions
@@ -284,7 +286,7 @@ Use consistent Problem Details responses containing safe title/detail, status, s
 
 Use feature-oriented components, hooks, route pages and typed API clients. Centralize query keys, auth capability checks and error mapping. Use one application shell with navigation based on current permissions; an unauthorized API response must be handled even if the route was visible. Use TanStack Query for server state; local component/form state for draft input. Invalidate and refetch affected stock, job readiness, reports and dashboard queries after successful mutation; do not optimistically adjust stock. Disable duplicate clicks while posting, but rely on backend idempotency. Provide clear loading, no-data, validation, stale-state, forbidden and unknown-outcome states. Recover from a 401 by sign-in without silently repeating a mutation. Offer a refresh or modest polling for shared stock views; no WebSocket or live push requirement is established.
 
-Design desktop-first for stock lookups, multi-line forms, history filters, job/material detail and approvals. Clearly display quantity and unit, on-hand/reserved/available labels, reasons, actor and posting status. Accessible keyboard navigation, semantic tables and controls, visible focus and non-color-only statuses. English provisional, validate with staff; store text safely and use unambiguous Asia/Colombo dates. Render responsive enough for smaller displays without committing to a mobile app. Do not place application business authorization or stock arithmetic solely in browser code.
+Design routine store forms for desktop/laptop and practical Director approval for smartphone. Show exact units, balances, role-appropriate actions and statuses in English with Colombo business dates. Clear prior user scoped data on shared workstation sign-out. Company expects 2–4 concurrent users and 15–30 daily transactions. Preserve the separate synthetic load target and test actual company devices in UAT.
 
 ## 10. Deployment and environments
 
@@ -308,7 +310,7 @@ flowchart LR
 | Demo/staging | Separate deployment and synthetic or expressly authorized anonymized data; verify workflows and migration/restore |
 | Production | Company-approved hosting, HTTPS domain, named accounts, approved opening data, restricted database network and backup ownership |
 
-Proposed production topology: one reverse proxy/static host and API container/process with private PostgreSQL connectivity; database may be managed or self-hosted. Use a managed database if cost, access, backup/recovery and ownership justify it; do not assume Supabase/Vercel/any free plan is acceptable or sufficient. Confirm Q-11 including recurring costs, internet connectivity, data residency, ownership, domain and support. Single host is not high availability; do not promise continuous service. Database storage must persist independent of container lifecycle. Restrict ports to required traffic; no public database access by default. Maintain versioned migrations applied as an explicit release step, not simultaneously by multiple app instances. Back up and test migration before upgrade. Use forward-compatible migration strategy where practical; rollback plan must address data compatibility, not just revert the image.
+Use company-owned and funded cloud accounts and an authorized company IMS subdomain when selected. A same-origin HTTPS host and private PostgreSQL connectivity are the proposed topology. Confirm provider, budget, data handling and support owner with Management and designated IT. Use protected persistent storage and distinct migration/runtime roles. Apply versioned migrations as a release step, verify backup and upgrade on staging, and account for data compatibility during rollback.
 
 Use `infra/compose.yaml` for reproducible local services. Add Dockerfiles and deployment configuration only when stack setup/hosting choice is agreed. Provide `.env.example` placeholders and environment variable documentation; keep secrets out of Docker layers and version control. Run containers with least privilege where practical. Capture build commit SHA, migration version, environment, acceptance evidence and owner for each release. Production release requires explicit authorization; academic demonstration can remain staged.
 
@@ -327,7 +329,7 @@ SRS NFR-03 proposes p95 <= 2 seconds for routine balance/search and stock postin
 
 The foundation CI verifies pinned builds, type checking, tests, PostgreSQL migrations and the same-origin Playwright stack. It checks generated OpenAPI and TypeScript drift and exercises the typed authentication client against a disposable account. [Local verification commands](../../README.md#checks)
 
-Use structured sanitized application logs with correlation and operation IDs, request duration, error class and health status. Keep business audit separate from logs; redact secrets/personal data. Provide minimal liveness and dependency readiness checks without exposing internals. Monitor failed postings, authorization anomalies, DB capacity/backup status and projection consistency. A discrepancy should trigger investigation rather than automatic business correction. Follow NFR-05 proposed daily backup, RPO 24h and RTO 4h, subject to hosting and company approval. Verify actual restore on isolated database and run integrity/reconciliation checks; document recovery time, acceptable data loss and ownership. Do not promise those targets until tested.
+Use sanitized logs and operational health for failed postings, authorization anomalies, DB and backup status, and projection integrity. Automate daily PostgreSQL backups and rehearse isolated restore. Record backup age (RPO at most 24 hours), restoration start and service/verification completion (the agreed target within 4–8 business hours), recovery ownership and ledger/projection/permission checks. Keep encrypted backup rotation separate from data retention. Management and IT set final record-class retention under the company-stated approximately 5–7 year minimum. Do not enable audit, ledger or receipt pruning without a reviewed policy.
 
 ## 12. Architecture decisions, risks and implementation order
 
@@ -339,24 +341,23 @@ Record consequential decisions in separate `docs/adr/` files after review; the t
 | ADR-002 | Immutable ledger plus transactional balance projection | Q-01/02/05/06; domain and ERD review |
 | ADR-003 | PostgreSQL transaction/locking and idempotency strategy | Concurrency integration spike; API and DB design |
 | [ADR-004](../adr/004-identity-persistence.md) | Staff identity persistence and initial administrator provisioning | Persistence implemented in IMS-006. IMS-007 and IMS-008 cover sessions, antiforgery, and permissions. |
-| [ADR-011](../adr/011-authorization-foundation.md) | Permission policies, projection scopes and transactional guards | Implemented foundation. The company permission matrix and operating policies await validation. |
-| [ADR-005](../adr/005-same-origin-and-local-persistence.md) | Same-origin packaging and database setup | Local implementation; production hosting, ownership and restore await Q-11 |
+| [ADR-011](../adr/011-authorization-foundation.md) | Permission policies, projection scopes and transactional guards | Gate 1 verified. Q-03 requires reviewed Storekeeper and Supervisor grants and field scopes. |
+| [ADR-005](../adr/005-same-origin-and-local-persistence.md) | Same-origin packaging and database setup | Local baseline. Confirm company-owned deployment and recovery plan under Q-11. |
 | ADR-006 | Quantity transport, unit precision and time semantics | Q-01/06/12, API contract |
 | ADR-007 | Opening migration, independent approval and data cutover | Q-03/07; approved sample and opening count |
 | [ADR-008](../adr/008-radix-shadcn-ui.md) | Radix shadcn/ui and semantic theme | Implemented in the development foundation; company branding and accessibility acceptance follow UX-D04 |
 | [ADR-009](../adr/009-neon-development.md) | Neon and PowerShell launcher for daily development | Dedicated synthetic development databases. Production hosting requires Q-11. |
 | [ADR-010](../adr/010-staff-authentication.md) | Staff cookie authentication, revocable sessions and antiforgery | IMS-007 engineering baseline. Company policy and operations remain open. |
 
-Open issues: confirm physical stock locations and remnant semantics before locking schema (Q-01/02/06); job references and reservation acceptance (Q-04/05); role and independent approval availability (Q-03); opening data/delivery references (Q-07/08); reports/device/language expectations (Q-09/10); hosting/retention/support (Q-11); effective dates and deferred cost/serial/purchase scope (Q-12). Use synthetic defaults for implementation spikes. If scope changes, revise requirements, domain, ADRs and tests together. No production use without company approval and operational acceptance.
+Review Q-03 role and audit scope, Q-06 exception authority, Q-08 receipt evidence policy, Q-09 outputs, Q-11 operational ownership/retention and Q-12 effective-date semantics as detailed in the [decision register](../requirements/company-validation.md) (Q-04/Q-05 policy decisions are confirmed and recorded in [ADR-022](../adr/022-confirmed-job-activation-and-sign-off.md)). Apply the appropriate gate before enabling behavior.
 
 ### 12.1 Delivery sequence
 
-1. Review this architecture and confirm stack with team. Record unresolved decisions. Initialize solution/projects, SPA, Compose PostgreSQL, lint/build and CI checks with synthetic fixtures.
-2. In parallel, derive `domain-model.md` from business rules, define consistency boundaries, then produce `database-design.md` (ERD, constraints, precision, locking and migration). Review before locking physical schema.
-3. Define `api-design.md` and generated contracts; establish shared permission and error conventions. Frontend wireframes and mock contracts can proceed in parallel.
-4. Implement first vertical slice: named staff login and permission checks, material catalogue, verified opening/receipt, stock lookup, ledger and transactional audit; prove real DB concurrency and idempotency before expanding.
-5. Extend job requirements/reservations, reserved and unreserved issues, returns/waste, counts/approval/corrections, reports and migration. Include negative and concurrency tests for each slice. Demo integrated workflows to company; collect feedback and record decisions.
-6. Complete test plan, deployment and handover documentation, release checklist and business value measurements; distinguish completed academic delivery from optional live adoption. Add exports and bulk import after reliable core if capacity permits. Do not add deferred features without approval.
+1. Preserve the verified Gate 1 baseline. Scope the Storekeeper/Supervisor, duplicate delivery evidence and late-date changes independently.
+2. IMS-019 draft jobs, IMS-020 durable reservations, confirmed Q-04/Q-05 runtime activation and IMS-021 source-aware stock issues preserve canonical locks and all-or-nothing ledger effects.
+3. IMS-022 and IMS-023 support verified reusable returns, disposition history, job readiness and ordinary closure. Closure uses the shared locks and receipt executor and atomically settles remaining reservations. Connect the job and stock screens in IMS-024/025. IMS-026 records implemented and blocked scenarios in Gate 2 evidence. [Closure ADR](../adr/024-job-readiness-and-normal-closure.md)
+4. Add controls, scoped reports/audit and agreed exports/print. Verify on staging and rehearse company-owned backups and restoration.
+5. Exercise company UAT, mobile Director and shared workstation flows, signed opening preparation, training and handover. Collect company authorization before live operation.
 
 ### 12.2 Engineering definition of done
 
@@ -374,10 +375,11 @@ A change has stable requirement/use-case links, reviewed code, relevant automate
 | `domain-model.md`, `database-design.md`, `api-design.md` (planned) | Detailed entities/invariants, physical schema and API contracts derived from this proposal |
 | `docs/adr/` (planned decisions) | Accepted and superseded decisions with rationale and consequences |
 
-The source documents were reviewed as available copies of the previously prepared drafts and scaffold, not a live repository checkout. The detailed technical choices are proposals, not confirmed installed packages or tested performance. Keep this file current through pull requests; do not duplicate the complete SRS or permission matrix here.
+The initial architecture drew on previous project drafts. IMS-001 examines the company responses, current repository and exact Gate 1 evidence. See the [impact matrix](../requirements/company-validation.md#gate-1-implementation-impact).
 
 ## Revision history
 
 | Version | Date | Description | Status |
 |---|---|---|---|
 | 0.1.0 | 2026-11-30 | Initial architecture, stack, consistency, security, deployment and verification plan | Team review required |
+| 0.2.0 | 2026-12-06 | Reconciled Gate 1 evidence, Gate 2 transaction readiness and production requirements. |

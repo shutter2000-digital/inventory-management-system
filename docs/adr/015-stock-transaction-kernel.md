@@ -2,6 +2,14 @@
 
 **Status** — IMS-014 engineering decision for the synthetic single-location model. Company decisions under IMS-001, API-D02 and DB-D01–05 remain open.
 
+**IMS-019 follow-up.** The shared writer now locks persisted jobs before material positions. The draft job API uses that lock phase. Job-linked physical posting and reserved-quantity writes still require the integrated reservation and source model. [ADR-019](019-job-draft-revisions.md)
+
+**IMS-020 follow-up.** `IStockWriter.StageReservations` stages reservation-only transitions (including net-zero cross-job reallocations advancing `version` once while preserving `on_hand` and `physical_version`) paired with `ims.reservations` and `ims.reservation_events`. `BusinessAction` now supports multiple required permissions. [ADR-020](020-stock-reservations-and-activation-gate.md)
+
+**IMS-021 / Q-04-Q-05 follow-up.** `IStockWriter.StageIssue` stages combined physical issue movements and immutable `consumed` reservation events atomically, advancing both `physical_version` and `version` once per affected material in canonical `StockLockPlan` order while `IStockWriter.StagePhysical` continues to reject job-bearing lock plans. Operation replay and `GET /operations/{id}` recovery inspect `resultReferences` for job-linked receipts (`job`, `job_requirement`, `reservation`, `reservation_event`) and require live `jobs.read`. Public runtime activation (`ActivateJob`) is registered in `BusinessActions` under narrow `ims_runtime` grants. [ADR-021](021-source-aware-stock-issues.md) · [ADR-022](022-confirmed-job-activation-and-sign-off.md)
+
+**IMS-001 follow-up.** IMS-019 can extend draft persistence and job locks. Activation and reserved writes wait for IMS-020 and the reviewed immediate reservation interaction. Keep exact replay, immutable physical history, independent approval and rollback. See [Gate 2 readiness](../requirements/company-validation.md#gate-2-transaction-readiness).
+
 Traceability includes FR-STK-08, FR-AUD-01/02, BR-15, API-D02 and DB-T04–06. The PostgreSQL tests assert persisted results for competing stock writes, actor/key races and rollback after a staged write.
 
 The kernel extends the IMS-011 receipt, audit and READ COMMITTED transaction. Catalogue and future inventory commands use one scoped EF context and `IBusinessOperations`. Authorize from current staff state, lock the acting account, claim the actor-scoped UUID, lock the business resources, and stage all effects. The executor saves and commits the outcome and audit together. A participant stages changes through the same context and leaves commit to the executor.

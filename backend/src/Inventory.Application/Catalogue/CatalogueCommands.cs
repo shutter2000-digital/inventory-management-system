@@ -60,6 +60,7 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
                     }
                     if ((material!.BaseUnitId != payload.BaseUnitId || material.AllowedDecimalPlaces != payload.Precision)
                         && (position.HasRecordedUse || await store.HasOpeningHistoryAsync(materialId, token)
+                            || await store.HasJobRequirementHistoryAsync(materialId, token)
                             || await store.HasUnreviewedDependentsAsync(token)))
                     {
                         return BusinessResult<MaterialView>.Reject(HistoryProtected);
@@ -113,6 +114,10 @@ public sealed class CatalogueCommands(ICatalogueWriter store, IBusinessOperation
                     return BusinessResult<MaterialView>.Reject(BusinessFailure.Unavailable);
                 }
                 if (position.OnHand != 0 || position.Reserved != 0 || await store.HasUnresolvedOpeningAsync(id, token)
+                    || await store.HasPendingAdjustmentAsync(id, token)
+                    || await store.HasPendingStockControlAsync(id, token)
+                    || await store.HasActiveApprovedJobDemandAsync(id, token)
+                    || await store.HasOutstandingReservationsAsync(id, token)
                     || await store.HasUnreviewedDependentsAsync(token))
                 {
                     return BusinessResult<MaterialView>.Reject(ArchivingBlocked);

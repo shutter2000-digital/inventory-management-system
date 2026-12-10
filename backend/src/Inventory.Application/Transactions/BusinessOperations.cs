@@ -24,7 +24,7 @@ public sealed record BusinessFailure(int Status, string Code, string Title, stri
 public sealed record OperationReference(string Type, Guid Id);
 
 public sealed record BusinessAudit(string TargetType, Guid TargetId, object? Before, object After, string? Reason = null,
-    IReadOnlyList<OperationReference>? RelatedReferences = null);
+    IReadOnlyList<OperationReference>? RelatedReferences = null, string? ApprovalReference = null, string? ApproverUsername = null);
 
 public sealed record BusinessOutcome<T>(int Status, string? Location, T Body, Guid TargetId);
 

@@ -73,7 +73,9 @@ BEGIN
             OR actual.opening_established <> (expected.opening IS NOT NULL)
             OR actual.opening_quantity IS DISTINCT FROM expected.opening
             OR (actual.opening_movement_id IS NOT NULL) <> coalesce(expected.opening > 0, false)
-            OR actual.reserved <> 0 OR actual.on_hand <> coalesce(expected.opening + expected.received, 0)
+            OR actual.reserved <> 0
+            OR actual.reserved <> coalesce((SELECT sum(r.remaining_quantity) FROM ims.reservations r WHERE r.material_id = actual.id AND r.remaining_quantity > 0), 0)
+            OR actual.on_hand <> coalesce(expected.opening + expected.received, 0)
             OR actual.on_hand <> actual.ledger_quantity OR actual.physical_version <> actual.revisions
             OR actual.physical_version <> expected.physical_version OR actual.version <> expected.projection_version
             OR actual.received IS DISTINCT FROM expected.received OR actual.line_no IS DISTINCT FROM expected.line_no
@@ -119,8 +121,17 @@ BEGIN
         OR has_table_privilege('ims_runtime', 'control.audit_events', 'DELETE, TRUNCATE')
         OR has_any_column_privilege('ims_runtime', 'ims.stock_movements', 'UPDATE')
         OR has_table_privilege('ims_runtime', 'ims.stock_movements', 'DELETE, TRUNCATE')
-        OR has_column_privilege('ims_runtime', 'ims.stock_positions', 'reserved', 'UPDATE') THEN
-        RAISE EXCEPTION 'Runtime can write protected evidence or reserved stock';
+        OR has_any_column_privilege('ims_runtime', 'ims.reservation_events', 'UPDATE')
+        OR has_table_privilege('ims_runtime', 'ims.reservation_events', 'DELETE, TRUNCATE')
+        OR has_table_privilege('ims_runtime', 'ims.reservations', 'DELETE, TRUNCATE')
+        OR has_column_privilege('ims_runtime', 'ims.reservations', 'allocated_quantity', 'UPDATE')
+        OR has_table_privilege('ims_runtime', 'ims.jobs', 'DELETE, TRUNCATE')
+        OR has_column_privilege('ims_runtime', 'ims.jobs', 'external_reference', 'UPDATE')
+        OR has_column_privilege('ims_runtime', 'ims.jobs', 'status', 'INSERT')
+        OR has_any_column_privilege('ims_runtime', 'ims.job_requirement_revisions', 'UPDATE')
+        OR has_table_privilege('ims_runtime', 'ims.job_requirement_revisions', 'DELETE, TRUNCATE')
+        OR has_any_column_privilege('ims_runtime', 'ims.job_requirements', 'UPDATE') THEN
+        RAISE EXCEPTION 'Runtime can write protected evidence, job identity or immutable revision/reservation history';
     END IF;
 END
 $gate$;

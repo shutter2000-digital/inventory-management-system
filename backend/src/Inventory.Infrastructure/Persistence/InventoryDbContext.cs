@@ -1,6 +1,9 @@
 using Inventory.Domain.Catalogue;
+using Inventory.Domain.Jobs;
 using Inventory.Domain.Opening;
+using Inventory.Domain.Stock;
 using Inventory.Infrastructure.Identity;
+using Inventory.Infrastructure.Jobs;
 using Inventory.Infrastructure.Opening;
 using Inventory.Infrastructure.Stock;
 using Inventory.Infrastructure.Transactions;
@@ -21,13 +24,24 @@ public sealed class InventoryDbContext(DbContextOptions<InventoryDbContext> opti
     internal DbSet<UnitOfMeasure> UnitsOfMeasure => Set<UnitOfMeasure>();
     internal DbSet<StockPosition> StockPositions => Set<StockPosition>();
     internal DbSet<Supplier> Suppliers => Set<Supplier>();
+    internal DbSet<StockCount> StockCounts => Set<StockCount>();
+    internal DbSet<AdjustmentRequest> AdjustmentRequests => Set<AdjustmentRequest>();
     internal DbSet<StockPosting> StockPostings => Set<StockPosting>();
     internal DbSet<StockMovement> StockMovements => Set<StockMovement>();
+    internal DbSet<IssueDisposition> IssueDispositions => Set<IssueDisposition>();
+    internal DbSet<Job> Jobs => Set<Job>();
+    internal DbSet<JobClosureRecord> JobClosures => Set<JobClosureRecord>();
+    internal DbSet<JobRequirement> JobRequirements => Set<JobRequirement>();
+    internal DbSet<JobRequirementRevision> JobRequirementRevisions => Set<JobRequirementRevision>();
+    internal DbSet<JobRequirementRevisionLine> JobRequirementRevisionLines => Set<JobRequirementRevisionLine>();
+    internal DbSet<Reservation> Reservations => Set<Reservation>();
+    internal DbSet<ReservationEvent> ReservationEvents => Set<ReservationEvent>();
     internal DbSet<OpeningBatch> OpeningBatches => Set<OpeningBatch>();
     internal DbSet<OpeningLine> OpeningLines => Set<OpeningLine>();
     internal DbSet<OpeningEstablishment> OpeningEstablishments => Set<OpeningEstablishment>();
     internal DbSet<InventoryPermission> Permissions => Set<InventoryPermission>();
     internal DbSet<RolePermission> RolePermissions => Set<RolePermission>();
+    internal DbSet<StockControlAppointment> StockControlAppointments => Set<StockControlAppointment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {

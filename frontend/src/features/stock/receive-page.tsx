@@ -4,6 +4,7 @@ import { ArrowLeft, CheckCircle2 } from "lucide-react"
 import { useFieldArray, useForm, useWatch, type Path } from "react-hook-form"
 import { Link } from "react-router"
 import { FieldControl, NotesField, TextField, fieldDescription } from "@/components/inventory/field-control"
+import { CopyOperationReference } from "@/components/inventory/copy-operation-reference"
 import { ListFilter } from "@/components/inventory/list-table"
 import { MaterialLines, type MaterialLineInput } from "@/components/inventory/material-lines"
 import { Timestamp } from "@/components/inventory/read-feedback"
@@ -253,14 +254,14 @@ function ReceiptResult({ operationId, result, references, replayed, onAnother }:
       <CardHeader><h2 className="font-semibold">Receipt references</h2></CardHeader>
       <CardContent className="space-y-4">
         <dl className="grid gap-4 text-sm sm:grid-cols-2 xl:grid-cols-4 [&_dd]:wrap-break-word [&_dt]:text-muted-foreground">
-          <div><dt>Operation ID</dt><dd className="font-mono">{operationId}</dd></div>
-          {postingId && <div><dt>Posting ID</dt><dd className="font-mono">{postingId}</dd></div>}
+          {posting.data?.deliveryReference && <div><dt>Delivery reference</dt><dd>{posting.data.deliveryReference}</dd></div>}
           {posting.data && <div><dt>Effective date</dt><dd>{posting.data.effectiveDate}</dd></div>}
           {posting.data && <div><dt>Recorded</dt><dd><Timestamp value={posting.data.recordedAt} /></dd></div>}
         </dl>
         <div className="flex flex-wrap gap-2">
           {postingId && <Button variant="outline" asChild><Link to={postingPath(postingId)}>View posting</Link></Button>}
           <Button variant="outline" asChild><Link to={balancesPath}>View current balances</Link></Button>
+          <CopyOperationReference operationId={operationId} />
         </div>
         {movements.length > 0 && <details>
           <summary className="cursor-pointer text-sm font-medium">Movement references ({movements.length})</summary>

@@ -1,9 +1,12 @@
 using System.Text.Json.Nodes;
+using Inventory.Api.Audit;
 using Inventory.Api.Auth;
 using Inventory.Api.Contracts;
+using Inventory.Api.Jobs;
 using Inventory.Api.Opening;
 using Inventory.Api.Stock;
 using Inventory.Api.Transactions;
+using Inventory.Application.Audit;
 using Inventory.Application.Authorization;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.OpenApi;
@@ -155,6 +158,40 @@ public static class ApiOpenApi
         {
             schema.Properties["status"] = OpeningEndpoints.StatusSchema();
         }
+        else if (type == typeof(JobSummaryDto) && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = JobEndpoints.StatusSchema();
+        }
+        else if ((type == typeof(JobReservationsResponseDto) || type == typeof(JobReadinessDto))
+            && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = JobEndpoints.StatusSchema();
+        }
+        else if (type == typeof(JobClosureEvidenceDto) && schema.Properties?.ContainsKey("status") == true)
+        {
+            schema.Properties["status"] = StockOpenApi.Choices("completed", "cancelled");
+            schema.Properties["previousStatus"] = StockOpenApi.Choices("draft", "active");
+        }
+        else if (type == typeof(JobMaterialReadinessDto) && schema.Properties?.ContainsKey("coverage") == true)
+        {
+            schema.Properties["coverage"] = StockOpenApi.NullableChoices("covered", "partiallyCovered", "unallocated");
+        }
+        else if (type == typeof(AllocationPlanDto) && schema.Properties?.ContainsKey("jobStatus") == true)
+        {
+            schema.Properties["jobStatus"] = JobEndpoints.StatusSchema();
+        }
+        else if (type == typeof(AllocationPlanLineDto) && schema.Properties?.ContainsKey("ineligibilityReason") == true)
+        {
+            schema.Properties["ineligibilityReason"] = JobReservationEndpoints.NullableIneligibilitySchema();
+        }
+        else if (type == typeof(ReservationEventDto) && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = JobReservationEndpoints.EventKindSchema();
+        }
+        else if (type == typeof(CommittedReservationLineDto) && schema.Properties?.ContainsKey("eventKind") == true)
+        {
+            schema.Properties["eventKind"] = JobReservationEndpoints.MutationEventKindSchema();
+        }
         else if (type == typeof(StockBalanceDto) && schema.Properties?.ContainsKey("lowStockStatus") == true)
         {
             schema.Properties["lowStockStatus"] = StockOpenApi.Choices(StockQueries.LowStockStatuses);
@@ -162,6 +199,28 @@ public static class ApiOpenApi
         else if ((type == typeof(StockPostingDto) || type == typeof(StockMovementDto)) && schema.Properties?.ContainsKey("kind") == true)
         {
             schema.Properties["kind"] = StockOpenApi.Choices(StockQueries.MovementKinds);
+            if (type == typeof(StockMovementDto) && schema.Properties.ContainsKey("issueSource"))
+            {
+                schema.Properties["issueSource"] = StockOpenApi.NullableChoices(StockQueries.IssueSources);
+            }
+        }
+        else if (type == typeof(IssueDispositionDto) && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = StockOpenApi.Choices("reusable_return", "post_issue_waste");
+        }
+        else if (type == typeof(StockControlSummaryDto) && schema.Properties is { } controlFields)
+        {
+            controlFields["family"] = StockOpenApi.Choices("writeOff", "postIssueWaste");
+            controlFields["status"] = StockOpenApi.Choices("pending", "posted", "rejected");
+        }
+        else if (type == typeof(StockControlDecisionDto) && schema.Properties?.ContainsKey("outcome") == true)
+        {
+            schema.Properties["outcome"] = StockOpenApi.Choices("posted", "rejected");
+        }
+        else if ((type == typeof(StockIssueLineRequest) || type == typeof(CommittedIssueLineDto))
+            && schema.Properties?.ContainsKey("kind") == true)
+        {
+            schema.Properties["kind"] = StockOpenApi.Choices(StockQueries.IssueLineKinds);
         }
         else if (type == typeof(ReceiptRequest) && schema.Properties?["notes"] is OpenApiSchema notes)
         {
@@ -198,6 +257,19 @@ public static class ApiOpenApi
             {
                 permissions.Enum = PermissionCatalogue.Definitions.Select(item => (JsonNode)JsonValue.Create(item.Key)).ToList();
             }
+        }
+        else if ((type == typeof(BusinessAuditEventDto) || type == typeof(SecurityAuditEventDto))
+            && schema.Properties?["correlationId"] is OpenApiSchema correlation)
+        {
+            correlation.Format = null;
+            correlation.Pattern = AuditCorrelation.Pattern;
+        }
+        else if (type == typeof(AuditRedactionDto) && schema.Properties?["reason"] is OpenApiSchema reason)
+        {
+            reason.Enum = [
+                JsonValue.Create(AuditRedaction.Sensitive), JsonValue.Create(AuditRedaction.Unrecognized),
+                JsonValue.Create(AuditRedaction.Unreadable)
+            ];
         }
 
         return Task.CompletedTask;
