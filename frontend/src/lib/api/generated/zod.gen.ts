@@ -657,18 +657,6 @@ export const zCompleteJobRequest = z.object({
     supervisorConfirmation: z.string().min(1).max(1000)
 });
 
-export const zCreateJobReductionRequest = z.object({
-    confirmScopeRevision: z.boolean(),
-    expectedApprovedRevision: zRevisionString,
-    expectedJobVersion: zRevisionString,
-    expectedRequirementVersion: zRevisionString,
-    proposedApprovedQuantity: zDecimalString,
-    reason: z.string().min(1).max(1000),
-    requirementId: z.uuid(),
-    reviewToken: z.string().regex(/^[0-9a-f]{64}$/),
-    scopeReference: z.string().min(1).max(128)
-});
-
 export const zDecideAdjustmentRequest = z.object({
     expectedVersion: zRevisionString,
     reason: z.string().min(1).max(1000)
@@ -837,28 +825,6 @@ export const zJobReductionDecisionDto = z.object({
     approvedRevision: zRevisionString.nullable(),
     reason: z.string(),
     recordedAt: z.iso.datetime({ offset: true })
-});
-
-export const zJobReductionRequestDto = z.object({
-    approvalBlocker: z.string().nullish(),
-    approvedRevision: zRevisionString,
-    decision: zJobReductionDecisionDto.nullish(),
-    effectiveNetIssued: zDecimalString,
-    id: z.uuid(),
-    jobId: z.uuid(),
-    jobVersion: zRevisionString,
-    originalApprovedRevision: zRevisionString,
-    outstandingReserved: zDecimalString,
-    previousQuantity: zDecimalString,
-    proposedQuantity: zDecimalString,
-    reason: z.string(),
-    requestedAt: z.iso.datetime({ offset: true }),
-    requestedBy: z.uuid(),
-    requirementId: z.uuid(),
-    requirementVersion: zRevisionString,
-    reviewToken: z.string().nullish(),
-    scopeReference: z.string(),
-    status: z.string()
 });
 
 export const zJobRequirementCommitmentDto = z.object({
@@ -1224,6 +1190,48 @@ export const zRecordStockCountRequest = z.object({
     materialId: z.uuid(),
     notes: z.string().min(0).max(1000).nullish(),
     observedQuantity: zDecimalString
+});
+
+export const zReductionReservationReleaseDto = z.object({
+    expectedReservationVersion: zRevisionString,
+    quantity: zDecimalString,
+    reservationId: z.uuid()
+});
+
+export const zCreateJobReductionRequest = z.object({
+    confirmScopeRevision: z.boolean(),
+    expectedApprovedRevision: zRevisionString,
+    expectedJobVersion: zRevisionString,
+    expectedRequirementVersion: zRevisionString,
+    proposedApprovedQuantity: zDecimalString,
+    reason: z.string().min(1).max(1000),
+    releasePlan: z.array(zReductionReservationReleaseDto).nullish(),
+    requirementId: z.uuid(),
+    reviewToken: z.string().regex(/^[0-9a-f]{64}$/),
+    scopeReference: z.string().min(1).max(128)
+});
+
+export const zJobReductionRequestDto = z.object({
+    approvalBlocker: z.string().nullish(),
+    approvedRevision: zRevisionString,
+    decision: zJobReductionDecisionDto.nullish(),
+    effectiveNetIssued: zDecimalString,
+    id: z.uuid(),
+    jobId: z.uuid(),
+    jobVersion: zRevisionString,
+    originalApprovedRevision: zRevisionString,
+    outstandingReserved: zDecimalString,
+    previousQuantity: zDecimalString,
+    proposedQuantity: zDecimalString,
+    reason: z.string(),
+    releasePlan: z.array(zReductionReservationReleaseDto).nullish(),
+    requestedAt: z.iso.datetime({ offset: true }),
+    requestedBy: z.uuid(),
+    requirementId: z.uuid(),
+    requirementVersion: zRevisionString,
+    reviewToken: z.string().nullish(),
+    scopeReference: z.string(),
+    status: z.string()
 });
 
 export const zRejectStockControlRequest = z.object({

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { setTimeout as delay } from "node:timers/promises";
 import { expect, test, type Page } from "@playwright/test";
 import type { AllocationPlanDto, JobDetailDto, MaterialDto } from "../../../frontend/src/lib/api/generated/types.gen";
 import {
@@ -9,11 +10,30 @@ const jobs = "/api/v1/jobs";
 const batches = "/api/v1/opening/batches";
 const password = process.env.IMS_E2E_AUTH_PASSWORD!;
 
-export async function signIn(page: Page, user = "ims-e2e-manager") {
+async function submitSignIn(page: Page, user: string) {
   await page.goto("/login");
   await page.getByLabel("Username").fill(user);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  const [response] = await Promise.all([
+    page.waitForResponse((result) => result.request().method() === "POST"
+      && new URL(result.url()).pathname === "/api/v1/auth/login"),
+    page.getByRole("button", { name: "Sign in", exact: true }).click(),
+  ]);
+  return response;
+}
+
+export async function signIn(page: Page, user = "ims-e2e-manager") {
+  let response = await submitSignIn(page, user);
+  if (response.status() === 429) {
+    const seconds = Number(response.headers()["retry-after"]);
+    expect(Number.isInteger(seconds) && seconds >= 1 && seconds <= 60, "Sign-in Retry-After").toBe(true);
+    const wait = seconds * 1_000;
+    const currentTest = test.info();
+    currentTest.setTimeout(currentTest.timeout + wait);
+    await delay(wait);
+    response = await submitSignIn(page, user);
+  }
+  expect(response.status(), "Staff sign-in").toBe(200);
   await expect(page).toHaveURL(/\/app(?:\/|$)/, { timeout: 15_000 });
 }
 

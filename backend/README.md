@@ -1,6 +1,6 @@
 # IMS backend
 
-Use .NET SDK **10.0.404** with ASP.NET Core runtime **10.0.15**. Run the commands from the IMS repository root.
+Use .NET SDK **10.0.405** with ASP.NET Core runtime **10.0.16**. Run the commands from the IMS repository root.
 
 ## Projects
 

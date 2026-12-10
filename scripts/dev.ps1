@@ -186,7 +186,7 @@ try {
         $pnpm = Get-ImsTool $pnpmName
         $api = Join-Path $script:ImsRepository 'backend/src/Inventory.Api/Inventory.Api.csproj'
         $frontend = Join-Path $script:ImsRepository 'frontend'
-        $sdkPin = '10.0.404' # CI and Docker SDK version
+        $sdkPin = '10.0.405' # CI and Docker SDK version
         $nodePin = (Get-Content -Raw -LiteralPath (Join-Path $frontend '.node-version')).Trim()
         $packagePath = Join-Path $frontend 'package.json'
         $pnpmPin = (Get-Content -Raw -LiteralPath $packagePath | ConvertFrom-Json).packageManager.Split('@')[-1]

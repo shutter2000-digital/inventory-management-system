@@ -325,6 +325,7 @@ export type CreateJobReductionRequest = {
     expectedRequirementVersion: RevisionString;
     proposedApprovedQuantity: DecimalString;
     reason: string;
+    releasePlan?: null | Array<ReductionReservationReleaseDto>;
     requirementId: string;
     reviewToken: string;
     scopeReference: string;
@@ -700,6 +701,7 @@ export type JobReductionRequestDto = {
     previousQuantity: DecimalString;
     proposedQuantity: DecimalString;
     reason: string;
+    releasePlan?: null | Array<ReductionReservationReleaseDto>;
     requestedAt: string;
     requestedBy: string;
     requirementId: string;
@@ -1311,6 +1313,12 @@ export type RecordStockCountRequest = {
     materialId: string;
     notes?: null | string;
     observedQuantity: DecimalString;
+};
+
+export type ReductionReservationReleaseDto = {
+    expectedReservationVersion: RevisionString;
+    quantity: DecimalString;
+    reservationId: string;
 };
 
 export type RejectJobReductionRequest = {

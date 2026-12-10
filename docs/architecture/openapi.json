@@ -1414,6 +1414,15 @@
             "minLength": 1,
             "type": "string"
           },
+          "releasePlan": {
+            "items": {
+              "$ref": "#/components/schemas/ReductionReservationReleaseDto"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
+          },
           "requirementId": {
             "format": "uuid",
             "type": "string"
@@ -3083,6 +3092,15 @@
           },
           "reason": {
             "type": "string"
+          },
+          "releasePlan": {
+            "items": {
+              "$ref": "#/components/schemas/ReductionReservationReleaseDto"
+            },
+            "type": [
+              "null",
+              "array"
+            ]
           },
           "requestedAt": {
             "format": "date-time",
@@ -5819,6 +5837,27 @@
           "materialId",
           "observedQuantity",
           "expectedPhysicalVersion"
+        ],
+        "type": "object"
+      },
+      "ReductionReservationReleaseDto": {
+        "additionalProperties": false,
+        "properties": {
+          "expectedReservationVersion": {
+            "$ref": "#/components/schemas/RevisionString"
+          },
+          "quantity": {
+            "$ref": "#/components/schemas/DecimalString"
+          },
+          "reservationId": {
+            "format": "uuid",
+            "type": "string"
+          }
+        },
+        "required": [
+          "reservationId",
+          "quantity",
+          "expectedReservationVersion"
         ],
         "type": "object"
       },
