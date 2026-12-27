@@ -812,7 +812,11 @@ export type JobUsageDto = {
     materialId: string;
     netIssued: DecimalString;
     originalApproved: null | DecimalString;
+    overrunIssued: string;
+    overrunReturned: string;
     postIssueWaste: DecimalString;
+    replacementIssued: string;
+    replacementReturned: string;
     reserved: DecimalString;
     reusableReturned: string;
     shortage: DecimalString;

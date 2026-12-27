@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { Controller, useForm } from "react-hook-form"
+import { Controller, useForm, useWatch } from "react-hook-form"
 import { useNavigate, useParams } from "react-router"
 import { AttestationField, NotesField, TextField } from "@/components/inventory/field-control"
 import { ReadFailure } from "@/components/inventory/read-feedback"
@@ -59,7 +59,7 @@ function ClosureRequestForm({ basis, refreshing, refresh }: { basis: Exceptional
       supervisorConfirmation: "", externalHandoverReference: "" },
   } })
   const errors = form.formState.errors
-  const variant = form.watch("variant")
+  const variant = useWatch({ control: form.control, name: "variant" })
   const cancelling = variant === "cancelWithIssuedMaterial"
   const trigger = useRef<HTMLButtonElement>(null)
   const [review, setReview] = useState<CreateExceptionalClosureRequest>()

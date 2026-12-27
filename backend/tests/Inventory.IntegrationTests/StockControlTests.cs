@@ -745,12 +745,14 @@ public sealed class StockControlTests(AuthenticationDatabaseFixture database) : 
         var requirement = Assert.Single(after.GetProperty("requirements").EnumerateArray());
         Assert.Equal(3, Quantity(requirement, "effectiveNetIssued"));
         Assert.Equal(1, Quantity(requirement, "effectiveWasteReplacement"));
+        await AssertUsageAsync(sender, job, replacement: 1, replacementReturned: 0, overrun: 0, overrunReturned: 0);
         Assert.Equal(1, Quantity(await GetAsync(sender, sourcePath), "effectiveReplacements"));
 
         await ReturnOkAsync(sender, new ReturnBody([new ReturnLine(movement, "1")]));
         var restored = await GetAsync(sender, sourcePath);
         Assert.Equal(0, Quantity(restored, "effectiveReplacements"));
         Assert.Equal(0, Quantity(restored, "unusedWasteQuantity"));
+        await AssertUsageAsync(sender, job, replacement: 1, replacementReturned: 1, overrun: 0, overrunReturned: 0);
         using (var exhausted = await WriteAsync(sender, HttpMethod.Post, collection,
             body with { expectedBasisToken = restored.GetProperty("basisToken").GetString() }))
             await AssertProblemAsync(exhausted, HttpStatusCode.Conflict, "job.replacementCapacity");
@@ -869,6 +871,7 @@ public sealed class StockControlTests(AuthenticationDatabaseFixture database) : 
         var line = Assert.Single(after.GetProperty("requirements").EnumerateArray());
         Assert.Equal(3, Quantity(line, "effectiveNetIssued"));
         Assert.Equal(1, Quantity(line, "effectiveOverrun"));
+        await AssertUsageAsync(manager, job, replacement: 0, replacementReturned: 0, overrun: 1, overrunReturned: 0);
         await AssertReconciledAsync(database, item.Material, 6, 0, physicalVersion: 3, version: 5);
 
         var closures = $"/api/v1/jobs/{job}/exceptional-closure-requests";
@@ -891,7 +894,22 @@ public sealed class StockControlTests(AuthenticationDatabaseFixture database) : 
         var liveLine = Assert.Single(live.GetProperty("requirements").EnumerateArray());
         Assert.Equal(0, Quantity(liveLine, "effectiveOverrun"));
         Assert.Equal(1, Quantity(liveLine, "executedOverrun"));
+        await AssertUsageAsync(manager, job, replacement: 0, replacementReturned: 0, overrun: 1, overrunReturned: 1);
         Assert.Equal(1, Quantity(Assert.Single((await GetAsync(manager, closurePath)).GetProperty("basis").GetProperty("materials").EnumerateArray()), "overrun"));
+    }
+
+    private static async Task AssertUsageAsync(SignedIn actor, Guid job, decimal replacement, decimal replacementReturned,
+        decimal overrun, decimal overrunReturned)
+    {
+        var row = Assert.Single(Items(await GetAsync(actor, $"/api/v1/reports/job-usage?jobId={job}")));
+        Assert.Equal(3m, Quantity(row, "grossIssued"));
+        Assert.Equal(3m, Quantity(row, "netIssued"));
+        Assert.Equal(0m, Quantity(row, "reusableReturned"));
+        Assert.Equal(0m, Quantity(row, "shortage"));
+        Assert.Equal(replacement, Quantity(row, "replacementIssued"));
+        Assert.Equal(replacementReturned, Quantity(row, "replacementReturned"));
+        Assert.Equal(overrun, Quantity(row, "overrunIssued"));
+        Assert.Equal(overrunReturned, Quantity(row, "overrunReturned"));
     }
 
     private static async Task<JsonElement> CreateJobExceptionAsync(SignedIn actor, string path, object input)

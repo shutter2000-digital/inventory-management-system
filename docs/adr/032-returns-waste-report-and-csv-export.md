@@ -22,6 +22,12 @@ Each report that has a JSON view gains `GET /reports/{report}/export` for `stock
 
 The reports page adds a browser **Print** action. The printout names the report, the applied filters and the Colombo print time, and states that only the visible page is printed. No PDF is generated.
 
+## IMS-034, IMS-035 and IMS-040 verification update
+
+Ordinary gross, returned and net quantities retain their existing meanings. Job usage and CSV now also show executed replacement and overrun issues and each source's reusable returns. Count only decisions with a movement. Aggregate returns per movement before summing by requirement. A return after closure updates current usage while the signed closure stays fixed. Additional issues never fill ordinary shortages. The CSV appends four columns after active shortage.
+
+The proposed paper copies use the current authorized record, the corresponding reporting role and permissions, and `reports.export`. Issue slips come from a committed issue posting. They show the original issued amount as a positive quantity, exclude private notes and suppress job references without `jobs.read`. Job summaries use one approved readiness response including its observation time. Neither reads any additional records. Browser printing cannot prove delivery of a physical copy. CSV remains a separately audited server export. An in-flight download is cancelled when the requesting session ends.
+
 ## Open questions
 
 - Q-09c: confirm CSV and PDF priority, printed issue slips and job summaries.

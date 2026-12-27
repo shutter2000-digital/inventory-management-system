@@ -331,6 +331,8 @@ it("keeps authorized readiness and reservation summaries exact and redacts undis
   expect(within(table).getAllByText("Net issue incomplete")).toHaveLength(2)
   expect(within(table).queryByText("Free stock")).toBeNull()
   expect(screen.queryByText(readiness.reviewToken!)).toBeNull()
+  expect(screen.queryByRole("link", { name: /Request overrun|Request exceptional closure|Request reduction/ })).toBeNull()
+  expect(screen.queryByRole("button", { name: "Print job material summary" })).toBeNull()
   expect(screen.getByText("SUP-BOARD-24")).toBeVisible()
   expect(fetch.mock.calls.some(([path]) => path.includes("requirement-revisions"))).toBe(false)
   await user.click(screen.getByRole("link", { name: "Reservations" }))

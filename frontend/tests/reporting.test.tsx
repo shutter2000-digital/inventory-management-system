@@ -3,6 +3,7 @@ import { createMemoryRouter, RouterProvider } from "react-router"
 import { beforeEach, expect, it, vi } from "vitest"
 import { AppProviders } from "@/app/providers"
 import { routes } from "@/app/router"
+import { downloadReportCsv } from "@/features/reporting/export"
 import type { ReportBalanceRow, SessionDto } from "@/lib/api/generated/types.gen"
 import { administrator, deferred, problem } from "./fixtures/staff"
 
@@ -104,12 +105,32 @@ it("shows loading and removes dashboard data on a forbidden response", async () 
   expect(screen.queryByRole("heading", { name: "Active materials" })).toBeNull()
 })
 
+it("warns about retained rows after a failed refresh and hides them after access is denied", async () => {
+  const refresh = deferred<Response>()
+  let requests = 0
+  renderReport("/app/reports", manager, () => {
+    if (++requests === 1) return Response.json({ ...empty, items: [pending], totalCount: 1,
+      basis: "current", asOf: "2026-12-08T04:00:00Z", unitTotals: [] })
+    return requests === 2 ? refresh.promise : problem(403, "auth.forbidden")
+  })
+  expect(await screen.findByText(pending.name)).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
+  expect(await screen.findByText(/Refreshing records/)).toBeVisible()
+  refresh.resolve(problem(500, "server.error"))
+  expect(await screen.findByText(/last successful request/)).toBeVisible()
+  expect(screen.getByText(pending.name)).toBeVisible()
+  fireEvent.click(screen.getByRole("button", { name: "Refresh" }))
+  expect(await screen.findByRole("heading", { name: "Access denied" })).toBeVisible()
+  expect(screen.queryByText(pending.name)).toBeNull()
+})
+
 it("shows a job's approved quantities and exact shortage only from the usage response", async () => {
   const job = "41f589d8-86bc-4611-ad29-a792a72a0532"
   const { calls } = renderReport("/app/reports?view=jobs&shortagesOnly=true", manager, () => Response.json({
     ...empty, totalCount: 1, items: [{
       jobId: job, jobStatus: "active", materialId: pending.materialId, materialCode: pending.code, baseUnitId: pending.baseUnitId,
       unit: "m", originalApproved: "10", currentApproved: "12", grossIssued: "5.5", reusableReturned: "0.25",
+      replacementIssued: "0", replacementReturned: "0", overrunIssued: "0", overrunReturned: "0",
       netIssued: "5.25", postIssueWaste: "0", reserved: "4", shortage: "2.75",
     }],
   }))
@@ -149,9 +170,13 @@ it("shows post-issue waste in job usage and prints the current view with its fil
   renderReport("/app/reports?view=jobs", manager, () => Response.json({ ...empty, totalCount: 1, items: [{
     jobId: wasteRow.jobId, jobStatus: "active", materialId: pending.materialId, materialCode: "RPT-MAT", baseUnitId: pending.baseUnitId,
     unit: "m", originalApproved: "5", currentApproved: "5", grossIssued: "3", reusableReturned: "1", netIssued: "2",
+    replacementIssued: "0.75", replacementReturned: "0.125", overrunIssued: "0", overrunReturned: "0",
     postIssueWaste: "1", reserved: "0", shortage: "3" }] }))
   const table = await screen.findByRole("table", { name: "Job material usage" }, first)
   expect(within(table).getByRole("columnheader", { name: "Post-issue waste" })).toBeVisible()
+  expect(within(table).getByRole("columnheader", { name: "Overrun issued" })).toBeVisible()
+  expect(within(table).getByRole("cell", { name: "0.75 m" })).toBeVisible()
+  expect(within(table).getByRole("cell", { name: "0.125 m" })).toBeVisible()
   fireEvent.click(screen.getByRole("button", { name: "Print" }))
   expect(print).toHaveBeenCalledOnce()
 })
@@ -193,6 +218,22 @@ it("downloads the filtered report as CSV without paging and names the file from 
   expect(request.searchParams.has("pageSize")).toBe(false)
   expect(createObjectURL).toHaveBeenCalledOnce()
   click.mockRestore()
+})
+
+it("does not download a late CSV after the original staff session ends", async () => {
+  const scope = new AbortController()
+  const pending = deferred<Response>()
+  const click = vi.spyOn(HTMLAnchorElement.prototype, "click")
+  vi.stubGlobal("fetch", vi.fn(() => pending.promise))
+  try {
+    const result = downloadReportCsv("/api/v1/reports/job-usage/export", {}, scope.signal)
+    scope.abort()
+    pending.resolve(new Response("Synthetic job", { headers: { "Content-Type": "text/csv" } }))
+    await expect(result).rejects.toMatchObject({ name: "AbortError" })
+    expect(click).not.toHaveBeenCalled()
+  } finally {
+    click.mockRestore()
+  }
 })
 
 it("explains a refused export that is too large", async () => {

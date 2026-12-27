@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router"
 import { ArrowLeft } from "lucide-react"
 import { z } from "zod"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
+import { PrintRecord } from "@/components/inventory/print-record"
 import { RecordLink } from "@/components/inventory/record-links"
 import { LifecycleBadge } from "@/components/inventory/status-badge"
 import { PageHeader } from "@/components/shared/page-header"
@@ -23,11 +24,29 @@ import { MovementKind, SignedQuantity } from "./movement-values"
 
 export function PostingDetailPage() {
   const id = z.uuid().safeParse(useParams().postingId).data
-  const { scope } = useVerifiedStaff()
+  const { account, scope } = useVerifiedStaff()
+  const jobs = hasPermission(account, p.jobsRead)
   const query = useQuery({ ...postingQuery(scope, id ?? "unselected"), enabled: !!id })
   const posting = query.isSuccess ? query.data : undefined
   return <>
-    <PageHeader title="Posting details" actions={<HistoryBack />} />
+    <PageHeader title="Posting details" actions={<>
+      <HistoryBack />
+      {posting?.kind === "issue" && !query.isFetching && <PrintRecord title="Issue slip" report="movements">
+        <p>Posting {posting.id}</p>
+        <p>Effective {posting.effectiveDate} · Recorded <Timestamp value={posting.recordedAt} /> by {posting.actor.displayName}</p>
+        {jobs && posting.issueReference && <p>Issue reference {posting.issueReference}</p>}
+        <p className="my-2">Original quantities issued in recorded units. Later returns and waste appear in history.</p>
+        <table className="w-full text-left">
+          <thead><tr><th>Line</th><th>Material</th><th>Source</th><th>Issued</th></tr></thead>
+          <tbody>{posting.movements.map(row => <tr className="break-inside-avoid border-t" key={row.id}>
+            <td>{row.lineNo}</td><td>{row.materialCode} · {row.materialName}</td>
+            <td>{issueSourceLabel(row, jobs)}{jobs && row.jobCardReference && <div>{row.jobCardReference}</div>}</td>
+            <td>{row.quantityDelta.replace(/^-/, "")} {row.unit}</td>
+          </tr>)}</tbody>
+        </table>
+        <p className="mt-8">Issued by ____________________  Received by ____________________  Date __________</p>
+      </PrintRecord>}
+    </>} />
     {!id || query.isError ? <ReadFailure error={query.error} retry={id ? () => void query.refetch() : undefined} />
       : query.isPending ? <LoadingState label="Loading posting…" /> : null}
     {posting && <>

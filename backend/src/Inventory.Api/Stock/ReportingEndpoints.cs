@@ -50,8 +50,8 @@ internal static class ReportingEndpoints
             .RequirePermissions(PermissionKeys.ReportsRead, PermissionKeys.JobsRead)
             .Produces<PageResponse<JobUsageDto>>().ProducesApiProblems(400, 401, 403)
             .WithDescription("Current approved job commitments and committed usage. Shortages are actionable only on active jobs. " +
-                "postIssueWaste is approved post-issue waste against the requirement's issues; it has no further stock movement " +
-                "and remains part of netIssued.")
+                "Gross, returned and net quantities cover ordinary issues. Approved replacement and overrun issues and " +
+                "their reusable returns are separate. Post-issue waste remains part of netIssued with no further stock movement.")
             .AddOpenApiOperationTransformer((operation, _, _) =>
             {
                 StockOpenApi.AddQuery(operation, "page", StockOpenApi.BoundedInteger(1, ListQuery.MaximumOffset + 1), "Page number.");
@@ -220,6 +220,10 @@ internal sealed record JobUsageDto(
     [property: JsonRequired] string GrossIssued,
     [property: JsonRequired] string ReusableReturned,
     [property: JsonRequired] DecimalString NetIssued,
+    [property: JsonRequired] string ReplacementIssued,
+    [property: JsonRequired] string ReplacementReturned,
+    [property: JsonRequired] string OverrunIssued,
+    [property: JsonRequired] string OverrunReturned,
     [property: JsonRequired] DecimalString PostIssueWaste,
     [property: JsonRequired] DecimalString Reserved,
     [property: JsonRequired] DecimalString Shortage)
@@ -229,7 +233,9 @@ internal sealed record JobUsageDto(
             row.OriginalApproved is decimal original ? new(original) : null,
             row.CurrentApproved is decimal approved ? new(approved) : null,
             ReportUnitTotal.Format(row.GrossIssued), ReportUnitTotal.Format(row.ReusableReturned),
-            new(row.NetIssued), new(row.PostIssueWaste), new(row.Reserved), new(row.Shortage));
+            new(row.NetIssued), ReportUnitTotal.Format(row.ReplacementIssued), ReportUnitTotal.Format(row.ReplacementReturned),
+            ReportUnitTotal.Format(row.OverrunIssued), ReportUnitTotal.Format(row.OverrunReturned),
+            new(row.PostIssueWaste), new(row.Reserved), new(row.Shortage));
 }
 
 internal sealed record ReturnsWasteReport(
