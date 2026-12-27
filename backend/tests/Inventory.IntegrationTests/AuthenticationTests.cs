@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Microsoft.Net.Http.Headers;
 using Npgsql;
 using Testcontainers.PostgreSql;
@@ -20,6 +21,57 @@ public sealed class AuthenticationTests(AuthenticationDatabaseFixture database) 
 {
     private const string Auth = "/api/v1/auth";
     private const string SessionCookie = "ims-dev-session";
+
+    [Fact]
+    public async Task SuccessfulAndRejectedSignInsKeepCredentialsAndTokensOutOfLogs()
+    {
+        var capture = new AuthenticationLogCapture();
+        await using var host = database.CreateHost(
+            settings: new Dictionary<string, string?> { ["Logging:LogLevel:Microsoft.AspNetCore.Hosting.Diagnostics"] = "Information" },
+            configureServices: services => services.AddSingleton<ILoggerProvider>(capture));
+        var account = await CreateStaffAsync(host, InventoryRoleCodes.StaffViewer);
+        using var client = CreateClient(host);
+        var csrf = await GetCsrfAsync(client);
+        var invalid = TemporaryPassword();
+        using var rejected = await PostAsync(client, "/login", new Credentials(account.Username, invalid), csrf);
+        Assert.Equal(HttpStatusCode.Unauthorized, rejected.StatusCode);
+        using var login = await LoginAsync(client, account, csrf);
+        var session = GetCookie(login, SessionCookie).Value.ToString();
+        var authenticated = await GetCsrfAsync(client);
+        using var logout = await PostAsync(client, "/logout", null, authenticated);
+        Assert.Equal(HttpStatusCode.NoContent, logout.StatusCode);
+
+        Assert.Contains(capture.Entries, entry => entry.Contains(Auth + "/login", StringComparison.Ordinal));
+        foreach (var secret in new[] { invalid, account.Password, csrf, authenticated, session })
+            Assert.False(capture.Entries.Any(entry => entry.Contains(secret, StringComparison.Ordinal)),
+                "Credential material appeared in a log entry.");
+    }
+
+    private sealed class AuthenticationLogCapture : ILoggerProvider, ILogger, ISupportExternalScope
+    {
+        private IExternalScopeProvider? scopes;
+        internal System.Collections.Concurrent.ConcurrentQueue<string> Entries { get; } = new();
+        public ILogger CreateLogger(string categoryName) => this;
+        public void SetScopeProvider(IExternalScopeProvider scopeProvider) => scopes = scopeProvider;
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public bool IsEnabled(LogLevel logLevel) => true;
+        public void Dispose() { }
+        public void Log<TState>(LogLevel level, EventId id, TState state, Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            Entries.Enqueue(formatter(state, exception));
+            if (exception != null) Entries.Enqueue(exception.ToString());
+            Capture(state);
+            scopes?.ForEachScope((scope, _) => Capture(scope), 0);
+        }
+
+        private void Capture(object? state)
+        {
+            if (state is IEnumerable<KeyValuePair<string, object?>> fields)
+                foreach (var field in fields) Entries.Enqueue(field.ToString());
+            else if (state is not null) Entries.Enqueue(state.ToString() ?? "");
+        }
+    }
 
     [Fact]
     public async Task LoginRequiresCsrfAndLogoutRevokesTheCookie()
@@ -747,9 +799,14 @@ public sealed class AuthenticationDatabaseFixture : IAsyncLifetime
     public async Task InitializeAsync()
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(3));
-        (migration, Runtime) = await PostgreSqlTestDatabase.StartAsync(database, timeout.Token);
+        await StartEmptyAsync(timeout.Token);
         await InventoryPersistence.ApplyMigrationsAsync(migration, timeout.Token);
     }
+
+    internal PostgreSqlContainer Container => database;
+
+    internal async Task StartEmptyAsync(CancellationToken ct) =>
+        (migration, Runtime) = await PostgreSqlTestDatabase.StartAsync(database, ct);
 
     public async Task DisposeAsync() => await database.DisposeAsync();
 

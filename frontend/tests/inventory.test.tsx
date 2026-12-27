@@ -329,6 +329,23 @@ describe("opening stock", () => {
       lines: [{ materialId: pending.id, baseUnitId: unit.id, quantity: "0", sourceRowReference: null }] }])
   })
 
+  it("reports a competing opening establishment without claiming success or retrying approval", async () => {
+    let decisions = 0
+    const { user } = inventory(routesByPath.batch, approver, (url) => {
+      if (!url.pathname.endsWith("/approve")) return
+      decisions++
+      return problem(409, "opening.alreadyEstablished")
+    })
+    await user.type(await screen.findByRole("textbox", { name: "Decision reason" }), "Checked against sheet")
+    await user.type(screen.getByRole("textbox", { name: "Sign-off reference" }), "SIGNED-2")
+    await user.click(screen.getByRole("button", { name: "Approve opening" }))
+    await user.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Approve opening" }))
+    expect(await screen.findByText(/Opening is already established/)).toBeVisible()
+    expect(screen.queryByText("Verified zero established")).toBeNull()
+    expect(screen.queryByRole("link", { name: "View opening posting" })).toBeNull()
+    expect(decisions).toBe(1)
+  })
+
   it("blocks self-approval for combined roles and editing a submitted batch", async () => {
     const sameActor = { ...approver, userId: manager.userId, roles: ["MANAGEMENT_APPROVER", "FACTORY_MANAGER"] } satisfies SessionDto
     const { router } = inventory(routesByPath.batch, sameActor)

@@ -24,6 +24,8 @@ export default defineConfig(({ mode }) => {
     },
     test: {
       environment: "jsdom",
+      // Keep the full DOM suites within the existing timeouts on shared build hosts.
+      maxWorkers: 3,
       setupFiles: ["./tests/setup.ts"],
       include: ["tests/**/*.test.{ts,tsx}"],
       unstubGlobals: true,

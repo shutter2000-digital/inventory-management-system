@@ -165,10 +165,16 @@ test("records a physical discrepancy and posts one positive adjustment through a
   await review(page, "Approve", "Reviewed both physical stock and evidence.");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("button", { name: "Approve adjustment", exact: true })).toBeFocused();
-  const approval = await review(page, "Approve", "Reviewed both physical stock and evidence.");
+  // UX-T20. Re-open from the restored trigger and make the independent decision without a pointer.
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog.getByRole("button", { name: "Cancel", exact: true })).toBeFocused();
+  const approval = dialog.getByRole("button", { name: "Approve adjustment", exact: true });
   await capture(page, "04-independent-approval-mobile", 390, 844);
   const reply = afterPost(page, adjustments + "/" + adjustment.id + "/approve");
-  await approval.click();
+  await page.keyboard.press("Tab");
+  await expect(approval).toBeFocused();
+  await page.keyboard.press("Enter");
   expect((await reply).status()).toBe(200);
   await expect(page.getByRole("heading", { name: "Recorded decision" })).toBeVisible();
   const posted = await adjustmentRecord(page, adjustment.id);
