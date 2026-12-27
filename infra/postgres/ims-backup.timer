@@ -1,0 +1,10 @@
+[Unit]
+Description=Schedule IMS backups twice daily with room to retry before the 24-hour limit
+
+[Timer]
+OnCalendar=*-*-* 00,12:00:00 UTC
+Persistent=true
+Unit=ims-backup.service
+
+[Install]
+WantedBy=timers.target

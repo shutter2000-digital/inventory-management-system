@@ -1,0 +1,19 @@
+[Unit]
+Description=IMS PostgreSQL backup
+Wants=network-online.target
+After=network-online.target
+RequiresMountsFor=/srv/ims-backups
+AssertPathIsMountPoint=/srv/ims-backups
+
+[Service]
+Type=oneshot
+User=ims-backup
+Group=ims-backup
+EnvironmentFile=/etc/ims/backup.env
+ExecStart=/bin/sh /opt/ims/infra/postgres/backup.sh /srv/ims-backups
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/srv/ims-backups

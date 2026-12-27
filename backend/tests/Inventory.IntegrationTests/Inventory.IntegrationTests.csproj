@@ -4,6 +4,7 @@
     <IsTestProject>true</IsTestProject>
   </PropertyGroup>
   <ItemGroup>
+    <None Include="../../../infra/postgres/backup.sh" Link="backup.sh" CopyToOutputDirectory="PreserveNewest" />
     <ProjectReference Include="../../src/Inventory.Api/Inventory.Api.csproj" />
     <ProjectReference Include="../../src/Inventory.Infrastructure/Inventory.Infrastructure.csproj" />
   </ItemGroup>
