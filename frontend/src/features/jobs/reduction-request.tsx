@@ -1,6 +1,6 @@
 import { useRef, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
-import { useForm } from "react-hook-form"
+import { useForm, useWatch } from "react-hook-form"
 import { useNavigate, useParams } from "react-router"
 import { z } from "zod"
 import { NotesField, TextField } from "@/components/inventory/field-control"
@@ -71,7 +71,8 @@ function ReductionForm({ view, line, refreshing, refresh }: {
   const canRelease = meetsRequirement(account, jobAccess.release)
   const [page, setPage] = useState(1)
   const [allocations, setAllocations] = useState<Record<string, { row: JobReservationDto; text: string }>>({})
-  const latestAmount = requiredQuantity(form.watch("quantity"), material.quantityPrecision, false).value
+  const quantity = useWatch({ control: form.control, name: "quantity" })
+  const latestAmount = requiredQuantity(quantity, material.quantityPrecision, false).value
   const plannedRelease = latestAmount !== null ? committed - quantityMillionths(latestAmount) : 0n
   const chooseReleases = canRelease && plannedRelease > 0n && latestAmount !== null
     && quantityMillionths(latestAmount) >= netIssued && view.status === "active"

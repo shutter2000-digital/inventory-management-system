@@ -1,0 +1,8 @@
+# Keep browser test builds separate from the developer's local images.
+services:
+  api:
+    image: ims-api:browser-test
+  migrate:
+    image: ims-api:browser-test
+  web:
+    image: ims-web:browser-test

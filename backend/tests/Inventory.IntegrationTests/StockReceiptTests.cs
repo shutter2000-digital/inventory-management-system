@@ -83,6 +83,16 @@ public sealed class StockReceiptTests(AuthenticationDatabaseFixture database) : 
         Assert.Equal(11.500m, Quantity(Assert.Single(later.GetProperty("balances").EnumerateArray()), "onHand"));
         var laterHistory = await GetAsync(viewer, $"{Postings}/{PostingId(later)}");
         Assert.Equal("Synthetic delivery exception", laterHistory.GetProperty("reason").GetString());
+        var scope = $"{Movements}?materialId={fractional.Material}";
+        var expected = new[] { Id(opening), Id(movements[1]), Id(Assert.Single(laterHistory.GetProperty("movements").EnumerateArray())) };
+        var first = await GetAsync(viewer, $"{scope}&pageSize=2");
+        Assert.Equal(3, first.GetProperty("totalCount").GetInt32());
+        Assert.Equal(expected.Reverse().Take(2), Items(first).Select(Id));
+        Assert.Equal(expected, Items(await GetAsync(viewer, $"{scope}&direction=asc")).Select(Id));
+        var pastEnd = await GetAsync(viewer, $"{scope}&pageSize=2&page=3");
+        Assert.Empty(Items(pastEnd));
+        Assert.Equal(3, pastEnd.GetProperty("totalCount").GetInt32());
+        Assert.Equal(movements.Select(Id), Items(await GetAsync(viewer, $"{Movements}?{filter}")).Select(Id));
         var equivalent = delivery with { Lines = [delivery.Lines[0], new(fractional.Material, "0.125"), delivery.Lines[2]] };
         await using var restarted = database.CreateHost();
         using var renewed = await SignInAsync(restarted, StaffRoles.FactoryManager, manager.Staff);

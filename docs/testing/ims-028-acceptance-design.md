@@ -1,5 +1,7 @@
 # IMS-028 acceptance and regression design
 
+For implemented variants and actual results, see the [27 December verification update](verification-update.md). This design also covers proposed variants that remain disabled.
+
 All exception cases in this record are **planned**. Implement and run them only for a reviewed and enabled variant. Validate the engineering result, the company decision and the policy scope separately. Test the existing ordinary flows and the proposed controls against a fresh disposable PostgreSQL database with synthetic staff. [Eligible effects](../design/exception-correction-contracts.md) · [Persistence, API and scope](../architecture/exception-correction-proposal.md)
 
 ## Design checks executed

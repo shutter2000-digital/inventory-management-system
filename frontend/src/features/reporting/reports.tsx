@@ -1,5 +1,5 @@
 import { useQuery, type UseQueryResult } from "@tanstack/react-query"
-import { useId, type ReactNode } from "react"
+import { useEffect, useId, useRef, type ReactNode } from "react"
 import { Link, useSearchParams } from "react-router"
 import { Printer } from "lucide-react"
 import { z } from "zod"
@@ -42,7 +42,7 @@ export function ReportsPage() {
   const view = requested ?? permitted[0]?.[0]
   const current = tabs.find(([key]) => key === view)
   const allowed = permitted.some(([key]) => key === view)
-  return <>
+  return <div data-ims-report="" className="contents">
     <PageHeader title="Inventory reports" description="Review current stock and recorded activity. Historical as-of balances are unavailable."
       actions={allowed && <Button variant="outline" className="print:hidden" onClick={() => window.print()}>
         <Printer aria-hidden="true" />Print</Button>} />
@@ -59,7 +59,7 @@ export function ReportsPage() {
         view === "balances" ? <BalancesReport /> : view === "movements" ? <MovementsReport /> :
           view === "jobs" ? <JobsReport /> : view === "returnsWaste" ? <ReturnsWasteReport /> :
             view === "counts" ? <CountsReport /> : <AdjustmentsReport />}
-  </>
+  </div>
 }
 
 const filterLabels: Record<string, string> = {
@@ -69,11 +69,19 @@ const filterLabels: Record<string, string> = {
 
 /** Printed copies state what they show, so a page cannot be mistaken for a complete or historical report. */
 function PrintSummary({ label, params }: { label: string; params: URLSearchParams }) {
+  const timestamp = useRef<HTMLTimeElement>(null)
+  useEffect(() => {
+    function stamp() {
+      if (timestamp.current) timestamp.current.textContent = new Date().toLocaleString("en-GB", { timeZone: "Asia/Colombo" })
+    }
+    window.addEventListener("beforeprint", stamp)
+    return () => window.removeEventListener("beforeprint", stamp)
+  }, [])
   const applied = [...params.entries()].filter(([key, value]) => key !== "view" && value && filterLabels[key])
-  return <div className="hidden text-sm print:block">
+  return <div data-report-summary="" className="hidden text-sm print:block">
     <p className="font-semibold">{label}</p>
-    <p>Printed {new Date().toLocaleString("en-GB", { timeZone: "Asia/Colombo" })} (Colombo time).
-      {" "}{applied.length ? "Filters: " + applied.map(([key, value]) => filterLabels[key] + " " + value).join("; ") + "." : "No filters."}
+    <p>Printed <time ref={timestamp} /> (Colombo time).
+      {" "}{applied.length ? applied.map(([key, value]) => filterLabels[key] + " " + value).join(" · ") + "." : "No filters."}
       {" "}Only the rows on this page are printed.</p>
   </div>
 }
@@ -226,7 +234,9 @@ function MovementsReport() {
 }
 
 const usageValues = [["originalApproved", "Original approved"], ["currentApproved", "Current approved"],
-  ["grossIssued", "Gross issued"], ["reusableReturned", "Reusable returns"], ["netIssued", "Net issued"],
+  ["grossIssued", "Ordinary issued"], ["reusableReturned", "Ordinary returns"], ["netIssued", "Net ordinary issued"],
+  ["replacementIssued", "Replacement issued"], ["replacementReturned", "Replacement returned"],
+  ["overrunIssued", "Overrun issued"], ["overrunReturned", "Overrun returned"],
   ["postIssueWaste", "Post-issue waste"], ["reserved", "Reserved"], ["shortage", "Active shortage"]] as const
 const jobColumns: InventoryColumn<JobUsageDto>[] = [
   { accessorKey: "jobId", header: "Job", cell: ({ row }) => <RecordLink to={jobPath(row.original.jobId)}>Job {row.original.jobId.slice(0, 8)}</RecordLink> },
@@ -247,7 +257,8 @@ function JobsReport() {
   const { page, pageSize } = filters.query
   const query = useQuery(reportQuery(scope, "/api/v1/reports/job-usage", zReportJobUsageResponse, { page, pageSize, jobId, materialId, shortagesOnly }))
   return <>
-    <p className="text-sm text-muted-foreground">Current approved job requirements and committed usage. Shortage is approved demand not covered by net issues or reservations on active jobs. Post-issue waste is approved waste of issued material; it is already part of net issued and caused no further stock change.</p>
+    <p className="text-sm text-muted-foreground">Active shortage is approved demand left after net ordinary issues and reservations.
+      Replacements and overruns have separate issue and return columns. Post-issue waste is already included in net ordinary issues.</p>
     <ReportTable title="Job material usage" columns={jobColumns} id={(row) => row.jobId + row.materialId} result={query} filters={filters}
       alignEnd={usageValues.map(([key]) => key)} filtered={!!(jobId || materialId || shortagesOnly)}
       clearKeys={["jobId", "materialId", "shortagesOnly"]} controls={<>

@@ -3621,8 +3621,20 @@
               }
             ]
           },
+          "overrunIssued": {
+            "type": "string"
+          },
+          "overrunReturned": {
+            "type": "string"
+          },
           "postIssueWaste": {
             "$ref": "#/components/schemas/DecimalString"
+          },
+          "replacementIssued": {
+            "type": "string"
+          },
+          "replacementReturned": {
+            "type": "string"
           },
           "reserved": {
             "$ref": "#/components/schemas/DecimalString"
@@ -3649,6 +3661,10 @@
           "grossIssued",
           "reusableReturned",
           "netIssued",
+          "replacementIssued",
+          "replacementReturned",
+          "overrunIssued",
+          "overrunReturned",
           "postIssueWaste",
           "reserved",
           "shortage"
@@ -18518,7 +18534,7 @@
     },
     "/api/v1/reports/job-usage": {
       "get": {
-        "description": "Current approved job commitments and committed usage. Shortages are actionable only on active jobs. postIssueWaste is approved post-issue waste against the requirement\u0027s issues; it has no further stock movement and remains part of netIssued.",
+        "description": "Current approved job commitments and committed usage. Shortages are actionable only on active jobs. Gross, returned and net quantities cover ordinary issues. Approved replacement and overrun issues and their reusable returns are separate. Post-issue waste remains part of netIssued with no further stock movement.",
         "operationId": "ReportJobUsage",
         "parameters": [
           {

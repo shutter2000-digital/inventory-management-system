@@ -622,6 +622,10 @@ test("approves an exact overrun and settlement through the staff screens", async
   await page.getByRole("button", { name: "Approve closure" }).click();
   await page.getByRole("button", { name: "Confirm approval" }).click();
   await expect(page.getByRole("link", { name: "View closed job" })).toBeVisible();
+  await switchUser(page, operator);
+  await page.goto(jobPath(job));
+  await expect(page.getByRole("table", { name: "Readiness by material" })).toBeVisible();
+  await expect(page.getByRole("link", { name: /Request overrun|Request exceptional closure|Request reduction/ })).toHaveCount(0);
   await expectStock(page, item, "4", "0", "4");
   expect(zGetJobReadinessResponse.parse(await read(page, readinessPath))).toMatchObject({
     status: "completed", originalApprovedRevision: original.originalApprovedRevision,

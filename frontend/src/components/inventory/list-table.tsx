@@ -98,7 +98,7 @@ export function InventoryTable<Row extends RowData>({ caption, columns, result, 
 
   return (
     <Card className="min-w-0 gap-0 py-0">
-      <div className="flex flex-wrap items-end gap-3 border-b px-4 py-4">
+      <div className="flex flex-wrap items-end gap-3 border-b px-4 py-4 print:hidden">
         {search && <Field className="min-w-40 flex-1 basis-full sm:basis-44">
           <FieldLabel htmlFor={searchId}>{search.label}</FieldLabel>
           <div className="relative">

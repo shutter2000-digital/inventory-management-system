@@ -93,11 +93,13 @@ internal static class ReportExportEndpoints
         var page = await reader.ReadAsync(query! with { Offset = 0, Limit = MaximumRows }, ct);
         if (page.TotalCount > MaximumRows) return TooLarge(page.TotalCount);
         var csv = new CsvBuilder("Job ID", "Job status", "Material code", "Unit", "Original approved", "Current approved",
-            "Gross issued", "Reusable returns", "Net issued", "Post-issue waste", "Reserved", "Active shortage");
+            "Gross issued", "Reusable returns", "Net issued", "Post-issue waste", "Reserved", "Active shortage",
+            "Replacement issued", "Replacement returned", "Overrun issued", "Overrun returned");
         foreach (var row in page.Items.Select(JobUsageDto.From))
             csv.Row(row.JobId.ToString(), row.JobStatus, row.MaterialCode, row.Unit, Number(row.OriginalApproved),
                 Number(row.CurrentApproved), row.GrossIssued, row.ReusableReturned, row.NetIssued.ToString(),
-                row.PostIssueWaste.ToString(), row.Reserved.ToString(), row.JobStatus == "active" ? row.Shortage.ToString() : null);
+                row.PostIssueWaste.ToString(), row.Reserved.ToString(), row.JobStatus == "active" ? row.Shortage.ToString() : null,
+                row.ReplacementIssued, row.ReplacementReturned, row.OverrunIssued, row.OverrunReturned);
         return await FileAsync(http, auth, audit, "job-usage", parameters, page.Items.Count, csv, ct);
     }
 

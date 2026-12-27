@@ -132,7 +132,11 @@ jobs:
           docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app run --build --rm migrate
           docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app up --build --wait --wait-timeout 90 web
           curl --fail --silent --show-error --retry 15 --retry-all-errors --retry-delay 2 --max-time 5 "$IMS_E2E_BASE_URL/health/live"
-          docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T web wget -qO- -T 5 http://api:8080/health/ready
+          for attempt in {1..10}; do
+            docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app exec -T web wget -qO- -T 5 http://api:8080/health/ready && break
+            if [ "$attempt" -eq 10 ]; then exit 1; fi
+            sleep 2
+          done
       - name: Run browser smoke test
         run: pnpm --dir tests/e2e test
       - name: Exercise the generated authentication client
@@ -151,13 +155,17 @@ jobs:
         run: |
           set -o pipefail
           ims_compose() {
-            docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml --profile app "$@"
+            docker compose --env-file "$RUNNER_TEMP/ims-e2e.env" -f infra/compose.yaml -f infra/compose.browser-tests.yaml --profile app "$@"
           }
           ims_compose down --volumes
           export IMS_POSTGRES_DATABASE=ims_e2e_ui
           ims_compose run --rm migrate
           ims_compose up --no-build --wait --wait-timeout 90 web
-          ims_compose exec -T web wget -qO- -T 5 http://api:8080/health/ready
+          for attempt in {1..10}; do
+            ims_compose exec -T web wget -qO- -T 5 http://api:8080/health/ready && break
+            if [ "$attempt" -eq 10 ]; then exit 1; fi
+            sleep 2
+          done
           export Identity__Bootstrap__Username=ims-e2e-admin
           export Identity__Bootstrap__DisplayName='Synthetic UI Administrator'
           Identity__Bootstrap__Password="Synthetic!Temp1$(openssl rand -hex 20)"

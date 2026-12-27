@@ -70,9 +70,9 @@ public sealed class ReportExportTests(AuthenticationDatabaseFixture database) : 
 
         var usage = (await ExportAsync(director, $"{Reports}/job-usage/export?jobId={job}", "job-usage")).Split("\r\n");
         Assert.Equal("Job ID,Job status,Material code,Unit,Original approved,Current approved,Gross issued,Reusable returns,"
-            + "Net issued,Post-issue waste,Reserved,Active shortage", usage[0]);
+            + "Net issued,Post-issue waste,Reserved,Active shortage,Replacement issued,Replacement returned,Overrun issued,Overrun returned", usage[0]);
         Assert.Equal(3, usage.Length);
-        Assert.EndsWith(",5,5,2,1,1,0,1,3", usage[1]);
+        Assert.EndsWith(",5,5,2,1,1,0,1,3,0,0,0,0", usage[1]);
 
         var movements = (await ExportAsync(manager, $"{Reports}/movements/export?jobId={job}&type=reusable_return", "movements"))
             .Split("\r\n");

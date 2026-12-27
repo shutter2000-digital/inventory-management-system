@@ -2,7 +2,7 @@
 
 **Proposed for design review.** This is the implementation contract for reviewed variants of IMS-022, IMS-029 and IMS-030. Enable a variant only after its decisions, persistence, action registration, authorization and tests are approved. Generated OpenAPI describes the live contract. [Effects and eligible combinations](../design/exception-correction-contracts.md) · [Company decisions](../requirements/ims-028-company-decisions.md)
 
-The project owner approved the conservative D1/D2 scope. IMS-022 implements that subset using unbundled capability appointments and current stock and job scope. The live API, typed migration and tests document the actual behavior. IMS-029 implements the single-line C1 receipt overstatement subset. Other correction variants and bound job contracts remain follow-on designs. [C1 decision](../adr/031-receipt-overstatement-correction.md) [Implemented D1/D2 decision](../adr/029-controlled-write-off-and-post-issue-waste.md) · [Live API](api-design.md)
+The [reported project-owner decisions](../requirements/ims-028-company-decisions.md#response-record) cover Q06-D1–D7. IMS-022 delivers the [D1/D2 controls](../adr/029-controlled-write-off-and-post-issue-waste.md), IMS-029 the [C1 receipt overstatement subset](../adr/031-receipt-overstatement-correction.md), and IMS-030 the [typed job decisions](api-design.md#implemented-job-decisions). The remaining combinations in this proposal are unavailable. Check [verification and review limits](../testing/verification-update.md) before relying on an implementation.
 
 ## Live extension points
 

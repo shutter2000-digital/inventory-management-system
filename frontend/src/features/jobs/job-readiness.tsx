@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query"
 import { Link } from "react-router"
 import { ReadFailure, Timestamp } from "@/components/inventory/read-feedback"
+import { PrintRecord } from "@/components/inventory/print-record"
 import { StaffReference } from "@/components/inventory/staff-reference"
 import { LoadingState } from "@/components/shared/states"
 import { Badge } from "@/components/ui/badge"
@@ -46,7 +47,24 @@ export function JobReadiness({ id }: { id: string }) {
     <JobCard title={historical ? "Current material history" : "Material readiness"}
       detail={historical ? "Historical quantities may reflect reusable returns recorded after closure."
         : view.hasApprovedRequirements ? "Coverage and net issuance are tracked separately." : undefined}
-      actions={<Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh readiness</Button>}>
+      actions={<div className="flex flex-wrap gap-2">
+        {view.hasApprovedRequirements && !query.isFetching && <PrintRecord title="Job material summary" report="jobs">
+          <h2 className="text-lg font-bold">{view.jobCardReference} · {jobStatusLabels[view.status]}</h2>
+          <p>First approved revision {view.originalApprovedRevision} · Current approved revision {view.currentApprovedRevision}</p>
+          <p>Material position as of <Timestamp value={view.asOf} />. Waste is included in ordinary net issues.</p>
+          {historical && <p>Later returns may differ from the original closure record.</p>}
+          {view.requirements.map(line => <section key={line.requirementId} className="mt-4 break-inside-avoid border-t pt-2">
+            <h3 className="font-bold">{line.material.code} · {line.material.name} ({line.material.unitSymbol})</h3>
+            <dl className="grid grid-cols-2 gap-x-6">
+              {materialQuantities.map(([key, label]) => line[key] !== undefined &&
+                <div key={key} className="flex justify-between gap-2">
+                  <dt>{label}</dt><dd className="tabular-nums">{line[key] ?? "—"}</dd>
+                </div>)}
+            </dl>
+          </section>)}
+        </PrintRecord>}
+        <Button variant="outline" size="sm" disabled={query.isFetching} onClick={() => void query.refetch()}>Refresh readiness</Button>
+      </div>}>
       {!view.hasApprovedRequirements
         ? <p className="text-sm">No approved material requirements.</p>
         : <ReadinessTable view={view} />}

@@ -105,6 +105,20 @@ async function returnForm(page: Page, quantity: string, reason = "Checked condit
   await page.getByRole("checkbox", { name: /physically verified/ }).check();
 }
 
+async function printedRecord(page: Page, button: string) {
+  await page.evaluate(() => {
+    window.print = () => {
+      const record = document.querySelector("[data-ims-print]");
+      document.body.dataset.paper = record?.textContent ?? "";
+    };
+  });
+  await page.getByRole("button", { name: button, exact: true }).click();
+  const copy = await page.locator("body").getAttribute("data-paper");
+  await expect(page.locator("[data-ims-print]")).toHaveCount(0);
+  expect(copy).toContain("Colombo");
+  return copy;
+}
+
 async function postReturn(page: Page, id: string, quantity: string) {
   await page.goto(returnScreen(id));
   await returnForm(page, quantity);
@@ -401,6 +415,10 @@ test("issue 26 receipt, full allocation, reserved issue and reusable return reco
   expect(covered.canComplete).toBe(false);
   await page.goto(jobPath(id));
   await expect(page.getByRole("link", { name: "Complete job", exact: true })).toHaveCount(0);
+  const summary = await printedRecord(page, "Print job material summary");
+  expect(summary).toContain("FUL-INT-" + key);
+  expect(summary).toContain(parts.code);
+  expect(summary).toContain("Outstanding reserved3");
 
   await page.goto(jobPath(id) + "/issue");
   await page.getByRole("textbox", { name: "Issue reference (optional)" }).fill("ISS-" + key);
@@ -415,6 +433,12 @@ test("issue 26 receipt, full allocation, reserved issue and reusable return reco
     issueMovementId: movementId, issuedQuantity: "3", jobId: id, baseUnitId: parts.baseUnitId,
   });
   expect((await readiness(page, id)).canComplete).toBe(true);
+  await page.getByRole("link", { name: "View committed posting" }).click();
+  const slip = await printedRecord(page, "Print issue slip");
+  expect(slip).toContain("ISS-" + key);
+  expect(slip).toContain("FUL-INT-" + key);
+  expect(slip).toContain(parts.code);
+  expect(slip).toContain("3 " + parts.unit.symbol);
   await postReturn(page, movementId, "1");
   await balance(page, parts, ["8", "0", "8"]);
   const source = await sourceCapacity(page, movementId, "2");

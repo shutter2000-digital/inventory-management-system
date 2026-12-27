@@ -1,0 +1,6 @@
+# Only for the disposable staff suite. The runner signs in repeatedly from one address.
+services:
+  api:
+    environment:
+      Authentication__IpSignInLimit: 180
+      Authentication__AccountSignInLimit: 60

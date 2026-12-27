@@ -1,5 +1,7 @@
 # IMS-038 Gate 3 verification
 
+See the [27 December verification update](verification-update.md) for the later build, test results and outstanding gates. The matrix below describes the original run.
+
 **Outcome: Gate 3 is not met and MVP-ready status is held.** Most mandatory workflows pass at this commit. Several mandatory cases are incomplete, depend on open company decisions, or still need company UAT. They are listed under [What blocks MVP-ready](#what-blocks-mvp-ready). This record does not close issues or approve a release; a human reviewer decides.
 
 The verification is at `dev` commit `5821371` (merge of PR #94, IMS-031 waste replacement UI) on 2026-12-08. All data is synthetic. Work that exists only on unmerged branches is named as such and is **not** counted as passing here.

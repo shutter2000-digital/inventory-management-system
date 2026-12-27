@@ -142,6 +142,38 @@
   outline-offset: 2px;
 }
 
+@media print {
+  body:has(> [data-ims-print]) > :not([data-ims-print]),
+  #main-content > div:has(> [data-ims-report]) > :not([data-ims-report]),
+  [data-slot="sidebar"], [data-slot="sidebar-inset"] > header {
+    display: none !important;
+  }
+
+  [data-ims-print] {
+    overflow-wrap: anywhere;
+  }
+
+  [data-ims-print] :is(td, th) {
+    padding: 0.4rem;
+    vertical-align: top;
+  }
+
+  #main-content:has([data-report-summary]) {
+    [data-slot="table-container"] { overflow: visible; }
+    table { table-layout: fixed; min-width: 0; font-size: 8pt; }
+    tr { break-inside: avoid; }
+    :is(th, td, th button, td span, td a) {
+      padding: 2pt;
+      height: auto;
+      min-width: 0;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    th button { display: block; font-size: inherit; }
+    th svg, nav { display: none; }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after {
     animation-duration: 0.01ms !important;

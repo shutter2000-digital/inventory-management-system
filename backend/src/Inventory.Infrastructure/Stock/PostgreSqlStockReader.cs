@@ -110,13 +110,20 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
     public async Task<StockPage<StockMovementView>> MovementsAsync(StockMovementQuery query, bool supplierScope,
         bool jobScope, CancellationToken ct)
     {
-        var rows = MovementRows;
-        if (query.MaterialId is Guid material) rows = rows.Where(row => row.Line.MaterialId == material);
+        // Page ledger keys first. Joining the full display projection before the limit
+        // forces history-wide work for actor, material, job and disposition details.
+        var lines = db.StockMovements.AsNoTracking();
+        if (query.MaterialId is Guid material) lines = lines.Where(line => line.MaterialId == material);
+        if (query.Kind is { } kind) lines = lines.Where(line => line.Kind == kind);
+        if (query.JobId is Guid jobId) lines = jobScope
+            ? lines.Where(line => db.JobRequirements.Any(req => req.Id == line.RequirementId && req.JobId == jobId))
+            : lines.Where(_ => false);
+
+        var rows = from line in lines
+                   join posting in db.StockPostings on line.PostingId equals posting.Id
+                   select new { Line = line, Posting = posting };
         if (query.SupplierId is Guid supplier) rows = supplierScope
             ? rows.Where(row => row.Posting.SupplierId == supplier) : rows.Where(_ => false);
-        if (query.JobId is Guid jobId) rows = jobScope
-            ? rows.Where(row => row.JobId == jobId) : rows.Where(_ => false);
-        if (query.Kind is { } kind) rows = rows.Where(row => row.Line.Kind == kind);
         if (query.From is DateOnly from) rows = rows.Where(row => row.Posting.EffectiveDate >= from);
         if (query.To is DateOnly to) rows = rows.Where(row => row.Posting.EffectiveDate <= to);
         if (query.Search is { Length: > 0 } search)
@@ -133,8 +140,15 @@ internal sealed class PostgreSqlStockReader(InventoryDbContext db, TimeProvider 
 
         await using var transaction = await db.Database.BeginTransactionAsync(IsolationLevel.RepeatableRead, ct);
         var count = await rows.CountAsync(ct);
-        var raw = await sorted.ThenBy(row => row.Line.LineNumber).Skip(query.Offset).Take(query.Limit).ToArrayAsync(ct);
-        var views = await ProjectMovementsAsync(raw, supplierScope, jobScope, ct);
+        var ids = await sorted.ThenBy(row => row.Line.LineNumber).Skip(query.Offset).Take(query.Limit)
+            .Select(row => row.Line.Id).ToArrayAsync(ct);
+        StockMovementView[] views = [];
+        if (ids.Length > 0)
+        {
+            var details = await MovementRows.Where(row => ids.Contains(row.Line.Id)).ToDictionaryAsync(row => row.Line.Id, ct);
+            // An IN lookup has no ordering guarantee. Preserve posting order and ascending line numbers.
+            views = await ProjectMovementsAsync(ids.Select(id => details[id]).ToArray(), supplierScope, jobScope, ct);
+        }
         await transaction.CommitAsync(ct);
         return new StockPage<StockMovementView>(views, count);
     }

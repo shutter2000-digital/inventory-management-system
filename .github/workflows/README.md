@@ -1,5 +1,15 @@
 # CI workflows
 
+For local verification use [the PowerShell harness](../../scripts/test-staff-ui.ps1) from the repository root after the [clean setup](../../docs/release/operations.md#repeat-the-demonstration-from-a-clean-checkout). Use one fresh PowerShell 7.3+ process per run.
+
+```powershell
+pwsh -NoProfile -File scripts/test-staff-ui.ps1 -Contract
+pwsh -NoProfile -File scripts/test-staff-ui.ps1 -Channel chrome
+pwsh -NoProfile -File scripts/test-staff-ui.ps1 -Channel msedge
+```
+
+The contract run uses Playwright Chromium and the default sign-in limits. The staff run uses a separate database. Only the disposable staff stack in CI and the local harness load [the sign-in limit override](../../infra/compose.browser-tests.yaml) for repeated logins from one address. The normal application and authentication tests retain their own limits. Use `-Grep` for an individual staff scenario. Only full staff runs verify all four tagged SQL datasets.
+
 The foundation workflow verifies pull requests targeting `dev` or `main` and pushes to those branches. The backend job reuses its locked Release build and installs the frozen generator dependencies, then runs `node frontend/scripts/generate-api.mjs --check --no-build`. The check compares the OpenAPI artifact and generated file contents and detects missing and extra files. [Equivalent local commands](../../README.md#checks)
 
 The browser job builds the standard Compose images and runs the signed-out SPA smoke and the generated auth contract tests. It then starts a fresh disposable database for the staff UI, catalogue, inventory and job tests. The inventory scenarios use separate synthetic preparers and approvers to exercise opening, verified receipts, balances, history and recovery after a committed response is lost. The workflow uploads `ims-010-visual-review`, `ims-013-visual-review` and `ims-017-visual-review`. Authentication tracing stays disabled.

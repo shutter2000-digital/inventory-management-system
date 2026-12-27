@@ -15,7 +15,7 @@ export type ReportExportPath =
 type QueryValue = string | number | boolean | undefined
 
 /** Fetches an authorized CSV export and hands it to the browser as a download. Paging is never sent. */
-export async function downloadReportCsv(path: ReportExportPath, query: Readonly<Record<string, QueryValue>>) {
+export async function downloadReportCsv(path: ReportExportPath, query: Readonly<Record<string, QueryValue>>, signal: AbortSignal) {
   const url = new URL(path, window.location.origin)
   for (const [key, value] of Object.entries(query)) {
     if (value !== undefined && value !== "" && key !== "page" && key !== "pageSize") url.searchParams.set(key, String(value))
@@ -23,7 +23,7 @@ export async function downloadReportCsv(path: ReportExportPath, query: Readonly<
   let response: Response
   try {
     response = await fetch(url.pathname + url.search, {
-      headers: { Accept: "text/csv, application/problem+json" }, credentials: "same-origin", redirect: "error",
+      headers: { Accept: "text/csv, application/problem+json" }, credentials: "same-origin", redirect: "error", signal,
     })
   } catch {
     throw new ApiError("The API could not be reached.", "client.networkError")
@@ -36,13 +36,19 @@ export async function downloadReportCsv(path: ReportExportPath, query: Readonly<
   }
   if (contentType !== "text/csv") throw new ApiError("The API returned an unexpected response.", "client.invalidResponse", response.status)
   const name = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(response.headers.get("Content-Disposition") ?? "")?.[1]
+  const blob = await response.blob()
+  // A completed response can outlive the requesting session on a shared workstation.
+  signal.throwIfAborted()
   const link = document.createElement("a")
-  link.href = URL.createObjectURL(await response.blob())
   link.download = name ? decodeURIComponent(name) : "ims-report.csv"
-  document.body.append(link)
-  link.click()
-  link.remove()
-  URL.revokeObjectURL(link.href)
+  link.href = URL.createObjectURL(blob)
+  try {
+    document.body.append(link)
+    link.click()
+  } finally {
+    link.remove()
+    URL.revokeObjectURL(link.href)
+  }
 }
 
 function exportMessage(error: unknown) {
@@ -58,7 +64,7 @@ function exportMessage(error: unknown) {
 export function ExportCsvButton({ path, query, disabled = false }: {
   path: ReportExportPath; query: Readonly<Record<string, QueryValue>>; disabled?: boolean
 }) {
-  const { account } = useVerifiedStaff()
+  const { account, scope } = useVerifiedStaff()
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string>()
   if (!hasPermission(account, p.reportsExport)) return null
@@ -66,7 +72,7 @@ export function ExportCsvButton({ path, query, disabled = false }: {
     setPending(true)
     setError(undefined)
     try {
-      await downloadReportCsv(path, query)
+      await downloadReportCsv(path, query, scope.signal)
     } catch (failure) {
       setError(exportMessage(failure))
     } finally {
