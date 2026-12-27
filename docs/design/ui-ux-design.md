@@ -415,6 +415,8 @@ Use the [backlog](../planning/development-backlog.md#ims-001-issue-update-plan) 
 
 ## 12. Implementation references
 
+The [staff guide](../release/staff-guide.md) shows the current forms. A job's [typed decisions](../architecture/api-design.md#implemented-job-decisions) show the original and proposed quantities, source evidence and any exact reservation releases. The independent reviewer checks the proposal again after changes. Stale evidence blocks approval. Closed jobs retain history and hide new exception actions. Receipt corrections offer the eligible overstatement case only. Check the [verification record](../testing/verification-update.md) for remaining role, output and device limitations.
+
 - [shadcn/ui Vite installation](https://ui.shadcn.com/docs/installation/vite) — setup in existing Vite app.
 - [shadcn/ui Sidebar (Radix)](https://ui.shadcn.com/docs/components/radix/sidebar) — application navigation foundation.
 - [shadcn/ui Data Table (Radix)](https://ui.shadcn.com/docs/components/radix/data-table) — compose Table with TanStack Table.

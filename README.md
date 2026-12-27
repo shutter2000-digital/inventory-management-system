@@ -1,6 +1,10 @@
 # Inventory Management System
 
-Internal inventory digitalization for Shutter 2000 Plus (Pvt) Ltd. The verified Gate 1 slice includes named staff access, catalogue, independent manual opening, stock receipts and scoped balances/history. Job and reservation work follows the validated requirements and reviewed activation design. [Gate 1 evidence](docs/testing/gate-1.md) · [Company decisions](docs/requirements/company-validation.md) · [Backlog](docs/planning/development-backlog.md) · [Frontend guide](frontend/README.md)
+Internal inventory system for Shutter 2000 Plus (Pvt) Ltd. The demonstration covers named access, catalogue, independent opening, receipts, job allocation, issues, returns, stock controls, scoped reporting and audit. **Demonstration only.** Company acceptance, verified opening and authorization for live use remain outstanding.
+
+[Staff guide](docs/release/staff-guide.md) · [Walkthrough and business measures](docs/release/uat.md) · [Setup and recovery](docs/release/operations.md) · [Handover](docs/release/handover.md)
+
+[Verification results](docs/testing/verification-update.md) · [Gate 1 evidence](docs/testing/gate-1.md) · [Company decisions](docs/requirements/company-validation.md) · [Backlog](docs/planning/development-backlog.md) · [Frontend guide](frontend/README.md)
 
 ## Prerequisites
 

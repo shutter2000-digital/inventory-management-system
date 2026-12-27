@@ -1,5 +1,7 @@
 # IMS-028 exception and correction contracts
 
+**Implementation update, 27 December 2026.** See the [typed job endpoints](../architecture/api-design.md#implemented-job-decisions), [single eligible correction](../adr/031-receipt-overstatement-correction.md) and [verification record](../testing/verification-update.md) for the implemented scope. Broader combinations in this design remain proposals.
+
 **Q06-D1–D7 policy approval reported by the project owner.** IMS-022 implements the D1/D2 subset with a dedicated technical decision. Use this document for intended effects and eligible combinations, the architecture proposal for persistence and HTTP, and the test design for implementation acceptance. D3–D7 retain separate technical review and implementation gates. [Company decision response record](../requirements/ims-028-company-decisions.md#response-record) · [Implemented D1/D2 decision](../adr/029-controlled-write-off-and-post-issue-waste.md) · [Persistence, API and authorization](../architecture/exception-correction-proposal.md) · [Acceptance design](../testing/ims-028-acceptance-design.md)
 
 ## Source baseline and traceability

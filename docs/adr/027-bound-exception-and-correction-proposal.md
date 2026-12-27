@@ -6,6 +6,8 @@
 
 ## Context
 
+**Implementation update, 27 December 2026.** The original proposal below predates the [reported Q06 decisions](../requirements/ims-028-company-decisions.md#response-record), [controlled damage and waste](029-controlled-write-off-and-post-issue-waste.md), [receipt overstatement](031-receipt-overstatement-correction.md) and [typed job decisions](../architecture/api-design.md#implemented-job-decisions). These implemented subsets have [local verification](../testing/verification-update.md). Team acceptance of the technical scope remains open.
+
 The stock kernel records physical movements, reservations and issue dispositions independently. Ordinary job closure preserves verified handover and its reviewed material snapshot. Counts and independent adjustments now record the observed physical version and a distinct decision. The merged IMS-026 evidence verifies the routine slice. Separate waste and approved write-off are still mandatory outstanding criteria. Q-06 confirms the behavioral distinction between a usable return and waste. Its approval, replacement, overrun and exceptional settlement policies need a company decision. [Gate 2 evidence](../testing/gate-2.md) · [Company decisions](../requirements/ims-028-company-decisions.md)
 
 ## Proposed decision

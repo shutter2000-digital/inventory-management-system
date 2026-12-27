@@ -1,5 +1,7 @@
 # IMS-041 security, accessibility and performance evidence
 
+See the [27 December verification update](verification-update.md) for the repeat load test, Chrome and Edge staff workflows, keyboard coverage and recovery evidence.
+
 This record covers the engineering evidence that can be produced without company devices or a production environment. It starts from `dev` at `5821371` (merge of PR #94). All data is synthetic. Results are as measured on 2026-12-08; nothing here is a production or UAT result.
 
 Traceability: NFR-01–04/06/08–11, API-T24, UX-T20/21. [Issue #41](https://github.com/shutter2000-digital/inventory-management-system/issues/41)

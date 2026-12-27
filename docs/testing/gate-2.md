@@ -1,5 +1,7 @@
 # IMS-026 Gate 2 verification
 
+For the later fulfillment, waste and database checks see the [27 December verification update](verification-update.md). The original run follows.
+
 The verification starts from `dev` at `b5d50ba9a0fad27d1f469a4674041529130e8450`. IMS-025 merged in PR #71 at `1be2768994ae996b619473a9f0f320ce0799e8b2`. Its merge and the subsequent PR #69 merge have identical trees and both post-merge workflows passed. IMS-018 is closed and IMS-025 is open for its acceptance review. [Post-merge IMS-025 CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47690097799) · [Refreshed dev CI](https://github.com/shutter2000-digital/inventory-management-system/actions/runs/47692266373)
 
 Issue #26 traces to **WF-01–03/06/09 and AT-01–04/07**. The [IMS-025 evidence](ims-025.md) covers the original two-decimal walkthrough, mixed-batch validation, competing returns, stock-only permissions, operation recovery and stale closure. The integrated verification extends that walkthrough and uses a separate piece-count material for the original issue #26 sequence.
